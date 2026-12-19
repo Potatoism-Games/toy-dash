@@ -16,26 +16,36 @@ const DAILY_RULES := [
 	["quick", "빠른 충전", "돌진이 두 배 빨리 차올라요"],
 	["trick", "묘기 잔치", "연속 처치, 반사 처치 점수 3배"],
 	["boss", "보스 연전", "모든 웨이브에 보스가 나와요"]]
-## id, title, what counts, goal, coins.
-const FEATS := [
-	["k50", "첫 사냥", "kills", 50, 20],
-	["k500", "장난감 청소부", "kills", 500, 60],
-	["c5", "5 콤보", "combo", 5, 20],
-	["c12", "12 콤보", "combo", 12, 80],
-	["w5", "웨이브 5", "wave", 5, 20],
-	["w15", "웨이브 15", "wave", 15, 60],
-	["w25", "웨이브 25", "wave", 25, 150],
-	["b1", "태엽 왕 쓰러뜨리기", "bosses", 1, 40],
-	["b10", "보스 10번 처치", "bosses", 10, 150],
-	["h4", "친구 넷", "heroes", 4, 50],
-	["h8", "장난감 상자 완성", "heroes", 8, 150],
-	["d3", "오늘의 도전 3번 성공", "dailies", 3, 80],
-	["v10", "아슬아슬 10번", "dodges", 10, 50],
-	["e10", "왕관 사냥꾼", "elites", 10, 60],
-	["p1", "첫 궁합", "pairs", 1, 30],
-	["t5", "보물 상자 5번", "chests", 5, 60],
-	["s1", "왕관 쓸어 담기", "sweeps", 1, 60],
-	["m3", "상인 단골", "buys", 3, 60]]
+## Achievements are ladders: each step has a higher goal and pays diamonds once, in order, so a player claims the
+## same achievement again and again as they climb. id (what counts, also the save key), title (%s is the goal),
+## tab (0 fight, 1 growth), goals, and the old one-time achievements by step: a save that was paid one of those
+## (feats_paid, coins) has that step and every step under it claimed, so nothing pays twice.
+## skills, coins and stamps are new counts and start from zero; the rest read counts the save already kept.
+const LADDERS := [
+	["kills", "적 %s마리 처치", 0, [50, 500, 2000, 5000, 10000, 20000, 40000, 70000, 100000], {"k50": 0, "k500": 1}],
+	["wave", "웨이브 %s 도달", 0, [5, 10, 15, 20, 25, 30, 40, 50], {"w5": 0, "w15": 2, "w25": 4}],
+	["combo", "%s 콤보", 0, [5, 8, 12, 16, 20, 25, 30], {"c5": 0, "c12": 2}],
+	["bosses", "보스 %s번 처치", 0, [1, 10, 30, 60, 100, 200, 400], {"b1": 0, "b10": 1}],
+	["elites", "엘리트 %s마리 처치", 0, [10, 50, 150, 400, 1000, 2500], {"e10": 0}],
+	["dodges", "아슬아슬 %s번", 0, [10, 50, 150, 400, 1000], {"v10": 0}],
+	["sweeps", "왕관 쓸어 담기 %s번", 0, [1, 5, 20, 60, 150], {"s1": 0}],
+	["skills", "스킬 %s번 쓰기", 0, [10, 50, 200, 500, 1500, 4000], {}],
+	["pairs", "궁합 %s쌍 모으기", 0, [1, 2, 3, 4], {"p1": 0}],
+	["coins", "코인 %s개 줍기", 1, [1000, 5000, 20000, 60000, 150000, 400000], {}],
+	["chests", "보물 상자 %s번", 1, [5, 20, 60, 150, 400], {"t5": 0}],
+	["buys", "상인 거래 %s번", 1, [3, 15, 50, 150, 400], {"m3": 0}],
+	["heroes", "친구 %s명 모으기", 1, [4, 8, 12, 15], {"h4": 0, "h8": 1}],
+	["levels", "레벨 업 %s번", 1, [5, 15, 30, 60, 100, 150], {}],
+	["draws", "뽑기 %s번", 1, [10, 30, 100, 300, 1000], {}],
+	["dailies", "오늘의 도전 %s번 성공", 1, [1, 3, 7, 15, 30, 60, 100], {"d3": 1}],
+	["runs", "탐험 %s번", 1, [10, 50, 150, 400, 1000, 2000], {}],
+	["stamps", "출석 도장 %s개", 1, [7, 14, 30, 60, 100, 200, 365], {}]]
+## Diamonds for each step, by step. Goals grow about 2-3 times a step, so the pay slows down fast after the first weeks.
+const LADDER_DIA := [3, 5, 5, 8, 10, 15, 20, 25, 30]
+const LADDER_TABS := ["전투", "성장"]
+## The stamp board: seven days, then it starts again. A missed day does not reset it: the next visit stamps the next day.
+## [diamonds, coins] for days 1-7. The diamonds add up to 35 a week, the same as the old 5 a day, plus 750 coins.
+const STAMP_GIFTS := [[5, 0], [0, 100], [5, 0], [0, 150], [5, 0], [0, 200], [20, 300]]
 const DAILY_STARTS := [1, 3, 5, 7, 9, 11]
 const DAILY_WAVES := 5
 const DAILY_PRIZE := 100
@@ -52,6 +62,10 @@ var local_now: Callable = func() -> float:
 var board_data: Dictionary = {}
 ## Achievements already done, so each is announced once per launch.
 var feats_known := {}
+## The last claim, for a short flash on its row: ladder id ("" for 모두 받기), when, diamonds.
+var feat_flash := {}
+## When today's stamp went down, for its little drop.
+var stamp_at := -9.0
 var board_run: Dictionary = {}
 var board_note := ""
 ## Words a name may not hold (data only).
@@ -167,38 +181,114 @@ func feat_value(kind: String) -> int:
 		"chests": return life_chests
 		"sweeps": return life_sweeps
 		"buys": return life_buys
+		"skills": return life_skills
+		"coins": return life_coins
+		"stamps": return stamp_count
+		"draws": return draws
+		"runs": return plays
+		"levels":
+			var n := 0
+			for lv in hero_lv:
+				n += lv - 1
+			return n
 	return 0
 
 
-func feat_done(f: Array) -> bool:
-	return feat_value(f[2]) >= f[3]
+## 12,345. (Was in screens.gd; the ladders need it here.)
+static func commas(n: int) -> String:
+	var t := str(n)
+	var i := t.length() - 3
+	while i > 0:
+		t = t.insert(i, ",")
+		i -= 3
+	return t
 
 
-func feats_ready() -> int:
-	return FEATS.filter(func(f: Array) -> bool: return feat_done(f) and not feats_paid.has(f[0])).size()
+static func ladder_of(id: String) -> Array:
+	for l in LADDERS:
+		if l[0] == id:
+			return l
+	return []
 
 
-## Announces achievements finished since the last look. Quiet the first time, at launch.
+## Steps of ladder l already claimed. All claimed: the ladder is done. An old one-time achievement in feats_paid
+## counts as its step claimed, with every step under it, so old saves and cloud merges never pay one twice.
+func feat_step(l: Array) -> int:
+	var s := whole(feat_tier.get(l[0], 0))
+	for old in l[4]:
+		if feats_paid.has(old):
+			s = maxi(s, l[4][old] + 1)
+	return mini(s, l[3].size())
+
+
+## The goal of the next step, or 0 once every step is claimed.
+func feat_goal(l: Array) -> int:
+	var s := feat_step(l)
+	return l[3][s] if s < l[3].size() else 0
+
+
+## The step after the claimed ones is reached and waits to be claimed.
+func feat_ready(l: Array) -> bool:
+	var goal := feat_goal(l)
+	return goal > 0 and feat_value(l[0]) >= goal
+
+
+## Steps reached and not yet claimed, over every ladder (each can wait more than one).
+func feats_ready(tab := -1) -> int:
+	var n := 0
+	for l in LADDERS:
+		if tab < 0 or l[2] == tab:
+			var have := feat_value(l[0])
+			for s in range(feat_step(l), l[3].size()):
+				if have >= l[3][s]:
+					n += 1
+	return n
+
+
+## Every step claimed so far, and every step there is.
+func feats_claimed() -> int:
+	var n := 0
+	for l in LADDERS:
+		n += feat_step(l)
+	return n
+
+
+func feats_total() -> int:
+	var n := 0
+	for l in LADDERS:
+		n += l[3].size()
+	return n
+
+
+static func feat_title(l: Array, goal: int) -> String:
+	return l[1] % commas(goal)
+
+
+## Announces steps reached since the last look. Quiet the first time, at launch.
 func feats_check(quiet := false) -> void:
-	for f in FEATS:
-		if feat_done(f) and not feats_known.has(f[0]):
-			feats_known[f[0]] = true
-			# A new enemy tip on screen keeps its place.
-			if not quiet and not (msg.get("line", "") and msg.end > clock):
-				note("업적 달성  %s" % f[1], ICE)
-				chime([784, 1046], .05, .03)
+	for l in LADDERS:
+		var have := feat_value(l[0])
+		for s in l[3].size():
+			var key := "%s%d" % [l[0], s]
+			if have >= l[3][s] and s >= feat_step(l) and not feats_known.has(key):
+				feats_known[key] = true
+				# A new enemy tip on screen keeps its place.
+				if not quiet and not (msg.get("line", "") and msg.end > clock):
+					note("업적 달성  %s" % feat_title(l, l[3][s]), ICE)
+					chime([784, 1046], .05, .03)
 
 
-## The unfinished achievement closest to done, or [] when all are done.
+## The next unreached step closest to done, as [ladder, goal], or [] when all are reached.
 func feat_next() -> Array:
 	var near: Array = []
 	var most := -1.0
-	for f in FEATS:
-		if not feat_done(f):
-			var part := feat_value(f[2]) / float(f[3])
+	for l in LADDERS:
+		var goal := feat_goal(l)
+		if goal and not feat_ready(l):
+			var part := feat_value(l[0]) / float(goal)
 			if part > most:
 				most = part
-				near = f
+				near = [l, goal]
 	return near
 
 
@@ -208,17 +298,49 @@ func feat_line() -> String:
 	if ready:
 		return "받을 업적 보상 %d개" % ready
 	var f := feat_next()
-	return "다음 업적  %s  %d / %d" % [f[1], mini(feat_value(f[2]), f[3]), f[3]] if f.size() else ""
+	return "다음 업적  %s  %s / %s" % [feat_title(f[0], f[1]), commas(mini(feat_value(f[0][0]), f[1])), commas(f[1])] if f.size() else ""
 
 
-func feat_claim(id: String) -> void:
-	for f in FEATS:
-		if f[0] == id and feat_done(f) and not feats_paid.has(id):
-			feats_paid.append(id)
-			bank += f[4]
-			save()
-			sample("handleCoins", .16)
-			chime([523, 659, 784], .055, .03)
+## Claims the next step of one ladder. A step that was an old achievement is also kept in feats_paid, so an older
+## build or a cloud merge never pays it again. Gives the diamonds paid, 0 when nothing was ready.
+func feat_claim(id: String) -> int:
+	var l := ladder_of(id)
+	if l.is_empty() or not feat_ready(l):
+		return 0
+	var s := feat_step(l)
+	feat_tier[id] = s + 1
+	for old in l[4]:
+		if l[4][old] == s and not feats_paid.has(old):
+			feats_paid.append(old)
+	var gift: int = LADDER_DIA[mini(s, LADDER_DIA.size() - 1)]
+	dia += gift
+	feat_flash = {"id": id, "at": ui_time, "dia": gift}
+	save()
+	sample("handleCoins", .16)
+	chime([523, 659, 784], .055, .03)
+	return gift
+
+
+## Claims every step waiting on one tab, in ladder order. Gives the diamonds paid.
+func feat_claim_all(tab: int) -> int:
+	var paid := 0
+	for l in LADDERS:
+		if l[2] == tab:
+			while feat_ready(l):
+				var s := feat_step(l)
+				feat_tier[l[0]] = s + 1
+				for old in l[4]:
+					if l[4][old] == s and not feats_paid.has(old):
+						feats_paid.append(old)
+				paid += LADDER_DIA[mini(s, LADDER_DIA.size() - 1)]
+	if paid:
+		dia += paid
+		feat_flash = {"id": "", "at": ui_time, "dia": paid}
+		save()
+		sample("handleCoins", .16)
+		chime([523, 659, 784, 1046], .055, .03)
+	return paid
+
 
 
 ## The streak as it stands today: still alive if the last clear was today or yesterday.
@@ -265,15 +387,41 @@ func daily_prize() -> int:
 	return DAILY_PRIZE + DAILY_STEP * mini(n - 1, DAILY_STEPS)
 
 
-## The first visit of a day pays a few diamonds. True when it paid just now.
-func attend() -> bool:
-	var day: int = day_now.call()
-	if attend_day == day:
+## Today has no stamp yet.
+func stamp_due() -> bool:
+	return attend_day != day_now.call()
+
+
+## Stamps today's box on the board and pays its gift. True when it stamped just now; once a day.
+## attend_day keeps its old meaning (the last day attendance paid), so a save that already took today's
+## attendance under the old banner cannot stamp again today.
+func stamp() -> bool:
+	if not stamp_due():
 		return false
-	attend_day = day
-	dia += ATTEND_DIA
+	var gift: Array = STAMP_GIFTS[stamp_count % STAMP_GIFTS.size()]
+	attend_day = day_now.call()
+	stamp_count += 1
+	dia += gift[0]
+	bank += gift[1]
+	stamp_at = ui_time
 	save()
 	return true
+
+
+## The board as it stands: the total stamps when this board began, and how many of its boxes are stamped.
+## A board whose 7th box was stamped today stays full until tomorrow, then a fresh one begins.
+func stamp_board() -> Array:
+	var n := STAMP_GIFTS.size()
+	var start := stamp_count - stamp_count % n
+	if not stamp_due() and stamp_count > 0 and stamp_count % n == 0:
+		start -= n
+	return [start, stamp_count - start]
+
+
+## Which board this is, from 1.
+func stamp_week() -> int:
+	@warning_ignore("integer_division")
+	return stamp_board()[0] / STAMP_GIFTS.size() + 1
 
 
 ## The first clear of each boss wave (5, 10, 15 ...) pays diamonds once. Daily runs do not count.

@@ -273,6 +273,17 @@ func drop_king() -> void:
 var room_pics := {}
 
 
+## Whether room id's picture is in the build. The newer rooms (result, pause, settings) may not be yet; their screens
+## keep their old look until the file is there. Looked up once a room.
+var room_have := {}
+
+
+func has_room(id: String) -> bool:
+	if not room_have.has(id):
+		room_have[id] = ResourceLoader.exists("res://art/ui/back_%s.webp" % id)
+	return room_have[id]
+
+
 ## Draws room id over the whole 420 x 820 screen. Its proportions are the screen's, so nothing is cut.
 func room_back(id: String) -> void:
 	if not room_pics.has(id):

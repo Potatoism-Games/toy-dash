@@ -56,6 +56,12 @@ function allowed(p, uid, now, next, old, oldAt) {
 	return changed.every((k) => k === 'name' || k === 'at')
 }
 
+// firestore.rules delete: an account removes only its own save, rating and records (계정 삭제).
+function deleteAllowed(p, uid) {
+	const parts = p.split('/')
+	return !!uid && parts[parts.length - 1] === uid && ['users', 'feedback', 'scores', 'weeks'].includes(parts[0])
+}
+
 function world() {
 	const store = new Map(), stamps = new Map(), log = []
 	const w = { store, stamps, log, uid: null, now: Date.UTC(2026, 11, 19, 12), offline: false, ids: 0 }
@@ -70,9 +76,24 @@ function world() {
 		log.push('wrote ' + r.path)
 	}
 	const read = () => { calls++; if (w.offline) throw { code: 'unavailable' } }
+	// A batch is all or nothing, like Firestore's.
+	const batch = () => {
+		const gone = []
+		return {
+			delete: (r) => gone.push(r),
+			commit: async () => {
+				calls++
+				if (w.offline) throw { code: 'unavailable' }
+				const bad = gone.find((r) => !deleteAllowed(r.path, w.uid))
+				if (bad) { log.push('refused delete ' + bad.path); throw { code: 'permission-denied' } }
+				for (const r of gone) { store.delete(r.path); log.push('deleted ' + r.path) }
+			},
+		}
+	}
 	const inside = (p, col) => p.startsWith(col + '/') && p.split('/').length === col.split('/').length + 1
 	w.firestore = {
 		getFirestore: () => ({}),
+		writeBatch: batch,
 		doc: (base, ...seg) => ref((base.path ? [base.path] : []).concat(seg).join('/')),
 		collection: (db, ...seg) => ({ path: seg.join('/') }),
 		serverTimestamp: () => SERVER,
@@ -101,7 +122,14 @@ function world() {
 		onAuthStateChanged: (a, f) => { onUser = f; f(a.currentUser) },
 		getRedirectResult: async () => null,
 		GoogleAuthProvider: function () { this.setCustomParameters = () => { } },
+		signOut: async () => w.signIn(null),
+		deleteUser: async () => {
+			if (w.stale) throw { code: 'auth/requires-recent-login' }
+			w.gone.push(w.uid)
+			w.signIn(null)
+		},
 	}
+	w.gone = []
 	w.signIn = (uid) => { w.uid = uid; onUser && onUser(uid ? { uid } : null) }
 	w.appCheck = []
 	return w
@@ -318,6 +346,26 @@ const records = (w) => [...w.store].filter(([p]) => p.startsWith('scores/') || p
 	await settle()
 	got = events(on, 'board')[0]
 	expect('a read that fails says so', got.failed === 'unavailable' && !got.rows)
+
+	// 계정 삭제: the save, the rating and the records on every board go in one batch, then the account.
+	w.offline = false
+	const mine = () => [...w.store.keys()].filter((p) => p.endsWith('/A'))
+	expect('before deleting, the account has a save, a rating and records', mine().some((p) => p.startsWith('users/')) && mine().some((p) => p.startsWith('weeks/')))
+	expect('rules: nobody deletes another account\'s record, and a guest deletes nothing', !deleteAllowed('scores/A', 'B') && !deleteAllowed('users/A', null) && !deleteAllowed('deletion_requests/x', 'A'))
+	w.stale = true
+	on.deleteAccount()
+	await settle()
+	got = events(on, 'deleted')[0]
+	expect('when Google wants a fresh sign-in, the records are gone and the player is signed out to ask again', got && got.ok && got.auth === false && mine().length === 0 && w.uid === null && w.gone.length === 0)
+	w.stale = false
+	w.signIn('A')
+	on.save('{"best":1}')
+	await settle()
+	on.deleteAccount()
+	await settle()
+	got = events(on, 'deleted')[0]
+	expect('signed in again, 계정 삭제 removes the records and the account', got && got.ok && got.auth === true && mine().length === 0 && w.gone.join() === 'A' && w.uid === null)
+	expect('other players\' records stay', [...w.store.keys()].some((p) => p.startsWith('scores/') && !p.endsWith('/A')))
 
 	// App Check, only when online.json asks for it, before anything else, and kept out of the app's config.
 	const w2 = world()

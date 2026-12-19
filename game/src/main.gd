@@ -17,6 +17,8 @@ func _ready() -> void:
 	load_art()
 	load_save()
 	online.setup(self)
+	store.setup(self)
+	ads.setup(self)
 	feats_check(true)
 	setup_sound()
 	var ramp := Gradient.new()
@@ -152,7 +154,7 @@ func _go_back() -> void:
 		"profile", "workshop": go_home()
 		"board": board_back()
 		"feats": feats_back()
-		"ready", "lost", "daily", "missions": go_home()
+		"ready", "lost", "daily", "missions", "stamps": go_home()
 		"home": get_tree().quit()
 
 
@@ -176,6 +178,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	frame(minf(.06, delta))
 	online.tick(delta)
+	store.tick(delta)
+	ads.tick(delta)
 	warm_step()
 
 ## Set once the lobby's list of enemies and effects is queued (toys.gd warm_list).
@@ -436,6 +440,7 @@ func paint() -> void:
 		"daily": daily_ui()
 		"feats": feats_ui()
 		"missions": missions_ui()
+		"stamps": stamps_ui()
 		"shop": shop_ui()
 		"capsule": capsule_ui()
 		"treasure": treasure_ui()

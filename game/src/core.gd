@@ -692,6 +692,9 @@ class Hit:
 
 var pen: Pen
 var online := preload("res://src/online.gd").new()
+## Diamond packs and rewarded ads. Both stay off outside the Android build.
+var store := preload("res://src/store.gd").new()
+var ads := preload("res://src/ads.gd").new()
 ## Tests point these at their own files.
 var save_path := "user://save.json"
 var board_path := "user://board.json"
@@ -720,6 +723,20 @@ func full_pull() -> float:
 var bank := 0
 ## Diamonds, saved as "dia". Old saves have none.
 var dia := 0
+## Play purchases already granted (short token hashes) and the one-time packs owned, saved as "paid" and "bought".
+var paid: Array = []
+var bought: Array = []
+## This run's coins were doubled by a rewarded ad.
+var doubled := false
+## Money as a ledger, saved as "ledger": for coins ("bank"), diamonds ("dia") and each hero's shards ("shard.<id>"),
+## what each device has gained and spent in total, {"in": {device: total}, "out": {device: total}}. Totals only grow,
+## so a cloud merge keeps each device's larger total and spending on one phone never comes back from another's save.
+var ledger := {}
+## The balances the ledger already counts. Each save adds the change since then to this device's totals.
+var _counted := {}
+## This device's ledger id, kept outside the save in DEVICE_FILE so two devices never share one. Tests set it.
+var device := ""
+const DEVICE_FILE := "user://device.txt"
 ## How this player came in: "" before the first title tap, "guest" for this device's own save.
 ## Saves from before the title screen count as guest. Runs started, for the profile.
 var account := ""
@@ -733,9 +750,12 @@ var pity := 0
 var legend_pity := 0
 var draws := 0
 var attend_day := 0
+## Stamps ever put on the attendance board (board.gd STAMP_GIFTS), and the last day the board opened by itself.
+## Saves from before the board have none; their attend_day still says whether today was paid.
+var stamp_count := 0
+var stamp_seen := 0
 var boss_paid := 0
 var run_dia := 0
-const ATTEND_DIA := 5
 const MISSION_DIA := 5
 const BOSS_DIA := 10
 ## The workshop (공방): account-wide talents bought with coins, a small step each level.
@@ -892,6 +912,11 @@ var spawned := 0
 var best_combo := 0
 var daily_wins := 0
 var feats_paid: Array = []
+## Achievement steps claimed, by ladder id (board.gd LADDERS). Old saves start from feats_paid.
+var feat_tier := {}
+## Skills used and coins picked up in fights, over all runs. Counted from the build that added the ladders.
+var life_skills := 0
+var life_coins := 0
 var trail_style := 0
 var trails_owned: Array = [0]
 ## Chapters: five waves each, the fifth a boss. Each chapter has three goals and each goal reached is a star,
@@ -1879,6 +1904,10 @@ func load_save() -> void:
 	hints_seen = []
 	work_seen = []
 	shop_seen = []
+	paid = []
+	bought = []
+	ledger = {}
+	_counted = {}
 	sense = SENSE_DEFAULT
 	easy = false
 	read_treasure(null)
@@ -1890,9 +1919,13 @@ func load_save() -> void:
 			stars[i] = whole(v.stars[i]) if whole(v.stars[i]) < 8 else 0
 	bank = whole(v.get("bank"))
 	dia = whole(v.get("dia"))
+	paid = (v.paid as Array).filter(func(m: Variant) -> bool: return m is String) if v.get("paid") is Array else []
+	bought = (v.bought as Array).filter(func(m: Variant) -> bool: return m is String) if v.get("bought") is Array else []
 	account = "google" if v.get("login") == "google" else "guest"
 	plays = whole(v.get("plays"))
 	attend_day = whole(v.get("attend"))
+	stamp_count = whole(v.get("stamps"))
+	stamp_seen = whole(v.get("stamp_seen"))
 	boss_paid = whole(v.get("boss_dia"))
 	talents = []
 	for t in TALENTS:
@@ -1925,10 +1958,16 @@ func load_save() -> void:
 		best_pairs = whole(v.stats.get("pairs"))
 		best_combo = whole(v.stats.get("combo"))
 		daily_wins = whole(v.stats.get("dailies"))
+		life_skills = whole(v.stats.get("skills"))
+		life_coins = whole(v.stats.get("coins"))
 	if v.get("feats") is Array:
 		for id in v.feats:
 			if id is String and not feats_paid.has(id):
 				feats_paid.append(id)
+	if v.get("tiers") is Dictionary:
+		for id in v.tiers:
+			if id is String and id.length() <= 16 and whole(v.tiers[id]) > 0 and feat_tier.size() < 40:
+				feat_tier[id] = mini(whole(v.tiers[id]), 99)
 	if v.get("trails") is Array:
 		trails_owned = range(TRAILS.size()).filter(func(i: int) -> bool: return i == 0 or v.trails.has(float(i)))
 	trail_style = whole(v.get("trail"))
@@ -1978,6 +2017,62 @@ func load_save() -> void:
 		var aug := whole(v.aug)
 		if aug < LIMIT.size() and LIMIT[aug] > 0:
 			gear_aug = aug
+	read_ledger(v.get("ledger"))
+
+
+## Every balance the ledger keeps, by ledger name.
+func money_now() -> Dictionary:
+	var now := {"bank": bank, "dia": dia}
+	for i in CAST.size():
+		now["shard." + CAST[i][1]] = hero_shards[i]
+	return now
+
+
+## The ledger from a save. A save from before the ledger counts each balance as gained on device "old", the same name
+## on every device, so two copies of one old save never add up. A balance that does not match its ledger (edited, or
+## written by an older build) is brought in line on this device.
+func read_ledger(raw: Variant) -> void:
+	ledger = {}
+	_counted = {}
+	var now := money_now()
+	for name in now:
+		var e: Variant = raw.get(name) if raw is Dictionary else null
+		if e is Dictionary:
+			ledger[name] = {"in": online.tally(e.get("in")), "out": online.tally(e.get("out"))}
+		elif now[name] > 0:
+			ledger[name] = {"in": {"old": now[name]}, "out": {}}
+		if ledger.has(name):
+			_counted[name] = online.ledger_balance(ledger[name])
+	ledger_step()
+
+
+## Adds each balance's change since the last count to this device's gained or spent total.
+func ledger_step() -> void:
+	var now := money_now()
+	for name in now:
+		var delta: int = now[name] - int(_counted.get(name, 0))
+		if delta == 0:
+			continue
+		if not ledger.has(name):
+			ledger[name] = {"in": {}, "out": {}}
+		var side := "in" if delta > 0 else "out"
+		ledger[name][side][device_id()] = int(ledger[name][side].get(device_id(), 0)) + absi(delta)
+	_counted = now
+
+
+func device_id() -> String:
+	if device.is_empty():
+		var text := FileAccess.get_file_as_string(DEVICE_FILE).strip_edges() if FileAccess.file_exists(DEVICE_FILE) else ""
+		if text.length() != 8 or not text.is_valid_hex_number():
+			# Its own generator: the fight's random source is never touched.
+			var r := RandomNumberGenerator.new()
+			r.randomize()
+			text = "%08x" % r.randi()
+			var file := FileAccess.open(DEVICE_FILE, FileAccess.WRITE)
+			if file:
+				file.store_string(text)
+		device = text
+	return device
 
 
 ## Treasures from a save: {"have": {id: copies}, "on": [ids], "pity", "draws", "gifts": [stars]}. A save from before
@@ -2072,6 +2167,10 @@ func save() -> void:
 	if gear_aug >= 0:
 		data.aug = gear_aug
 	data.dia = dia
+	if paid.size():
+		data.paid = paid
+	if bought.size():
+		data.bought = bought
 	# A Google sign-in marks the save; signing out on the web turns it back to a guest.
 	if online.signed_in:
 		account = "google"
@@ -2086,9 +2185,12 @@ func save() -> void:
 		data.talents[TALENTS[i][0]] = talents[i]
 	data.treasure = treasure_data()
 	data.attend = attend_day
+	data.stamps = stamp_count
+	data.stamp_seen = stamp_seen
 	data.boss_dia = boss_paid
-	data.stats = {"kills": life_kills, "bosses": life_bosses, "dodges": life_dodges, "elites": life_elites, "sweeps": life_sweeps, "buys": life_buys, "chests": life_chests, "pairs": best_pairs, "combo": best_combo, "dailies": daily_wins}
+	data.stats = {"kills": life_kills, "bosses": life_bosses, "dodges": life_dodges, "elites": life_elites, "sweeps": life_sweeps, "buys": life_buys, "chests": life_chests, "pairs": best_pairs, "combo": best_combo, "dailies": daily_wins, "skills": life_skills, "coins": life_coins}
 	data.feats = feats_paid
+	data.tiers = feat_tier
 	data.trails = trails_owned
 	data.trail = trail_style
 	data.sense = sense
@@ -2109,5 +2211,7 @@ func save() -> void:
 		data.missions = {"day": mission_day, "got": mission_got, "paid": mission_paid}
 	if daily_day > 0:
 		data.daily = {"day": daily_day, "best": daily_best, "paid": daily_paid, "streak": daily_streak, "won": daily_last_win}
+	ledger_step()
+	data.ledger = ledger
 	write_json(save_path, data)
 	online.save_cloud(data)

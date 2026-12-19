@@ -24,6 +24,7 @@ func start(kit := {}) -> void:
 	board_run = {}
 	gold_part = 0
 	revived = false
+	doubled = false
 	demise = {}
 	reset_bumps()
 	pending_tone = {}
@@ -832,6 +833,7 @@ func pay(n: float) -> void:
 	gold_part -= coins
 	bank += coins
 	earned += coins
+	life_coins += coins
 	save()
 
 
@@ -1505,7 +1507,7 @@ func revive_cost() -> int:
 
 func end_death() -> void:
 	buttons = []
-	mode = "revive" if not revived and bank >= revive_cost() else "lost"
+	mode = "revive" if not revived and (bank >= revive_cost() or ads.can_show()) else "lost"
 	if mode == "lost":
 		mastery_award()
 		save()
@@ -1513,11 +1515,23 @@ func end_death() -> void:
 		online.log_event("run_end", {"wave": room, "score": score, "time": roundi(run_time), "cause": demise.get("why", "그만하기"), "hero": hero})
 
 
-## One paid second chance per run.
-func revive() -> void:
-	if mode != "revive" or bank < revive_cost():
+## A rewarded ad on the result screen doubles this run's coins, once.
+func double_coins() -> void:
+	if doubled or earned <= 0 or mode != "lost":
 		return
-	bank -= revive_cost()
+	doubled = true
+	bank += earned
+	earned *= 2
+	online.log_event("double_coins", {"coins": earned})
+	save()
+
+
+## One second chance per run, paid in coins or, when free, by a rewarded ad.
+func revive(free := false) -> void:
+	if mode != "revive" or (not free and bank < revive_cost()):
+		return
+	if not free:
+		bank -= revive_cost()
 	revived = true
 	online.log_event("revive", {"wave": room, "cost": revive_cost()})
 	# Never past the cap: 유리 몸 or greed can leave only 2.
@@ -3730,6 +3744,7 @@ func use_skill() -> void:
 		return
 	gauge = 0.0
 	skill_uses += 1
+	life_skills += 1
 	skill_lit = ui_time
 	haptic(30)
 	pluck(660, .12, .05, "triangle", 0, 990)

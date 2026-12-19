@@ -48,7 +48,6 @@ var capsule_from := "home"
 var capsule_panel := ""
 ## The draw on screen: when it began, the prizes, which one leads the show, sounds played, and the ten-prize grid.
 var cap_show := {}
-var attend_at := -9.0
 
 
 # Pieces
@@ -99,8 +98,8 @@ func pill(x: float, y: float, w: float, h: float, label: String, go: Callable, l
 	button(x, y, w, h, go, kind)
 
 
-## The names under the round icon buttons.
-const ICON_NAMES := {"back": "뒤로", "pause": "멈춤", "gear": "설정", "sound": "소리", "music": "음악", "profile": "프로필", "home": "홈", "rank": "랭킹", "retry": "다시"}
+## The names under the round icon buttons. The fight's pause has none: the HUD is tight and its icon is known.
+const ICON_NAMES := {"back": "뒤로", "gear": "설정", "sound": "소리", "music": "음악", "profile": "프로필", "home": "홈", "rank": "랭킹", "retry": "다시"}
 
 
 ## A button with a toy icon. (x, y) is its top-left corner.
@@ -237,16 +236,7 @@ func home_ui() -> void:
 	daily_today()
 	_capsule_switch()
 	_workshop_switch()
-	if attend():
-		attend_at = ui_time
-		chime([784, 1046], .05, .03)
-	var shown := ui_time - attend_at
-	if shown < 3:
-		pen.alpha = clampf((3 - shown) / .4, 0, 1)
-		panel_box(104, 304, 212, 34, 17, "#1d4a3fe6", DIA_INK, 1.5)
-		dia_icon(128, 321, 9)
-		pen.text("출석 보상  다이아 +%d" % ATTEND_DIA, 222, 321, 15, WHITE)
-		pen.alpha = 1
+	_stamp_switch()
 	_profile_switch()
 	# Every menu is one tab in the row along the bottom. A dot marks something new or waiting inside.
 	home_tab(1, "상점", open_shop, _tab_icon.bind("bag"), null, unseen(shop_keys(0) + shop_keys(1), shop_seen))
@@ -321,6 +311,12 @@ func open_feats() -> void:
 	buttons = []
 	mode = "feats"
 	feats_from = ""
+	# Opens on the tab with a reward waiting.
+	if not feats_ready(feat_tab):
+		for k in LADDER_TABS.size():
+			if feats_ready(k):
+				feat_tab = k
+				break
 
 
 ## Where the achievements' back arrow goes: the profile when they were opened from it.
@@ -335,37 +331,6 @@ func feats_back() -> void:
 func _feats_from_profile() -> void:
 	open_feats()
 	feats_from = "profile"
-
-
-func _feat_row(f: Array, y: float) -> void:
-	var have := feat_value(f[2])
-	var done: bool = have >= f[3]
-	var paid := feats_paid.has(f[0])
-	var ready: bool = done and not paid
-	var held := down(19, y, 382, 33)
-	panel_box(19, y, 382, 33, 11, ("#a4ebd266" if held else "#a4ebd238") if ready else "#0d1f2399", ICE if ready else "#ffffff22", 2 if ready else 1)
-	if paid:
-		pen.alpha = .55
-	pen.save()
-	pen.translate(43, y + 16.5)
-	pen.scale(.42, .42)
-	icon("cup", 0, 0, GOLD)
-	pen.restore()
-	fit(f[1], 66, y + 11, 15, 190, WHITE)
-	var part := clampf(float(have) / f[3], 0, 1)
-	pen.box(66, y + 23, 150, 4, 2, "#35544b")
-	pen.box(66, y + 23, 150 * part, 4, 2, ICE if done else GOLD)
-	pen.text("%d/%d" % [mini(have, f[3]), f[3]], 224, y + 24, 12, "#b9cfc6", "left")
-	if paid:
-		pen.text("받음", 385, y + 16.5, 15, ICE, "right")
-	elif ready:
-		pen.text("받기  %d 코인" % f[4], 385, y + 16.5, 16, GOLD, "right")
-	else:
-		pen.text("%d 코인" % f[4], 385, y + 16.5, 15, "#d0e3d8", "right")
-	pen.alpha = 1
-	pen.restore()
-	if ready:
-		button(19, y, 382, 37, feat_claim.bind(f[0]))
 
 
 ## Today's three missions in a row of small chips.
@@ -386,15 +351,7 @@ func _mission_chips(y: float) -> void:
 
 
 func feats_ui() -> void:
-	menu_back(true)
-	back_button(feats_back)
-	coin_text(74, 39)
-	pen.text("업적", 210, 100, 36, WHITE)
-	pen.text("받은 보상 %d / %d" % [feats_paid.size(), FEATS.size()], 210, 132, 15, CREAM)
-	# The rows close up a little if the list grows, so the last one stays on screen.
-	var step := minf(36.0, 652.0 / maxf(1, FEATS.size()))
-	for i in FEATS.size():
-		_feat_row(FEATS[i], 148 + i * step)
+	ladders_ui()
 
 
 func open_daily() -> void:
@@ -716,6 +673,7 @@ func enter_lobby() -> void:
 	title_panel = ""
 	sample("handleCoins", .12)
 	go_home()
+	stamps_on_entry()
 
 
 func _title_soon(which: String) -> void:
@@ -884,7 +842,7 @@ func profile_ui() -> void:
 		pen.text("이 친구 최고 웨이브 %d" % hero_best[hero], 160, 350, 14, GOLD, "left")
 	icon_button(282, 262, "bag", open_shop, "바꾸기", 104)
 	var stats := [["최고 웨이브", str(best)], ["최고 점수", commas(high)], ["플레이", "%d판" % plays],
-		["업적", "%d / %d" % [feats_paid.size(), FEATS.size()]], ["친구", "%d / %d" % [owned.size(), CAST.size()]], ["쓰러뜨린 적", commas(life_kills)]]
+		["업적", "%d / %d" % [feats_claimed(), feats_total()]], ["친구", "%d / %d" % [owned.size(), CAST.size()]], ["쓰러뜨린 적", commas(life_kills)]]
 	for i in stats.size():
 		# 업적 gets its own tappable tile below.
 		if i == 3:
@@ -895,7 +853,7 @@ func profile_ui() -> void:
 	var held := down(19, 500, 120, 72)
 	panel_box(19, 500, 120, 72, 14, "#ffffff3d" if held else "#a4ebd226", ICE, 2)
 	pen.text("업적 보기", 79, 522, 14, ICE)
-	fit("%d / %d" % [feats_paid.size(), FEATS.size()], 79, 550, 22, 108, GOLD, "center")
+	fit("%d / %d" % [feats_claimed(), feats_total()], 79, 550, 22, 108, GOLD, "center")
 	pen.restore()
 	if feats_ready():
 		new_dot(132, 506)
@@ -1552,15 +1510,6 @@ static func num(v: float) -> String:
 	return String.num(v, 2).trim_suffix(".0")
 
 
-static func commas(n: int) -> String:
-	var t := str(n)
-	var i := t.length() - 3
-	while i > 0:
-		t = t.insert(i, ",")
-		i -= 3
-	return t
-
-
 # Capsule draw. Diamonds buy capsules; the odds are always one tap away.
 # The art in 뽑기_아이콘_작업지시서.md drops in by name: icons as art/ui/capsule/<name>.webp,
 # effects through tools/pack_vfx.cjs into art/vfx/toy. Until then each name has a drawn stand-in here.
@@ -2155,17 +2104,63 @@ func _odds_panel() -> void:
 	pill(110, 724, 200, 52, "닫기", _capsule_panel.bind(""), false)
 
 
-## Diamonds will be sold here later. For now this only says so.
+## The picture for each pack in the diamond store.
+const STORE_ICON := {"dia_s": "dia_pack_s", "dia_m": "dia_pack_m", "dia_l": "dia_pack_l", "dia_xl": "dia_pack_l",
+	"starter": "gift", "noads": "ticket"}
+
+
+## Diamond packs. In the Android app a price opens Play's payment sheet; elsewhere the packs are only shown.
 func _store_panel() -> void:
 	buttons = []
 	pen.rect(0, 0, W, H, "#0a1415e6")
-	pen.box(36, 240, 348, 330, 18, "#1d3d35")
-	pen.text("다이아 충전", 210, 286, 26, WHITE)
-	dia_icon(178, 356, 26)
-	cap_icon("soon", 244, 356, 52)
-	pen.text("준비 중이에요", 210, 428, 24, GOLD)
-	pen.text("지금은 출석, 임무, 첫 보스로 모아요", 210, 466, 15, CREAM)
-	pill(110, 498, 200, 52, "닫기", _capsule_panel.bind(""), false)
+	pen.box(20, 64, 380, 722, 18, "#1d3d35")
+	pen.text("다이아 충전", 210, 104, 28, WHITE)
+	var have_w := pen.measure(str(dia), 20) + 26
+	dia_text(210 - have_w / 2, 140)
+	var sell := store.can_buy()
+	for i in store.PRODUCTS.size():
+		var p: Array = store.PRODUCTS[i]
+		var y := 166.0 + i * 74
+		var id: String = p[0]
+		var have: bool = p[3] == "once" and store.owned(id)
+		panel_box(36, y, 348, 64, 14, "#2b5a4b" if id == "starter" and not have else "#163029", "#ffffff22")
+		cap_icon(STORE_ICON[id], 70, y + 32, 46)
+		var title := "다이아 %d" % p[1]
+		var line := ""
+		if id == "starter":
+			title = "첫 구매 꾸러미"
+			line = "다이아 %d  코인 %d  한 번만" % [p[1], p[2]]
+		elif id == "noads":
+			title = "광고 없이 보상"
+			line = "부활, 코인 2배를 바로 받아요"
+		elif p[4]:
+			line = "%d%% 더 많이" % p[4]
+		fit(title, 100, y + (22 if line else 32), 19, 152, WHITE, "left")
+		if line:
+			fit(line, 100, y + 44, 13, 152, GOLD if p[4] else CREAM, "left")
+		if have:
+			pen.text("보유", 322, y + 32, 18, ICE)
+		elif store.busy == id:
+			pen.text("결제 중", 322, y + 32, 16, CREAM)
+		else:
+			pill(260, y + 11, 116, 42, store.price(id), store.buy.bind(id) if sell else _store_off, sell)
+	var tip := ""
+	if store.note and ui_time - store.note_at < 3:
+		tip = store.note
+	elif not sell and not OS.has_feature("android"):
+		tip = "결제는 Android 앱에서 할 수 있어요"
+	elif not sell:
+		tip = "Play 스토어에 연결하고 있어요"
+	pen.text(tip, 210, 622, 16, GOLD)
+	pen.text("결제 후 7일 안에 쓰지 않은 상품은 환불할 수 있어요", 210, 654, 13, "#b9cfc6")
+	pen.text("미성년자는 보호자 동의를 받고 구매해 주세요", 210, 676, 13, "#b9cfc6")
+	pill(110, 712, 200, 52, "닫기", _capsule_panel.bind(""), false)
+
+
+## A price tapped where nothing can be bought.
+func _store_off() -> void:
+	store.note = "결제는 Android 앱에서 할 수 있어요" if not OS.has_feature("android") else "Play 스토어에 연결하고 있어요"
+	store.note_at = ui_time
 
 
 func _cap_show() -> void:
@@ -3117,12 +3112,17 @@ func board_ui() -> void:
 # Pause and results stand on the arena of the run. All movement uses menu time.
 
 func _camp() -> void:
-	draw_map(field)
-	# Dark enough behind the title and its line to read on the bright arenas, then open over the hero.
-	pen.fade_rect(0, 0, W, 124, "#0b2420f5", "#0b2420d6")
-	pen.fade_rect(0, 124, W, 66, "#0b2420d6", "#0b242018")
-	pen.fade_rect(0, 190, W, 70, "#0b242018", "#122a26")
-	pen.rect(0, 260, W, H - 260, "#122a26")
+	# Their own room once its picture is in (배경2_작업지시서.md), else the run's arena under a dark fade.
+	var id := "pause" if mode == "pause" else "result"
+	if has_room(id):
+		room_back(id)
+	else:
+		draw_map(field)
+		# Dark enough behind the title and its line to read on the bright arenas, then open over the hero.
+		pen.fade_rect(0, 0, W, 124, "#0b2420f5", "#0b2420d6")
+		pen.fade_rect(0, 124, W, 66, "#0b2420d6", "#0b242018")
+		pen.fade_rect(0, 190, W, 70, "#0b242018", "#122a26")
+		pen.rect(0, 260, W, H - 260, "#122a26")
 	footing(210, 221, 34)
 	unit(CAST[hero][1], 210, 192, 152)
 
@@ -3355,7 +3355,11 @@ func _result() -> void:
 		_mastery_result(y)
 		y += MASTERY_ROW
 	pill(130, y + 10, 160, 44, "기록 보기", open_result_more, false)
-	icon_button(70, 558, "retry", again, "한 번 더", 280, true)
+	if earned > 0 and not doubled and ads.can_show():
+		icon_button(70, 558, "retry", again, "한 번 더", 136, true)
+		icon_button(214, 558, "play", ads.show.bind("coins", double_coins), "코인 2배" if ads.no_ads() else "광고 보고 2배", 136)
+	else:
+		icon_button(70, 558, "retry", again, "한 번 더", 280, true)
 	# With coins for a workshop talent, a way there sits beside home and ranking.
 	var shop := talent_ready()
 	icon_button(90 if shop else 152, 622, "home", go_home)
@@ -3902,15 +3906,18 @@ func revive_ui() -> void:
 	pen.rect(0, 0, W, H, fade("#0a1415", .235 * open))
 	pen.save()
 	pen.alpha = open
-	pen.box(29, 238, 362, 316, 18, "#1d3d35")
+	var ad := ads.can_show()
+	pen.box(29, 238, 362, 378 if ad else 316, 18, "#1d3d35")
 	pen.text("다시 일어날까요?", 210, 286, 30, WHITE)
 	fit("%s에 쓰러졌어요" % demise.why, 210, 333, 18, 320, CREAM, "center")
 	pen.text("웨이브 %d     %d 점" % [room, score], 210, 370, 16, ICE)
 	pen.text("보유 %d 코인" % bank, 210, 430, 20, GOLD)
 	var before := buttons.size()
 	icon_button(48, 478, "close", give_up, "그만하기", 121)
-	icon_button(179, 476, "heart", revive, "%d 코인으로 부활" % revive_cost(), 194, true)
+	icon_button(179, 476, "heart", revive, "%d 코인으로 부활" % revive_cost(), 194, bank >= revive_cost())
 	buttons[-1].kind = "buy"
+	if ad:
+		icon_button(48, 542, "play", ads.show.bind("revive", revive.bind(true)), "무료로 부활" if ads.no_ads() else "광고 보고 부활", 324)
 	if open < 1:
 		buttons.resize(before)
 	pen.restore()
@@ -4328,3 +4335,270 @@ func look(keys: Array, seen: Array) -> void:
 func new_dot(x: float, y: float) -> void:
 	pen.disc(x, y, 7, "#ff6b5e")
 	pen.ring(x, y, 7, "#0b2420", 2)
+
+
+# Attendance stamp board (board.gd STAMP_GIFTS, stamp, stamp_board). Opens by itself once a day from the title.
+
+const STAMP_RED := "#e2574c"
+const STAMP_BOX := 124.0
+## Day 1-6 in two rows of three, day 7 wide under them.
+const STAMP_TOP := 168.0
+
+
+func open_stamps() -> void:
+	sample("bookFlip1", .15)
+	buttons = []
+	mode = "stamps"
+
+
+## The first time the lobby opens on a new day with today unstamped, the board opens by itself, once that day.
+func stamps_on_entry() -> void:
+	var day: int = day_now.call()
+	if stamp_due() and stamp_seen != day:
+		stamp_seen = day
+		save()
+		open_stamps()
+
+
+## The board's round button on the lobby's left edge: its name under it, a dot while today is unstamped.
+func _stamp_switch() -> void:
+	var x := 14.0
+	var y := 78.0
+	var held := down(x - 2, y - 2, 52, 52)
+	if ui_skin == "toy":
+		panel_box(x + 5, y, 38, 38, 19, "#ffffff3d" if held else "#0d1f2399", "#ffffff38", 1.5)
+	else:
+		pen.disc(x + 24, y + 19, 19, "#41675b" if held else "#0d1f23b3")
+	# The board's own red stamp, so it never reads as the 오늘의 도전 calendar.
+	_stamp_seal(x + 24, y + 19, 12.5, 9.0, 2, false)
+	pen.text("출석", x + 24, y + 46, 11.5, CREAM)
+	if stamp_due():
+		pen.disc(x + 38, y + 5, 6, "#ff6b5e")
+	pen.restore()
+	button(x - 2, y - 2, 52, 52, open_stamps)
+
+
+func stamp_tap() -> void:
+	if not stamp():
+		return
+	haptic(25)
+	pluck(150, .12, .08, "sine", 0, 80)
+	sample("handleCoins", .16, 1.0, .044, "", 0.0, .08)
+	chime([659, 880], .06, .035)
+
+
+## Where box i sits: [x, y, w, h].
+static func stamp_rect(i: int) -> Array:
+	if i == 6:
+		return [19.0, STAMP_TOP + 2 * (STAMP_BOX + 12), 382.0, 132.0]
+	@warning_ignore("integer_division")
+	return [19.0 + i % 3 * (STAMP_BOX + 5), STAMP_TOP + i / 3 * (STAMP_BOX + 12), STAMP_BOX, STAMP_BOX]
+
+
+func stamps_ui() -> void:
+	menu_back(true)
+	back_button(go_home)
+	coin_text(74, 39)
+	pen.text("출석 도장", 210, 104, 34, WHITE)
+	var board := stamp_board()
+	var done: int = board[1]
+	var due := stamp_due()
+	pen.text("%d주차  7일째 큰 선물" % stamp_week(), 210, 140, 15, CREAM)
+	# Today's box: the one to stamp, or the one stamped today. -1 for a save that took today's
+	# attendance under the old banner, before the board.
+	var today := done if due else done - 1
+	for i in STAMP_GIFTS.size():
+		_stamp_box(i, i < done, i == today, due)
+	var y := STAMP_TOP + 2 * (STAMP_BOX + 12) + 150
+	if due:
+		icon_button(50, y, "attend", stamp_tap, "도장 찍기", 320, true)
+	else:
+		pen.text("오늘 도장 완료", 210, y + 14, 20, ICE)
+		pen.text(daily_left().replace("새 도전까지", "다음 도장까지"), 210, y + 42, 15, CREAM)
+	pill(110, y + 76, 200, 48, "닫기", go_home, false)
+	not_stored(806)
+
+
+func _stamp_box(i: int, stamped: bool, today: bool, due: bool) -> void:
+	var r := stamp_rect(i)
+	var x: float = r[0]
+	var y: float = r[1]
+	var w: float = r[2]
+	var h: float = r[3]
+	var gift: Array = STAMP_GIFTS[i]
+	var open := today and due
+	var held := down(x, y, w, h) if open else false
+	pen.save()
+	# The box gives a small knock as the stamp lands.
+	var t := ui_time - stamp_at
+	if today and not due and t > .14 and t < .3:
+		pen.translate(0, sin((t - .14) / .16 * PI) * 3)
+	var fill := ("#ffcb7059" if held else "#ffcb702e") if open else "#0b1d1bb3" if stamped else "#0d1f23a6"
+	panel_box(x, y, w, h, 16, fill, GOLD if open else "#ffffff22", 2.5 if open else 1.0)
+	var cx := x + w / 2
+	pen.alpha = .45 if stamped else 1.0
+	if i == 6:
+		pen.text("7일", x + 22, y + 26, 18, GOLD, "left")
+		pen.save()
+		pen.translate(x + 74, y + 78 - (absf(sin(ui_time * 3)) * 4 if open else 0.0))
+		pen.scale(1.3, 1.3)
+		icon("gift", 0, 0, GOLD)
+		pen.restore()
+		dia_icon(x + 150, y + 66, 15)
+		pen.text("+%d" % gift[0], x + 170, y + 67, 24, DIA_INK, "left")
+		pen.save()
+		pen.translate(x + 262, y + 66)
+		pen.scale(.62, .62)
+		icon("gold", 0, 0, GOLD)
+		pen.restore()
+		pen.text("+%d" % gift[1], x + 282, y + 67, 24, GOLD, "left")
+		pen.text("큰 선물", x + 150, y + 104, 15, CREAM, "left")
+	else:
+		pen.text("%d일" % (i + 1), cx, y + 22, 16, GOLD if open else CREAM)
+		var bob := absf(sin(ui_time * 3)) * 4 if open else 0.0
+		if gift[0]:
+			dia_icon(cx, y + 64 - bob, 17)
+			pen.text("+%d" % gift[0], cx, y + 103, 20, DIA_INK)
+		else:
+			pen.save()
+			pen.translate(cx, y + 64 - bob)
+			pen.scale(.74, .74)
+			icon("gold", 0, 0, GOLD)
+			pen.restore()
+			pen.text("+%d" % gift[1], cx, y + 103, 20, GOLD)
+	pen.alpha = 1
+	if open:
+		panel_box(x + w - 50, y - 9, 46, 22, 11, GOLD)
+		pen.text("오늘", x + w - 27, y + 2, 12.5, "#26221c")
+	if stamped:
+		# Over the gift picture, so the amount under it still says what came.
+		_stamp_seal(x + 74 if i == 6 else cx, y + 72 if i == 6 else y + 62, 40.0 if i == 6 else 31.0, (ui_time - stamp_at) if today else 9.0, i)
+	pen.restore()
+	if open:
+		pen.restore()
+		button(x, y, w, h, stamp_tap)
+
+
+## The red stamp. age: seconds since it was stamped; it drops from above, squashes once and throws a few ink
+## specks. Each box tilts its own way (from its number, not from a random draw).
+func _stamp_seal(x: float, y: float, r: float, age: float, i: int, words := true) -> void:
+	var tilt: float = [-.22, .14, -.08, .2, -.16, .1, -.12][i]
+	var drop := clampf(age / .14, 0, 1)
+	var s := 1.7 - .7 * drop * drop
+	if age > .14 and age < .3:
+		s = 1 + .08 * sin((age - .14) / .16 * PI)
+	pen.save()
+	pen.alpha = drop
+	pen.translate(x, y)
+	pen.rotate(tilt)
+	pen.scale(s, s)
+	# One flat red with a scalloped edge, like an ink stamp; no band or outline.
+	var edge := PackedVector2Array()
+	for k in 48:
+		var a := k * TAU / 48
+		edge.append(Vector2.from_angle(a) * r * (1 + .07 * cos(a * 12)))
+	pen.save()
+	pen.translate(2, 3)
+	pen.shape(edge, "#00000033")
+	pen.restore()
+	pen.shape(edge, STAMP_RED)
+	star(0, -r * .14 if words else 0.0, r * (.44 if words else .55), 0, WHITE)
+	if words:
+		pen.text("출석", 0, r * .5, r * .34, WHITE)
+	pen.restore()
+	if age > .14 and age < .6:
+		var u := (age - .14) / .46
+		for k in 6:
+			var a := tilt + k * TAU / 6 + .4
+			var d := r * (1.05 + .6 * u)
+			pen.disc(x + cos(a) * d, y + sin(a) * d, 3.5 * (1 - u) + 1, STAMP_RED)
+
+
+# Achievements: ladders of steps (board.gd LADDERS), two tabs, one row a ladder.
+
+var feat_tab := 0
+const LADDER_TOP := 176.0
+const LADDER_STEP := 69.0
+
+
+func ladders_ui() -> void:
+	menu_back(true)
+	back_button(feats_back)
+	coin_text(74, 39)
+	pen.text("업적", 210, 92, 34, WHITE)
+	for k in LADDER_TABS.size():
+		var x := 19.0 + k * 196
+		var on := feat_tab == k
+		var held := down(x, 116, 186, 46)
+		pen.box(x, 116, 186, 46, 14, ("#edac54" if held else "#ffcb70") if on else "#41675b" if held else "#294940")
+		pen.text(LADDER_TABS[k], x + 93, 139, 19, "#26221c" if on else WHITE)
+		if feats_ready(k):
+			new_dot(x + 178, 122)
+		pen.restore()
+		button(x, 116, 186, 46, _feat_tab.bind(k))
+	if feats_ready(feat_tab) > 1:
+		var held := down(296, 68, 105, 44)
+		pen.box(296, 68, 105, 44, 13, "#edac54" if held else "#ffcb70")
+		pen.text("모두 받기", 348.5, 90, 16, "#26221c")
+		pen.restore()
+		button(296, 68, 105, 44, func() -> void: feat_claim_all(feat_tab))
+	# The diamonds of the last claim float up from where they were paid (모두 받기: from its button).
+	var fy := 90.0
+	var j := 0
+	for l in LADDERS:
+		if l[2] == feat_tab:
+			_ladder_row(l, LADDER_TOP + j * LADDER_STEP)
+			if l[0] == feat_flash.get("id"):
+				fy = LADDER_TOP + j * LADDER_STEP + 30
+			j += 1
+	var t := ui_time - float(feat_flash.get("at", -9.0))
+	var here: bool = feat_flash.get("id") == "" or ladder_of(str(feat_flash.get("id", ""))).size() and ladder_of(feat_flash.id)[2] == feat_tab
+	if t < .8 and here:
+		pen.alpha = clampf((.8 - t) / .3, 0, 1)
+		dia_icon(236, fy - 14 - 30 * t, 10)
+		pen.text("+%d" % feat_flash.dia, 250, fy - 14 - 30 * t, 18, DIA_INK, "left")
+		pen.alpha = 1
+
+
+func _feat_tab(k: int) -> void:
+	if feat_tab != k:
+		feat_tab = k
+		sample("bookFlip1", .1)
+
+
+func _ladder_row(l: Array, y: float) -> void:
+	var step := feat_step(l)
+	var steps: int = l[3].size()
+	var goal := feat_goal(l)
+	var have := feat_value(l[0])
+	var ready := feat_ready(l)
+	panel_box(19, y, 382, 64, 14, "#a4ebd22e" if ready else "#0d1f23a6", ICE if ready else "#ffffff22", 2.0 if ready else 1.0)
+	var flash := ui_time - float(feat_flash.get("at", -9.0)) if feat_flash.get("id") == l[0] else 9.0
+	if flash < .35:
+		pen.box(19, y, 382, 64, 14, Color(1, .86, .5, .3 * (1 - flash / .35)))
+	pen.save()
+	pen.translate(45, y + 25)
+	pen.scale(.46, .46)
+	icon("cup", 0, 0, GOLD)
+	pen.restore()
+	pen.text("%d/%d" % [step, steps], 45, y + 51, 11.5, CREAM)
+	var shown: int = goal if goal else l[3][-1]
+	fit(feat_title(l, shown), 76, y + 19, 16, 212, WHITE)
+	var part := clampf(float(have) / shown, 0, 1)
+	pen.box(76, y + 34, 212, 8, 4, "#35544b")
+	pen.box(76, y + 34, 212 * part, 8, 4, ICE if ready or not goal else GOLD)
+	pen.text("%s / %s" % [commas(mini(have, shown)), commas(shown)], 76, y + 53, 12, "#b9cfc6", "left")
+	var gift: int = LADDER_DIA[mini(step, LADDER_DIA.size() - 1)]
+	if not goal:
+		pen.text("완료", 345, y + 32, 17, ICE)
+	elif ready:
+		var held := down(297, y + 10, 96, 44)
+		pen.box(297, y + 10, 96, 44, 12, "#edac54" if held else "#ffcb70")
+		pen.text("받기", 326, y + 32, 17, "#26221c")
+		dia_icon(355, y + 32, 9)
+		pen.text(str(gift), 366, y + 33, 16, "#26221c", "left")
+		pen.restore()
+		button(293, y + 4, 104, 56, feat_claim.bind(l[0]))
+	else:
+		dia_icon(338, y + 32, 9)
+		pen.text(str(gift), 350, y + 33, 16, "#b9cfc6", "left")

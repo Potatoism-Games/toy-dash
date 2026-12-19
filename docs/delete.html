@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>계정 삭제 | 튕겨라 탐험대</title>
+<style>
+	body { margin: 0; background: #101c19; color: #fff0c8; font: 16px/1.65 system-ui, -apple-system, "Malgun Gothic", sans-serif; }
+	main { max-width: 640px; margin: 0 auto; padding: 28px 20px 60px; }
+	h1 { font-size: 26px; margin: 0 0 6px; color: #fff9ea; }
+	h2 { font-size: 18px; margin: 28px 0 8px; color: #a4ebd2; }
+	p, li { color: #e6dcc0; }
+	ul, ol { padding-left: 20px; }
+	.box { background: #163a32; border-radius: 14px; padding: 14px 18px; margin-top: 16px; }
+	a { color: #ffda86; }
+	button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 12px 18px; background: #2f7a63; color: #fff9ea; cursor: pointer; }
+	button:disabled { background: #2a4640; color: #a4ebd2; cursor: default; }
+	input, textarea { box-sizing: border-box; width: 100%; font: inherit; color: #fff9ea; background: #0c1714; border: 1px solid #ffffff38; border-radius: 10px; padding: 10px 12px; margin: 4px 0 12px; }
+	label { color: #a4ebd2; font-size: 15px; }
+	#state, #sent { color: #ffda86; min-height: 1.6em; }
+</style>
+</head>
+<body>
+<main>
+<h1>계정 삭제</h1>
+<p>튕겨라 탐험대 웹 버전과 Android 앱</p>
+
+<div class="box">지우면 서버에 있는 저장 기록, 랭킹 기록, 평가와 계정이 사라지고 되돌릴 수 없어요. 기기 안의 기록은 남아요. 플레이 기록은 2개월 뒤 자동으로 지워져요.</div>
+
+<h2>게임에서 지우기</h2>
+<ol>
+	<li>게임 화면 위쪽 톱니바퀴 버튼을 눌러요.</li>
+	<li><b>계정 삭제</b>를 누르고 <b>지우기</b>를 눌러요.</li>
+</ol>
+<p>웹 버전은 Google 로그인한 상태에서, Android 앱은 백업이 켜진 상태에서 보여요.</p>
+
+<h2>여기서 지우기 (Google 로그인)</h2>
+<p>웹 버전에서 Google로 로그인했던 계정은 여기서 바로 지울 수 있어요.</p>
+<p><button id="go" type="button">Google로 로그인하고 지우기</button></p>
+<p id="state" role="status"></p>
+
+<h2>요청으로 지우기</h2>
+<p>앱을 지워서 게임에서 지울 수 없다면 요청을 남겨 주세요. Android 앱은 설정에 보이던 <b>백업 번호</b>, 웹 버전은 랭킹 이름을 적어 주세요. 이메일 주소나 다른 개인정보는 쓰지 마세요. 요청은 운영자만 볼 수 있고, 확인 후 30일 안에 지워요.</p>
+<form id="ask">
+	<label for="who">백업 번호 또는 랭킹 이름</label>
+	<input id="who" maxlength="40" autocomplete="off" required>
+	<label for="text">남길 말</label>
+	<textarea id="text" maxlength="500" rows="3" required>계정과 서버 기록을 지워 주세요.</textarea>
+	<button id="send" type="submit">요청 보내기</button>
+</form>
+<p id="sent" role="status"></p>
+
+<p><a href="privacy.html">개인정보처리방침</a></p>
+<p><a href="./">게임으로 돌아가기</a></p>
+</main>
+<script type="module">
+// The same Firebase project as the game (online.json; tests/checks.gd compares them). A web config is an
+// identifier, not a secret. Deleting here does what the game's 계정 삭제 does in web/online.js deleteAccount.
+const CONFIG = { apiKey: 'AIzaSyC63XcwWDGKpqOm1jdCUw-aBWgsqt42ZMo', authDomain: 'dashdash-bdb04.firebaseapp.com', projectId: 'dashdash-bdb04' }
+const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/'
+const WEEK_MS = 604800000, WEEK_FROM = 313200000, FIRST_WEEK = 2968
+const say = (id, text) => { document.getElementById(id).textContent = text }
+let parts
+async function firebase() {
+	if (parts) return parts
+	const core = await import(SDK + 'firebase-app.js')
+	const authApi = await import(SDK + 'firebase-auth.js')
+	const dbApi = await import(SDK + 'firebase-firestore.js')
+	const app = core.initializeApp(CONFIG)
+	parts = { authApi, dbApi, auth: authApi.getAuth(app), db: dbApi.getFirestore(app) }
+	return parts
+}
+
+document.getElementById('go').addEventListener('click', async (ev) => {
+	const button = ev.currentTarget
+	if (!confirm('서버 기록과 계정을 지울까요? 되돌릴 수 없어요.')) return
+	button.disabled = true
+	try {
+		const { authApi, dbApi, auth, db } = await firebase()
+		const provider = new authApi.GoogleAuthProvider()
+		provider.setCustomParameters({ prompt: 'select_account' })
+		const { user } = await authApi.signInWithPopup(auth, provider)
+		say('state', '지우는 중이에요')
+		const batch = dbApi.writeBatch(db)
+		for (const path of ['users', 'feedback', 'scores']) batch.delete(dbApi.doc(db, path, user.uid))
+		const now = Math.floor((Date.now() - WEEK_FROM) / WEEK_MS)
+		for (let w = FIRST_WEEK; w <= now && w < FIRST_WEEK + 490; w++) batch.delete(dbApi.doc(db, 'weeks', String(w), 'scores', user.uid))
+		await batch.commit()
+		await authApi.deleteUser(user)
+		say('state', '서버 기록과 계정을 지웠어요.')
+	} catch (e) {
+		const code = String((e && e.code) || e)
+		say('state', code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request' ? '로그인을 취소했어요.'
+			: code === 'auth/popup-blocked' ? '팝업이 막혔어요. 팝업을 허용하고 다시 눌러 주세요.'
+			: '지우지 못했어요. 잠시 뒤 다시 해 주세요.')
+		button.disabled = false
+	}
+})
+
+document.getElementById('ask').addEventListener('submit', async (ev) => {
+	ev.preventDefault()
+	const send = document.getElementById('send')
+	const name = document.getElementById('who').value.trim().slice(0, 40)
+	const text = document.getElementById('text').value.trim().slice(0, 500)
+	if (!name || !text) return
+	send.disabled = true
+	try {
+		const { dbApi, db } = await firebase()
+		await dbApi.addDoc(dbApi.collection(db, 'deletion_requests'), { name, text, at: dbApi.serverTimestamp() })
+		say('sent', '요청을 받았어요. 확인 후 30일 안에 지워요.')
+	} catch (e) {
+		say('sent', '보내지 못했어요. 잠시 뒤 다시 해 주세요.')
+		send.disabled = false
+	}
+})
+</script>
+</body>
+</html>

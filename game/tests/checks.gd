@@ -486,7 +486,7 @@ func _ready() -> void:
 	g.best_combo = 1
 	g.best = 1
 	g.feats_paid = []
-	expect("the result screen points to the closest achievement", g.feat_next()[0] == "k50" and g.feat_line() == "다음 업적  첫 사냥  40 / 50")
+	expect("the result screen points to the closest achievement", g.feat_next()[0][0] == "kills" and g.feat_line() == "다음 업적  적 50마리 처치  40 / 50")
 	g.life_kills = 50
 	expect("or to rewards waiting", g.feat_line() == "받을 업적 보상 1개")
 	g.life_kills = 0
@@ -621,10 +621,10 @@ func _ready() -> void:
 	put(SAVE, "{\"bank\":10,\"owned\":[0,1,2,3],\"hero\":0,\"best\":6,\"high\":900}")
 	g = fresh()
 	expect("an old save starts the counts at zero", g.life_kills == 0 and g.feats_paid.is_empty() and g.feats_ready() == 2)
-	g.feat_claim("w5")
-	g.feat_claim("w5")
-	g.feat_claim("w15")
-	expect("a finished achievement pays once, an unfinished one not at all", g.bank == 30 and g.feats_paid == ["w5"])
+	g.feat_claim("wave")
+	g.feat_claim("wave")
+	g.feat_claim("kills")
+	expect("a finished achievement pays once, an unfinished one not at all", g.dia == g.LADDER_DIA[0] and g.bank == 10 and g.feats_paid == ["w5"] and g.feat_tier == {"wave": 1})
 	g.start({})
 	g.first = false
 	var foe: Variant = g.foes[0]
@@ -680,6 +680,10 @@ func _ready() -> void:
 	_balance()
 	_variety()
 	_money()
+	_store()
+	_store_restore()
+	_ledger()
+	_account_delete()
 	_flow()
 	_fence()
 	_workshop()
@@ -701,6 +705,8 @@ func _ready() -> void:
 	_qa()
 	_hints()
 	_balance_pass()
+	_stamps()
+	_ladders()
 	clear()
 	print("failed ", failed)
 	get_tree().quit(failed)
@@ -1820,9 +1826,9 @@ func _money() -> void:
 	clear()
 	g = fresh()
 	var day: int = g.day_now.call()
-	expect("attendance pays once a day", g.attend() and g.dia == g.ATTEND_DIA and not g.attend() and g.dia == g.ATTEND_DIA)
+	expect("attendance pays once a day", g.stamp() and g.dia == g.STAMP_GIFTS[0][0] and not g.stamp() and g.dia == g.STAMP_GIFTS[0][0])
 	g.day_now = func() -> int: return day + 1
-	expect("and again the next day", g.attend() and g.dia == 2 * g.ATTEND_DIA)
+	expect("and again the next day", g.stamp() and g.bank == g.STAMP_GIFTS[1][1])
 	drop(g)
 	g = _at(5)
 	var d0: int = g.dia
@@ -1866,7 +1872,7 @@ func _flow() -> void:
 	g._title_soon("apple")
 	g._title_soon("")
 	g.enter_lobby()
-	expect("a tap on the title goes to the lobby as a guest", g.mode == "home" and g.account == "guest")
+	expect("a tap on the title goes to the lobby as a guest, the stamp board on top on a new day", g.mode == "stamps" and g.account == "guest")
 	drop(g)
 	g = fresh()
 	var saved: Variant = g.read_json(SAVE)
@@ -4924,3 +4930,454 @@ func _grades() -> void:
 	expect("and its skill is ready then", g.skill_ready())
 	expect("and it starts with %d hearts more" % Core.GRADE_HEARTS[2], g.cap == 3 + Core.GRADE_HEARTS[2] and g.hp == g.cap)
 	drop(g)
+	clear()
+
+
+## Stands in for the Play Billing plugin: records calls, and the test emits Play's answers.
+class FakeBill extends RefCounted:
+	signal connected
+	signal disconnected
+	signal connect_error(code: int, message: String)
+	signal query_product_details_response(r: Dictionary)
+	signal query_purchases_response(r: Dictionary)
+	signal on_purchase_updated(r: Dictionary)
+	signal consume_purchase_response(r: Dictionary)
+	signal acknowledge_purchase_response(r: Dictionary)
+	var calls: Array = []
+
+	func startConnection() -> void:
+		calls.append(["start"])
+
+	func queryProductDetails(ids: PackedStringArray, kind: String) -> void:
+		calls.append(["details", ids, kind])
+
+	func queryPurchases(kind: String, _subs: bool) -> void:
+		calls.append(["owned", kind])
+
+	func purchase(id: String, _a: String, _b: String, _c: bool) -> Dictionary:
+		calls.append(["buy", id])
+		return {"response_code": 0}
+
+	func consumePurchase(token: String) -> void:
+		calls.append(["consume", token])
+
+	func acknowledgePurchase(token: String) -> void:
+		calls.append(["ack", token])
+
+	func count(kind: String) -> int:
+		return calls.filter(func(c: Array) -> bool: return c[0] == kind).size()
+
+
+## Diamond store, rewarded ads and the Android cloud layer, without Play, AdMob or the network.
+## A one-time pack Play already finished comes back owned after a reinstall, and never pays again.
+func _store_restore() -> void:
+	clear()
+	var g := fresh()
+	var crypto := Crypto.new()
+	var key := crypto.generate_rsa(2048)
+	g.store.set_key(key.save_to_string(true).replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "").replace("\n", ""))
+	var owned := func(id: String, token: String, acked: bool) -> Dictionary:
+		var json := JSON.stringify({"orderId": "GPA." + token, "packageName": "com.potatoism.BouncySquad", "productId": id, "purchaseToken": token})
+		var ctx := HashingContext.new()
+		ctx.start(HashingContext.HASH_SHA1)
+		ctx.update(json.to_utf8_buffer())
+		return {"purchase_state": 1, "original_json": json, "signature": Marshalls.raw_to_base64(crypto.sign(HashingContext.HASH_SHA1, ctx.finish(), key)),
+			"purchase_token": token, "product_ids": [id], "is_acknowledged": acked}
+	var bill := FakeBill.new()
+	g.store.attach(bill)
+	bill.connected.emit()
+	var dia: int = g.dia
+	var coins: int = g.bank
+	bill.query_purchases_response.emit({"response_code": 0, "purchases": [owned.call("starter", "r1", true), owned.call("noads", "r2", true)]})
+	expect("after a reinstall an owned starter pack and no-ads come back without paying again",
+		g.bought.has("starter") and g.bought.has("noads") and g.dia == dia and g.bank == coins and g.paid.is_empty() and bill.count("ack") == 0)
+	bill.query_purchases_response.emit({"response_code": 0, "purchases": [owned.call("starter", "r1", true)]})
+	expect("and seen again it still pays nothing", g.dia == dia and g.bank == coins and g.bought.size() == 2)
+	drop(g)
+	clear()
+	g = fresh()
+	g.store.set_key(key.save_to_string(true).replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "").replace("\n", ""))
+	bill = FakeBill.new()
+	g.store.attach(bill)
+	bill.connected.emit()
+	dia = g.dia
+	bill.query_purchases_response.emit({"response_code": 0, "purchases": [owned.call("starter", "r3", false)]})
+	expect("a starter pack paid but never finished pays once and is acknowledged", g.dia == dia + 300 and g.bought == ["starter"] and bill.count("ack") == 1)
+
+
+## The attendance stamp board: once a day, a missed day goes on, day 7 pays big and the board starts again,
+## an old save that took today's attendance cannot stamp twice, the board opens by itself once a day.
+func _stamps() -> void:
+	clear()
+	var g := fresh()
+	var day: int = g.day_now.call()
+	expect("stamps: a new player can stamp", g.stamp_due() and g.stamp_board() == [0, 0] and g.stamp_week() == 1)
+	expect("stamps: day 1 pays its diamonds once", g.stamp() and not g.stamp() and g.dia == g.STAMP_GIFTS[0][0] and g.stamp_count == 1 and g.attend_day == day)
+	expect("stamps: today stays stamped", not g.stamp_due() and g.stamp_board() == [0, 1])
+	drop(g)
+	g = fresh()
+	expect("stamps: a restart keeps today's stamp", g.stamp_count == 1 and not g.stamp_due() and not g.stamp())
+	g.day_now = func() -> int: return day + 1
+	var coins: int = g.bank
+	expect("stamps: day 2 pays coins", g.stamp() and g.bank == coins + g.STAMP_GIFTS[1][1] and g.stamp_count == 2)
+	g.day_now = func() -> int: return day + 5
+	var dia: int = g.dia
+	expect("stamps: a missed day goes on to the next box, no reset", g.stamp() and g.stamp_count == 3 and g.dia == dia + g.STAMP_GIFTS[2][0] and g.stamp_board() == [0, 3])
+	g.stamp_count = 6
+	g.day_now = func() -> int: return day + 6
+	dia = g.dia
+	coins = g.bank
+	expect("stamps: day 7 pays the big gift", g.stamp() and g.dia == dia + g.STAMP_GIFTS[6][0] and g.bank == coins + g.STAMP_GIFTS[6][1])
+	expect("stamps: the full board stays up the day it filled", g.stamp_board() == [0, 7] and g.stamp_week() == 1)
+	g.day_now = func() -> int: return day + 7
+	expect("stamps: the next day a fresh board begins", g.stamp_board() == [7, 0] and g.stamp_week() == 2 and g.stamp_due())
+	dia = g.dia
+	expect("stamps: and its day 1 pays like the first", g.stamp() and g.dia == dia + g.STAMP_GIFTS[0][0] and g.stamp_board() == [7, 1])
+	expect("stamps: the stamp ladder counts every stamp", g.feat_value("stamps") == 8)
+	drop(g)
+	# An old save that already took today's attendance under the banner.
+	clear()
+	put(SAVE, "{\"bank\":3,\"dia\":5,\"attend\":%d}" % day)
+	g = fresh()
+	expect("stamps: an old save keeps today's attendance, no second gift", not g.stamp_due() and not g.stamp() and g.dia == 5 and g.stamp_count == 0 and g.stamp_board() == [0, 0])
+	g.day_now = func() -> int: return day + 1
+	expect("stamps: the old save stamps day 1 the next day", g.stamp() and g.stamp_count == 1 and g.dia == 10)
+	drop(g)
+	put(SAVE, "{\"stamps\":-4,\"stamp_seen\":\"x\",\"attend\":2.5}")
+	g = fresh()
+	expect("stamps: broken stamp fields read as zero", g.stamp_count == 0 and g.stamp_seen == 0 and g.attend_day == 0)
+	drop(g)
+	# Opens by itself once a day, from the title.
+	clear()
+	g = fresh()
+	g.mode = "title"
+	g.enter_lobby()
+	expect("stamps: the board opens by itself on the first visit of the day", g.mode == "stamps" and g.stamp_seen == day)
+	g.go_home()
+	g.mode = "title"
+	g.enter_lobby()
+	expect("stamps: only once that day, stamped or not", g.mode == "home")
+	g.day_now = func() -> int: return day + 1
+	g.stamp()
+	g.day_now = func() -> int: return day + 2
+	g.stamp()
+	g.mode = "title"
+	g.enter_lobby()
+	expect("stamps: not when today is already stamped", g.mode == "home")
+	# The screen: today's box and the button both stamp, once; every tap is 44px or more.
+	g.day_now = func() -> int: return day + 3
+	g.open_stamps()
+	g.frame(.016)
+	var r: Array = g.stamp_rect(g.stamp_board()[1])
+	var small: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.h < 44 or b.w < 44)
+	expect("stamps: every tap on the board is 44px or more", small.is_empty() and g.buttons.size() >= 4)
+	var n: int = g.stamp_count
+	_tap(g, r[0] + 20, r[1] + 20)
+	_tap(g, r[0] + 20, r[1] + 20)
+	g.frame(.016)
+	_tap(g, 210, 640)
+	expect("stamps: a tap on today's box stamps once", g.stamp_count == n + 1 and not g.stamp_due())
+	for t in 10:
+		g.frame(.05)
+	expect("stamps: the board draws with the stamp down", g.mode == "stamps")
+	# The home button and its dot.
+	g.day_now = func() -> int: return day + 4
+	g.go_home()
+	g.frame(.016)
+	var at: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.x == 12 and b.y == 76 and b.w == 52)
+	expect("stamps: the lobby has the board's button", at.size() == 1)
+	_tap(g, 38, 100)
+	expect("stamps: it opens the board", g.mode == "stamps")
+	drop(g)
+	clear()
+
+
+## Money as per-device gained and spent totals (core.gd ledger, online.gd join_money).
+func _ledger() -> void:
+	clear()
+	var Online := preload("res://src/online.gd")
+	put(SAVE, "{\"bank\": 50, \"dia\": 100}")
+	var g := fresh()
+	expect("an old save's money counts as gained on device old", g.ledger.dia == {"in": {"old": 100}, "out": {}} and g.dia == 100)
+	g.device = "aaaaaaaa"
+	g.save()
+	var start: Dictionary = g.read_json(SAVE)
+	expect("a save with no change adds nothing", JSON.stringify(start.ledger.dia) == JSON.stringify({"in": {"old": 100.0}, "out": {}}))
+	# Phone A spends 80 diamonds.
+	g.dia -= 80
+	g.save()
+	var phone_a: Dictionary = g.read_json(SAVE)
+	expect("spending goes to this device's spent total", JSON.stringify(phone_a.ledger.dia.out) == JSON.stringify({"aaaaaaaa": 80.0}) and phone_a.dia == 20)
+	drop(g)
+	# Phone B starts from the same older copy and earns 30.
+	put(SAVE, JSON.stringify(start))
+	g = fresh()
+	g.device = "bbbbbbbb"
+	g.dia += 30
+	g.bank += 5
+	g.save()
+	var phone_b: Dictionary = g.read_json(SAVE)
+	drop(g)
+	var ab: Dictionary = Online.merge(phone_a, phone_b, true, false)
+	var ba: Dictionary = Online.merge(phone_b, phone_a, false, false)
+	expect("the older copy's merge keeps the spending and the new gain", ab.dia == 50 and ba.dia == 50 and ab.bank == 55)
+	expect("merging the same save again changes nothing", Online.merge(ab, phone_b, true, false).dia == 50 and Online.merge(ab, ab, true, false).dia == 50)
+	expect("a first link does not double either side", Online.merge(phone_a, phone_b, true, true).dia == 50)
+	var old_build := {"bank": 50.0, "dia": 130.0}
+	expect("a save from an older build counts as gained on device old", Online.merge(phone_a, old_build, true, false).dia == 50)
+	var joined: Dictionary = Online.merge(phone_a, phone_b, true, false)
+	put(SAVE, JSON.stringify(joined))
+	g = fresh()
+	expect("the merged save loads with the joined money", g.dia == 50 and g.bank == 55)
+	drop(g)
+	var edited := phone_a.duplicate(true)
+	edited.dia = 9999
+	put(SAVE, JSON.stringify(edited))
+	g = fresh()
+	g.save()
+	var fixed: Dictionary = g.read_json(SAVE).ledger.dia
+	expect("a balance edited past its ledger is counted on this device", g.dia == 9999 and fixed.in.get(g.device_id()) == 9979.0 and Online.ledger_balance(fixed) == 9999)
+	drop(g)
+	put(SAVE, "{\"dia\": 5, \"ledger\": {\"dia\": {\"in\": {\"x\": -3, \"y\": \"9\", \"z\": 1.5, \"ok\": 5}}, \"bank\": 7}}")
+	g = fresh()
+	expect("broken ledger parts are dropped", g.ledger.dia.in == {"ok": 5} and g.dia == 5)
+	drop(g)
+	clear()
+
+
+## 계정 삭제: the Android layer stops backing up after it, and the game shows each step.
+func _account_delete() -> void:
+	clear()
+	var rest: RefCounted = load("res://src/rest.gd").new(self)
+	var state: Variant = JSON.parse_string(rest.poll())
+	expect("the REST layer says backups are on at first", state.off == false)
+	rest._off = true
+	rest._ready = true
+	state = JSON.parse_string(rest.poll())
+	expect("after deleting it says backups are off and holds no account", state.off == true and state.user == null)
+	var g := fresh()
+	var fake := FakeOnline.new()
+	g.online._js = fake
+	fake.state = {"ready": true, "user": {"uid": "u1234567890", "name": "감자"}, "events": []}
+	g.online._read_events()
+	expect("signed in, the settings offer 계정 삭제", g.online.signed_in)
+	g.online._ask_delete()
+	expect("계정 삭제 asks first", g.online._panel == "delete" and g.online._delete == "ask" and not fake.calls.has("deleteAccount"))
+	g.online._linked = "u1234567890"
+	g.online.delete_account()
+	g.online.delete_account()
+	expect("지우기 deletes once and waits", fake.calls.count("deleteAccount") == 1 and g.online._delete == "busy")
+	fake.state = {"ready": true, "user": null, "events": [{"kind": "deleted", "ok": true, "auth": true}]}
+	g.online._read_events()
+	expect("then says it is done, and the device's save is a guest's again", g.online._delete == "done" and g.online._linked == "")
+	fake.state = {"ready": true, "user": null, "events": [{"kind": "deleted", "ok": true, "auth": false}]}
+	g.online._read_events()
+	expect("when Google wants a fresh sign-in it says to sign in and ask again", g.online._delete == "half")
+	g.online.close()
+	drop(g)
+	clear()
+
+
+## Stands in for web/online.js: poll answers state, every other call is recorded.
+class FakeOnline extends RefCounted:
+	var state := {}
+	var calls: Array = []
+
+	func poll() -> String:
+		return JSON.stringify(state)
+
+	func load() -> void:
+		calls.append("load")
+
+	func submitScore(_text: String, _weekly: bool) -> void:
+		calls.append("submitScore")
+
+	func deleteAccount() -> void:
+		calls.append("deleteAccount")
+
+
+func _store() -> void:
+	clear()
+	var g := fresh()
+	expect("off Android the store cannot sell and ads cannot show", not g.store.can_buy() and not g.ads.can_show())
+	expect("prices show a hint before Play answers", g.store.price("dia_s") == "₩1,200" and g.store.price("noads") != "")
+	# Play signs the purchase JSON with the app's key. Here a key made on the spot stands in.
+	var crypto := Crypto.new()
+	var key := crypto.generate_rsa(2048)
+	var pub := key.save_to_string(true).replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "").replace("\n", "")
+	g.store.set_key(pub)
+	var sign := func(json: String) -> String:
+		var ctx := HashingContext.new()
+		ctx.start(HashingContext.HASH_SHA1)
+		ctx.update(json.to_utf8_buffer())
+		return Marshalls.raw_to_base64(crypto.sign(HashingContext.HASH_SHA1, ctx.finish(), key))
+	var buy := func(id: String, token: String, state := 1, signed := true) -> Dictionary:
+		var json := JSON.stringify({"orderId": "GPA." + token, "packageName": "com.potatoism.BouncySquad", "productId": id, "purchaseToken": token})
+		return {"purchase_state": state, "original_json": json, "signature": sign.call(json) if signed else sign.call(json + " "),
+			"purchase_token": token, "product_ids": [id], "is_acknowledged": false}
+	expect("a true signature passes and a changed one fails", g.store.verify("{\"a\":1}", sign.call("{\"a\":1}")) and not g.store.verify("{\"a\":2}", sign.call("{\"a\":1}")))
+	var bill := FakeBill.new()
+	g.store.attach(bill)
+	expect("attaching starts the connection", bill.count("start") == 1 and not g.store.can_buy())
+	bill.connected.emit()
+	expect("once connected it asks for prices and unfinished purchases", g.store.can_buy() and bill.count("details") == 1 and bill.count("owned") == 1)
+	bill.query_product_details_response.emit({"response_code": 0, "product_details": [{"product_id": "dia_m", "one_time_purchase_offer_details": {"formatted_price": "₩6,000"}}]})
+	expect("Play's price replaces the hint", g.store.price("dia_m") == "₩6,000")
+	g.store.buy("dia_m")
+	expect("buying opens Play's sheet and waits", bill.count("buy") == 1 and g.store.busy == "dia_m" and not g.store.can_buy())
+	bill.on_purchase_updated.emit({"response_code": 0, "purchases": [buy.call("dia_m", "t1")]})
+	expect("a paid pack gives its diamonds and is consumed", g.dia == 330 and bill.count("consume") == 1 and g.store.busy == "" and g.paid.size() == 1)
+	bill.query_purchases_response.emit({"response_code": 0, "purchases": [buy.call("dia_m", "t1")]})
+	expect("the same purchase seen again pays nothing but is consumed again", g.dia == 330 and bill.count("consume") == 2)
+	bill.on_purchase_updated.emit({"response_code": 0, "purchases": [buy.call("dia_l", "t2", 1, false)]})
+	expect("a forged signature pays nothing", g.dia == 330 and bill.count("consume") == 2)
+	bill.on_purchase_updated.emit({"response_code": 0, "purchases": [buy.call("dia_l", "t3", 2)]})
+	expect("a pending purchase waits and says so", g.dia == 330 and g.store.note.contains("기다리고"))
+	bill.on_purchase_updated.emit({"response_code": 1})
+	expect("a cancel says so", g.store.note.contains("취소"))
+	var coins: int = g.bank
+	bill.on_purchase_updated.emit({"response_code": 0, "purchases": [buy.call("starter", "t4")]})
+	expect("the starter pack gives diamonds and coins, is owned and acknowledged", g.dia == 630 and g.bank == coins + 500 and g.bought == ["starter"] and bill.count("ack") == 1)
+	g.store.buy("starter")
+	expect("an owned one-time pack cannot be bought again", bill.count("buy") == 1)
+	g.store.set_key("")
+	bill.on_purchase_updated.emit({"response_code": 0, "purchases": [buy.call("dia_s", "t5")]})
+	expect("without the Play key nothing is paid", g.dia == 630)
+	drop(g)
+	g = fresh()
+	expect("diamonds, granted purchases and owned packs survive a restart", g.dia == 630 and g.paid.size() == 2 and g.bought == ["starter"])
+	var merged: Dictionary = g.online.merge({"paid": ["a"], "bought": ["noads"]}, {"paid": ["b"], "bought": ["starter"]}, true, false)
+	expect("a cloud merge keeps purchases from both sides", merged.paid.has("a") and merged.paid.has("b") and merged.bought.has("noads") and merged.bought.has("starter"))
+	drop(g)
+	put(SAVE, "{\"paid\":[\"x\",3,null],\"bought\":\"noads\"}")
+	g = fresh()
+	expect("broken purchase fields read as safe values", g.paid == ["x"] and g.bought == [])
+	# Rewarded ads: a free revive, and doubled coins once.
+	g.start()
+	g.bank = 0
+	g.revived = false
+	g.end_death()
+	expect("with no coins and no ad the run just ends", g.mode == "lost")
+	g.start()
+	g.bank = 0
+	g.ads.fake = true
+	g.end_death()
+	expect("an ad offers a revive even with no coins", g.mode == "revive")
+	g.ads.show("revive", g.revive.bind(true))
+	expect("the ad revive is free and once per run", g.mode != "revive" and g.bank == 0 and g.revived)
+	g.mode = "lost"
+	g.earned = 40
+	g.bank = 100
+	g.double_coins()
+	g.double_coins()
+	expect("an ad doubles the run's coins once", g.bank == 140 and g.earned == 80 and g.doubled)
+	g.bought = ["noads"]
+	g.ads.fake = false
+	expect("the no-ads pack gives ad rewards without an ad", g.ads.can_show() and g.ads.no_ads())
+	drop(g)
+	# The Android cloud layer answers like web/online.js.
+	var rest: RefCounted = load("res://src/rest.gd").new(self)
+	var state: Variant = JSON.parse_string(rest.poll())
+	expect("the REST layer starts signed out and quiet", state is Dictionary and state.ready == false and state.user == null and state.events == [])
+	expect("its document ids are 20 letters", rest._new_id().length() == 20 and rest._new_id() != rest._new_id())
+	clear()
+## Achievement ladders: steps in order, diamonds per step, old one-time achievements map to their steps,
+## the save keeps steps and the new counts, cloud merges keep the higher step, and a month pays a modest amount.
+func _ladders() -> void:
+	clear()
+	var g := fresh()
+	expect("ladders: every ladder climbs and every old achievement has a step", _ladder_shape(g))
+	g.life_kills = 600
+	expect("ladders: two steps reached wait together", g.feats_ready(0) == 2 and g.feat_ready(g.ladder_of("kills")))
+	expect("ladders: the first step pays its diamonds", g.feat_claim("kills") == g.LADDER_DIA[0] and g.dia == g.LADDER_DIA[0])
+	expect("ladders: the old achievement is marked too", g.feats_paid == ["k50"])
+	expect("ladders: then the next step", g.feat_claim("kills") == g.LADDER_DIA[1] and g.feat_step(g.ladder_of("kills")) == 2 and g.feats_paid == ["k50", "k500"])
+	expect("ladders: a step not reached pays nothing", g.feat_claim("kills") == 0 and g.feat_claim("nope") == 0 and g.dia == g.LADDER_DIA[0] + g.LADDER_DIA[1])
+	g.life_kills = 2000
+	expect("ladders: climbing on opens the next step", g.feats_ready(0) == 1 and g.feat_line() == "받을 업적 보상 1개")
+	g.feat_claim("kills")
+	expect("ladders: the line points at the next goal", g.feat_line().begins_with("다음 업적") and g.feat_next().size() == 2)
+	g.pay(7.0)
+	expect("ladders: picked-up coins count", g.life_coins == 7)
+	g.life_skills = 12
+	g.save()
+	drop(g)
+	g = fresh()
+	expect("ladders: steps and new counts survive a restart", g.feat_step(g.ladder_of("kills")) == 3 and g.life_coins == 7 and g.life_skills == 12 and g.feat_ready(g.ladder_of("skills")))
+	drop(g)
+	# Old one-time achievements: each counts as its step and the steps under it, and pays nothing again.
+	clear()
+	put(SAVE, "{\"feats\":[\"k500\",\"w15\",\"c5\",\"h8\",\"d3\"],\"stats\":{\"kills\":600,\"combo\":9,\"dailies\":3},\"best\":16,\"owned\":[0,1,2,3,4,5,6,7]}")
+	g = fresh()
+	expect("ladders: old achievements map to their steps", g.feat_step(g.ladder_of("kills")) == 2 and g.feat_step(g.ladder_of("wave")) == 3 and g.feat_step(g.ladder_of("combo")) == 1 and g.feat_step(g.ladder_of("heroes")) == 2 and g.feat_step(g.ladder_of("dailies")) == 2)
+	expect("ladders: nothing old is paid twice", g.feat_claim("kills") == 0 and g.feat_claim("wave") == 0 and g.feat_claim("heroes") == 0 and g.feat_claim("dailies") == 0)
+	expect("ladders: a step past the old ones still pays", g.feat_claim("combo") == g.LADDER_DIA[1] and g.dia == g.LADDER_DIA[1])
+	g.save()
+	drop(g)
+	g = fresh()
+	expect("ladders: mapped and claimed steps survive a restart", g.feat_step(g.ladder_of("combo")) == 2 and g.feat_step(g.ladder_of("wave")) == 3 and g.feats_paid.has("w15"))
+	drop(g)
+	put(SAVE, "{\"tiers\":{\"kills\":-1,\"wave\":\"x\",\"zz\":3,\"combo\":2.5,\"bosses\":999}}")
+	g = fresh()
+	expect("ladders: broken steps read as zero, too high stops at the top", g.feat_step(g.ladder_of("kills")) == 0 and g.feat_step(g.ladder_of("wave")) == 0 and g.feat_step(g.ladder_of("combo")) == 0 and g.feat_step(g.ladder_of("bosses")) == g.ladder_of("bosses")[3].size() and g.feat_goal(g.ladder_of("bosses")) == 0)
+	drop(g)
+	# 모두 받기 pays every waiting step of one tab, once.
+	clear()
+	g = fresh()
+	g.life_kills = 2000
+	g.best = 12
+	g.life_chests = 5
+	var want: int = g.LADDER_DIA[0] + g.LADDER_DIA[1] + g.LADDER_DIA[2] + g.LADDER_DIA[0] + g.LADDER_DIA[1]
+	expect("ladders: 모두 받기 pays one tab's steps", g.feat_claim_all(0) == want and g.dia == want and g.feats_ready(0) == 0 and g.feats_ready(1) == 1)
+	expect("ladders: and nothing twice", g.feat_claim_all(0) == 0 and g.dia == want)
+	# The screen: opens on the tab with a reward, taps are 44px, a claim tap pays.
+	g.feat_tab = 0
+	g.open_feats()
+	expect("ladders: the screen opens on the tab with a reward", g.feat_tab == 1)
+	g.frame(.016)
+	var small: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.h < 44 or b.w < 44)
+	var claim: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.x == 293 and b.w == 104)
+	expect("ladders: every tap is 44px or more, one claim button", small.is_empty() and claim.size() == 1)
+	_tap(g, claim[0].x + 50, claim[0].y + 20)
+	_tap(g, claim[0].x + 50, claim[0].y + 20)
+	expect("ladders: the claim button pays once", g.dia == want + g.LADDER_DIA[0] and g.feats_ready() == 0)
+	g.life_kills = 5000
+	g.frame(.016)
+	expect("ladders: the profile dot follows", g.feats_ready() == 1)
+	drop(g)
+	# Cloud merge keeps the higher step and the larger stamp count.
+	var On := preload("res://src/online.gd")
+	var m: Dictionary = On.merge({"tiers": {"kills": 2.0}, "stamps": 3.0, "feats": ["k50"]}, {"tiers": {"kills": 1.0, "wave": 3.0}, "stamps": 5.0}, true, false)
+	expect("ladders: a cloud merge keeps the higher step on each side", m.tiers.kills == 2.0 and m.tiers.wave == 3.0 and m.stamps == 5.0 and m.feats == ["k50"])
+	# A month of normal play: 30 days, 4 runs a day (about 200 kills, 150 coins and 5 skills a run, best wave 25).
+	var month := {"kills": 24000, "wave": 25, "combo": 12, "bosses": 240, "elites": 240, "dodges": 120, "sweeps": 24,
+		"skills": 600, "pairs": 2, "coins": 18000, "chests": 60, "buys": 120, "heroes": 8, "levels": 10, "draws": 20,
+		"dailies": 15, "runs": 120, "stamps": 30}
+	var paid := 0
+	var every := 0
+	for l in g.LADDERS:
+		for s in l[3].size():
+			var gift: int = g.LADDER_DIA[mini(s, g.LADDER_DIA.size() - 1)]
+			every += gift
+			if month[l[0]] >= l[3][s]:
+				paid += gift
+	print("ladders: a month pays %d diamonds, every step %d" % [paid, every])
+	expect("ladders: a month of play pays under 330 diamonds (one 330 pack)", paid > 150 and paid < 330)
+	clear()
+
+
+func _ladder_shape(g: Node2D) -> bool:
+	var ids := []
+	for l in g.LADDERS:
+		if ids.has(l[0]) or l[3].size() < 4:
+			return false
+		ids.append(l[0])
+		for s in range(1, l[3].size()):
+			if l[3][s] <= l[3][s - 1]:
+				return false
+		for old in l[4]:
+			ids.append(old)
+	for old in ["k50", "k500", "c5", "c12", "w5", "w15", "w25", "b1", "b10", "h4", "h8", "d3", "v10", "e10", "p1", "t5", "s1", "m3"]:
+		if not ids.has(old):
+			return false
+	return true

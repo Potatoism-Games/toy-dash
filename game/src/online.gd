@@ -30,7 +30,8 @@ var runs := 0
 var asked := false
 var game: Node2D
 
-var _js: JavaScriptObject
+## web/online.js on the web, src/rest.gd on Android. Both answer the same calls.
+var _js: Object
 var _uid := ""
 var _linked := ""
 ## The cloud copy for this session is merged, so uploads may start.
@@ -45,6 +46,10 @@ var _layer: CanvasLayer
 var _panel := ""
 var _stars := 0
 var _sent := false
+## Android only: the player deleted the backup and has not turned it on again (src/rest.gd).
+var backup_off := false
+## 계정 삭제: "" not asked, "ask", "busy", then "done", "half" (records gone, account left) or "failed".
+var _delete := ""
 ## The online lists, "all" and "week": {"state": "wait" | "ok" | "failed", "rows": [...], "mine": {} or a row with
 ## its rank, "at": when it was asked}. Rows are cleaned by board.gd board_clean; "me" marks this account's.
 var boards := {}
@@ -58,13 +63,16 @@ func setup(owner: Node2D) -> void:
 		runs = int(prefs.get("runs", 0)) if prefs.get("runs") is float else 0
 		asked = is_same(prefs.get("asked"), true)
 		_linked = prefs.get("linked") if prefs.get("linked") is String else ""
-	if not OS.has_feature("web"):
+	if not OS.has_feature("web") and not OS.has_feature("android"):
 		return
 	var config: Variant = _read(CONFIG)
 	if not config is Dictionary or not config.get("apiKey") is String or (config.apiKey as String).is_empty():
 		return
-	JavaScriptBridge.eval(FileAccess.get_file_as_string(SCRIPT), true)
-	_js = JavaScriptBridge.get_interface("toyOnline")
+	if OS.has_feature("android"):
+		_js = preload("res://src/rest.gd").new(owner)
+	else:
+		JavaScriptBridge.eval(FileAccess.get_file_as_string(SCRIPT), true)
+		_js = JavaScriptBridge.get_interface("toyOnline")
 	if _js:
 		_js.call("start", JSON.stringify(config), consent)
 
@@ -78,7 +86,7 @@ func tick(dt: float) -> void:
 	if _poll <= 0:
 		_poll = .3
 		_read_events()
-	if _upload and _clock >= _upload_at:
+	if _upload and _clock >= _upload_at and _delete != "busy":
 		_js.call("save", _upload)
 		_upload = ""
 	if _cloud.size() and game.mode == "home":
@@ -106,10 +114,12 @@ func _read_events() -> void:
 	var was_ready := ready
 	var was_in := signed_in
 	ready = is_same(s.get("ready"), true)
+	backup_off = is_same(s.get("off"), true)
 	var user: Variant = s.get("user")
-	signed_in = user is Dictionary
+	# An anonymous Android account backs up the save but is not a sign-in.
+	signed_in = user is Dictionary and not is_same(user.get("anon"), true)
 	user_name = (user.get("name", "") as String) if signed_in else ""
-	var uid: String = (user.get("uid", "") as String) if signed_in else ""
+	var uid: String = (user.get("uid", "") as String) if user is Dictionary else ""
 	if uid != _uid:
 		_uid = uid
 		_synced = false
@@ -117,7 +127,9 @@ func _read_events() -> void:
 		boards = {}
 		if uid:
 			_js.call("load")
-			# Records made before signing in: the best one under this device's name goes to the all-time list.
+		# Records made before signing in: the best one under this device's name goes to the all-time list.
+		# Android's anonymous backup account never posts to the boards.
+		if uid and signed_in:
 			var best: Dictionary = game.board_best()
 			if best.size():
 				_js.call("submitScore", JSON.stringify(_versioned(game.board_payload(best))), false)
@@ -138,6 +150,15 @@ func _read_events() -> void:
 				_synced = true
 				_link()
 				game.save()
+		elif e is Dictionary and e.get("kind") == "deleted":
+			_delete = ("done" if is_same(e.get("auth"), true) else "half") if is_same(e.get("ok"), true) else "failed"
+			if _delete != "failed":
+				# The device's save is a guest's again: a later sign-in joins it as a first link.
+				_linked = ""
+				_upload = ""
+				_store()
+			if _panel == "delete":
+				open("delete")
 		elif e is Dictionary and e.get("kind") == "feedback":
 			_sent = true
 			if _panel == "rate":
@@ -195,13 +216,13 @@ static func merge(mine: Dictionary, theirs: Dictionary, theirs_newer: bool, firs
 		return mine.duplicate(true)
 	var out: Dictionary = (theirs if theirs_newer else mine).duplicate(true)
 	var other: Dictionary = mine if theirs_newer else theirs
-	var peaks := ["best", "high", "attend", "boss_dia"]
+	var peaks := ["best", "high", "attend", "boss_dia", "stamps"]
 	if first_link:
 		peaks.append_array(["bank", "dia"])
 	for k in peaks:
 		if other.get(k) is float or other.get(k) is int:
 			out[k] = maxf(float(out.get(k, 0)) if out.get(k) is float or out.get(k) is int else 0.0, float(other[k]))
-	for k in ["owned", "trails", "feats"]:
+	for k in ["owned", "trails", "feats", "paid", "bought"]:
 		if other.get(k) is Array:
 			var list: Array = out.get(k) if out.get(k) is Array else []
 			for v in other[k]:
@@ -249,6 +270,15 @@ static func merge(mine: Dictionary, theirs: Dictionary, theirs_newer: bool, firs
 				if v is float or v is int:
 					lv[k] = maxf(float(lv.get(k, 0)) if lv.get(k) is float or lv.get(k) is int else 0.0, float(v))
 			out[key] = lv
+	# Achievement steps are only ever claimed up, so each ladder keeps the higher step: a step paid on one side
+	# is never paid again on the other.
+	if other.get("tiers") is Dictionary:
+		var st: Dictionary = out.get("tiers") if out.get("tiers") is Dictionary else {}
+		for k in other.tiers:
+			var v: Variant = other.tiers[k]
+			if v is float or v is int:
+				st[k] = maxf(float(st.get(k, 0)) if st.get(k) is float or st.get(k) is int else 0.0, float(v))
+		out.tiers = st
 	# Workshop talents are only ever bought up, so each keeps the higher level; the coins spent on them are gone.
 	if other.get("talents") is Dictionary:
 		var lv: Dictionary = out.get("talents") if out.get("talents") is Dictionary else {}
@@ -290,7 +320,74 @@ static func merge(mine: Dictionary, theirs: Dictionary, theirs_newer: bool, firs
 		var d: Variant = other.capsule.get("draws")
 		if d is float or d is int:
 			out.capsule.draws = maxf(float(out.capsule.get("draws", 0)), float(d))
+	# Money from the ledgers (core.gd ledger): each device's gained and spent totals take their larger side, and
+	# each balance is gained minus spent. A side written by an older build counts its balances as gained on device
+	# "old", as core.gd read_ledger does. With no ledger on either side the rules above stand.
+	var a: Variant = mine.get("ledger")
+	var b: Variant = theirs.get("ledger")
+	if a is Dictionary or b is Dictionary:
+		join_money(out, a if a is Dictionary else old_ledger(mine), b if b is Dictionary else old_ledger(theirs))
 	return out
+
+
+## The ledger of a save from before ledgers: each balance gained on device "old".
+static func old_ledger(save: Dictionary) -> Dictionary:
+	var out := {}
+	var now := {"bank": save.get("bank"), "dia": save.get("dia")}
+	if save.get("shards") is Dictionary:
+		for k in save.shards:
+			now["shard." + str(k)] = save.shards[k]
+	for name in now:
+		var n: Variant = now[name]
+		if (n is float or n is int) and n > 0:
+			out[name] = {"in": {"old": int(n)}, "out": {}}
+	return out
+
+
+## Device totals from a save: whole numbers from 0 up, by short names. Anything else is dropped.
+static func tally(v: Variant) -> Dictionary:
+	var out := {}
+	if v is Dictionary:
+		for k in v:
+			var n: Variant = v[k]
+			if k is String and k.length() <= 16 and (n is float or n is int) and n >= 0 and n == floorf(n) and n < 1e12:
+				out[k] = int(n)
+	return out
+
+
+static func ledger_balance(entry: Dictionary) -> int:
+	var total := 0
+	for k in entry.get("in", {}):
+		total += int(entry["in"][k])
+	for k in entry.get("out", {}):
+		total -= int(entry["out"][k])
+	return total
+
+
+## Two ledgers become one in out, and out's balances follow it. Balances never go below 0.
+static func join_money(out: Dictionary, a: Dictionary, b: Dictionary) -> void:
+	var joined := {}
+	for name in a.keys() + b.keys():
+		if joined.has(name) or not name is String:
+			continue
+		var ea: Variant = a.get(name)
+		var eb: Variant = b.get(name)
+		var entry := {}
+		for side in ["in", "out"]:
+			var t: Dictionary = tally(ea.get(side) if ea is Dictionary else null)
+			var u: Dictionary = tally(eb.get(side) if eb is Dictionary else null)
+			for k in u:
+				t[k] = maxi(int(t.get(k, 0)), int(u[k]))
+			entry[side] = t
+		joined[name] = entry
+		var balance := maxi(0, ledger_balance(entry))
+		if name == "bank" or name == "dia":
+			out[name] = balance
+		elif name.begins_with("shard."):
+			var bag: Dictionary = out.get("shards") if out.get("shards") is Dictionary else {}
+			bag[name.trim_prefix("shard.")] = balance
+			out.shards = bag
+	out.ledger = joined
 
 
 ## A chapter's star bits from a save, 0 when broken.
@@ -324,7 +421,7 @@ func log_event(name: String, params := {}) -> void:
 
 ## Called after every local save. The latest copy goes up a few seconds later while signed in.
 func save_cloud(data: Dictionary) -> void:
-	if not _js or not signed_in or not _synced:
+	if not _js or _uid.is_empty() or not _synced:
 		return
 	_upload = JSON.stringify(data)
 	_upload_at = _clock + SAVE_WAIT
@@ -332,7 +429,7 @@ func save_cloud(data: Dictionary) -> void:
 
 ## Asks for the cloud copy again. It is merged on the home screen.
 func load_cloud() -> void:
-	if _js and signed_in:
+	if _js and _uid:
 		_js.call("load")
 
 
@@ -440,6 +537,16 @@ func open(kind: String) -> void:
 	shade.color = Color.html("#07131acc")
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(shade)
+	# The settings room (배경2_작업지시서.md) under a lighter shade, once its picture is in.
+	if kind in ["settings", "delete"] and game.has_room("settings"):
+		var pic := TextureRect.new()
+		pic.texture = load("res://art/ui/back_settings.webp")
+		pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_layer.add_child(pic)
+		_layer.move_child(pic, 0)
+		shade.color = Color.html("#07131a80")
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.add_child(centre)
@@ -455,6 +562,8 @@ func open(kind: String) -> void:
 	box.add_child(column)
 	if kind == "settings":
 		_settings(column)
+	elif kind == "delete":
+		_delete_panel(column)
 	else:
 		_rate(column)
 	game.name_box = _layer
@@ -476,10 +585,23 @@ func _settings(column: VBoxContainer) -> void:
 	_controls(column)
 	if not ready:
 		column.add_child(_label("Google 로그인  준비 중", 17, game.ICE))
+	elif OS.has_feature("android"):
+		# Android backs up under an anonymous account (src/rest.gd); Google sign-in is web only for now.
+		if backup_off:
+			column.add_child(_label("클라우드 백업 꺼짐", 17, game.ICE))
+			column.add_child(_button("백업 켜기", true, func() -> void:
+				_js.call("backupOn")
+				open("settings")))
+		else:
+			column.add_child(_label("기록을 클라우드에 백업해요", 15, game.ICE))
+			if _uid:
+				column.add_child(_label("백업 번호 " + _uid.left(8), 15, game.ICE))
+				column.add_child(_button("계정 삭제", false, _ask_delete))
 	elif signed_in:
 		column.add_child(_label("%s 님" % user_name if user_name else "Google 로그인 중", 19, game.WHITE))
 		column.add_child(_label("기록이 클라우드에 저장돼요", 15, game.ICE))
 		column.add_child(_button("로그아웃", false, func() -> void: sign_out()))
+		column.add_child(_button("계정 삭제", false, _ask_delete))
 	else:
 		column.add_child(_label("게스트로 플레이 중", 17, game.ICE))
 		column.add_child(_button("Google로 로그인", true, func() -> void: sign_in_google()))
@@ -490,6 +612,44 @@ func _settings(column: VBoxContainer) -> void:
 		column.add_child(_button("평가하기", false, open.bind("rate")))
 	column.add_child(_button("개인정보처리방침", false, func() -> void:
 		OS.shell_open(PRIVACY if OS.has_feature("web") else PRIVACY_FULL)))
+
+
+func _ask_delete() -> void:
+	_delete = "ask"
+	open("delete")
+
+
+## 계정 삭제 asks once, then deletes this account's save, rating and board records, and the account itself.
+## The device's own save stays.
+func _delete_panel(column: VBoxContainer) -> void:
+	column.add_child(_head("계정 삭제"))
+	match _delete:
+		"busy":
+			column.add_child(_label("지우는 중이에요", 17, game.ICE))
+		"done":
+			column.add_child(_label("서버 기록과 계정을 지웠어요", 17, game.WHITE))
+			column.add_child(_button("닫기", true, close))
+		"half":
+			column.add_child(_label("서버 기록을 지웠어요", 17, game.WHITE))
+			column.add_child(_label("다시 로그인한 뒤 한 번 더 눌러 주세요", 15, game.ICE))
+			column.add_child(_button("닫기", true, close))
+		"failed":
+			column.add_child(_label("지우지 못했어요. 잠시 뒤 다시 해 주세요", 15, game.ICE))
+			column.add_child(_button("닫기", true, close))
+		_:
+			column.add_child(_label("서버 저장, 랭킹 기록, 평가를 지워요", 15, game.ICE))
+			column.add_child(_label("이 기기의 기록은 남아요", 15, game.ICE))
+			column.add_child(_button("지우기", true, func() -> void:
+				delete_account()
+				open("delete")))
+			column.add_child(_button("취소", false, open.bind("settings")))
+
+
+func delete_account() -> void:
+	if _js and ready and _uid and _delete != "busy":
+		_delete = "busy"
+		_upload = ""
+		_js.call("deleteAccount")
 
 
 ## Aim sensitivity in three steps (core.gd SENSE), and the easy aim switch. Both save at once.

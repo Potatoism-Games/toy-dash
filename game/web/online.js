@@ -12,6 +12,8 @@
 	// from the server's clock, so a write with a wrong week is refused.
 	const WEEK_MS = 604800000, WEEK_FROM = 313200000
 	const week = (ms) => String(Math.floor((ms - WEEK_FROM) / WEEK_MS))
+	// The first week the boards could hold a record (2026-11-23). 계정 삭제 clears this account's record in every week since.
+	const FIRST_WEEK = 2968
 	// The fields a record holds: the row and the run's stats. The server time stays on the server.
 	const row = (d) => {
 		const out = { name: d.name, score: d.score, wave: d.wave, hero: d.hero }
@@ -156,6 +158,30 @@
 				}
 				tell('scored')
 			}))
+		},
+
+		// 계정 삭제: this account's save, rating and records on every board, then the account itself. Google may ask for
+		// a fresh sign-in before the account can go; the records are gone by then, and the player signs in and asks again.
+		deleteAccount() {
+			const u = auth && auth.currentUser
+			if (!u) return
+			queue(async () => {
+				await firestore()
+				const batch = dbApi.writeBatch(db)
+				batch.delete(dbApi.doc(db, 'users', u.uid))
+				batch.delete(dbApi.doc(db, 'feedback', u.uid))
+				batch.delete(dbApi.doc(db, 'scores', u.uid))
+				for (let w = FIRST_WEEK; w <= Number(week(Date.now())) && w < FIRST_WEEK + 490; w++)
+					batch.delete(dbApi.doc(db, 'weeks', String(w), 'scores', u.uid))
+				await batch.commit()
+				try {
+					await authApi.deleteUser(u)
+					tell('deleted', { ok: true, auth: true })
+				} catch (e) {
+					await authApi.signOut(auth).catch(() => { })
+					tell('deleted', { ok: true, auth: false, code: String((e && e.code) || e) })
+				}
+			}).catch((e) => tell('deleted', { ok: false, code: String((e && e.code) || e) }))
 		},
 
 		// A new name for this account's records already on the boards.
