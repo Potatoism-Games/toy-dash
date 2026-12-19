@@ -207,6 +207,16 @@ static func merge(mine: Dictionary, theirs: Dictionary, theirs_newer: bool, firs
 			if v is float or v is int:
 				xp[k] = maxf(float(xp.get(k, 0)) if xp.get(k) is float or xp.get(k) is int else 0.0, float(v))
 		out.mastery = xp
+	# Hero levels only grow, so each hero keeps the higher one. Shards are spent like money: the newer side's,
+	# or the larger the first time an account meets this device.
+	for key in (["hero_lv", "shards"] if first_link else ["hero_lv"]):
+		if other.get(key) is Dictionary:
+			var lv: Dictionary = out.get(key) if out.get(key) is Dictionary else {}
+			for k in other[key]:
+				var v: Variant = other[key][k]
+				if v is float or v is int:
+					lv[k] = maxf(float(lv.get(k, 0)) if lv.get(k) is float or lv.get(k) is int else 0.0, float(v))
+			out[key] = lv
 	# Workshop talents are only ever bought up, so each keeps the higher level; the coins spent on them are gone.
 	if other.get("talents") is Dictionary:
 		var lv: Dictionary = out.get("talents") if out.get("talents") is Dictionary else {}

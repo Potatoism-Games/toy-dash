@@ -4,7 +4,7 @@ extends Node
 ## chest and relic picks are made here with the probe's own seeded numbers, so a preference can be forced.
 ## A death does not end the run: it is counted (with its wave) and the hero gets every heart back, so one run
 ## gives deaths per chapter all the way to `top`. "first" is the wave of the first death: where a real run ends.
-## seeds: "1,2,3" or "1-24". hero -1 takes seed % 8. mastery: 0, 5 or 10 (level).
+## seeds: "1,2,3" or "1-24". hero -1 takes seed % 8. mastery: hero level 1 to 20 (0 reads as 1).
 ## Options:
 ##   card=k     take augment k whenever it is offered (else a random card)
 ##   relic=r    hold relic r from the start (and pick relics at random after each chapter boss)
@@ -13,6 +13,7 @@ extends Node
 ##   boon=k     take this start boon (-10 .. -15)
 ##   smart      aim by the dash preview (tests/balance_bot.gd) instead of at the first foe
 ##   noskill    never use the hero skill (the bot taps it when full otherwise)
+##   work=a.b.c workshop levels in TALENTS order (heart.charge.xp.coin.reroll.reach.dash), e.g. work=2.4.2.2.1.1.1
 ## One JSON line per run.
 
 const FRAME_CAP := 60 * 60 * 60
@@ -63,8 +64,13 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 	g.hero = hero
 	if not g.owned.has(hero):
 		g.owned.append(hero)
-	g.mastery[hero] = 0 if lv <= 1 else g.MASTERY_NEED[lv - 1]
+	g.mastery[hero] = 0 if lv <= 1 else g.MASTERY_NEED[mini(lv, 10) - 1]
+	g.hero_lv[hero] = maxi(1, lv)
 	g.plays = 5
+	if opt.has("work"):
+		var wl: PackedStringArray = str(opt.work).split(".")
+		for i in mini(wl.size(), g.talents.size()):
+			g.talents[i] = int(wl[i])
 	g.start({})
 	g.first = false
 	g.bank = 0

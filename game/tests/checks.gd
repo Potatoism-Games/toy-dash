@@ -706,23 +706,23 @@ func _workshop() -> void:
 	# A save from before the workshop.
 	put(SAVE, "{\"bank\":200,\"owned\":[0],\"hero\":0,\"best\":3,\"high\":500,\"sound\":true,\"music\":true}")
 	var g := fresh()
-	expect("an old save has no talents", g.talents == [0, 0, 0, 0, 0, 0] and g.bank == 200)
+	expect("an old save has no talents", g.talents == [0, 0, 0, 0, 0, 0, 0] and g.bank == 200)
 	g.begin_run()
 	var base_delay: float = g.delay()
 	expect("no talents leave the run as it was", g.cap == 3 and g.hp == 3 and g.rerolls == 1 and g.gem_reach() == 22.0 and is_equal_approx(base_delay, 1.45))
 	g.go_home()
-	g.bank = 200
+	g.bank = 260
 	g.ui_time = 10.0
 	g.open_workshop()
 	g.buy_talent(0)
 	g.buy_talent(3)
-	expect("one tap buys one level, a quick second tap is ignored", g.bank == 50 and g.talents == [1, 0, 0, 0, 0, 0])
+	expect("one tap buys one level, a quick second tap is ignored", g.bank == 60 and g.talents == [1, 0, 0, 0, 0, 0, 0])
 	g.ui_time += 1
 	g.buy_talent(3)
-	expect("the next tap buys again", g.bank == 20 and g.talents == [1, 0, 0, 1, 0, 0])
+	expect("the next tap buys again", g.bank == 30 and g.talents == [1, 0, 0, 1, 0, 0, 0])
 	g.ui_time += 1
 	g.buy_talent(0)
-	expect("too few coins is refused", g.bank == 20 and g.talents[0] == 1 and g.workshop_note.contains("430"))
+	expect("too few coins is refused", g.bank == 30 and g.talents[0] == 1 and g.workshop_note.contains("570"))
 	g.bank = 2000
 	g.talents[4] = 2
 	g.ui_time += 1
@@ -732,14 +732,14 @@ func _workshop() -> void:
 	drop(g)
 	g = fresh()
 	var saved: Variant = g.read_json(SAVE)
-	expect("talents survive a restart", g.talents == [1, 0, 0, 1, 2, 0] and g.bank == 2000 and saved.talents.heart == 1 and saved.talents.reroll == 2)
+	expect("talents survive a restart", g.talents == [1, 0, 0, 1, 2, 0, 0] and g.bank == 2000 and saved.talents.heart == 1 and saved.talents.reroll == 2)
 	drop(g)
 	put(SAVE, "{\"bank\":5,\"talents\":{\"heart\":99,\"xp\":-3,\"coin\":\"x\",\"reach\":1.5,\"charge\":4,\"zap\":3}}")
 	g = fresh()
-	expect("broken talent values read safely", g.talents == [2, 4, 0, 0, 0, 0])
-	g.talents = [2, 5, 5, 5, 2, 3]
+	expect("broken talent values read safely", g.talents == [4, 4, 0, 0, 0, 0, 0])
+	g.talents = [2, 5, 5, 5, 2, 3, 1]
 	g.begin_run()
-	expect("talents apply at the start", g.cap == 5 and g.hp == 5 and g.rerolls == 3 and is_equal_approx(g.delay(), 1.45 * .85) and is_equal_approx(g.gem_reach(), 32.5))
+	expect("talents apply at the start", g.cap == 5 and g.hp == 5 and g.rerolls == 3 and is_equal_approx(g.delay(), 1.45 * .85) and is_equal_approx(g.gem_reach(), 32.5) and g.slots() == 3)
 	var was: int = g.bank
 	g.pay(10)
 	expect("coins come in 20% faster", g.bank - was == 12)
@@ -752,7 +752,7 @@ func _workshop() -> void:
 	g.xp = 0
 	g.collect()
 	expect("shards are picked up from further and give 20% more", g.gems.is_empty() and is_equal_approx(g.xp, 1.2))
-	g.talents = [0, 0, 0, 0, 0, 0]
+	g.talents = [0, 0, 0, 0, 0, 0, 0]
 	g.gems.append(o)
 	g.xp = 0
 	g.collect()
@@ -1168,16 +1168,19 @@ func _balance() -> void:
 	g.levels[19] = 0
 	g.harm(claw, 1, Core.Pt.new(210, 520))
 	expect("without it the shield still blocks", claw.h == 5)
-	# Combo engine
+	# Combo engine: every fifth kill in a combo fires level + 1 stars that hit like a dash. It adds no damage.
+	g.foes.clear()
 	g.levels[20] = 1
-	g.combo = {"n": 12, "left": 1.0}
-	var two: int = g.combo_bonus()
+	a = _foe(g, 210, 300, 10)
+	g.shots.clear()
+	g.combo = {"n": 3, "left": 1.0}
+	g.chain(a)
+	var none: int = g.shots.size()
+	g.chain(a)
+	var stars: Array = g.shots.filter(func(o) -> bool: return o.own and o.magic and o.power == g.base_damage())
 	g.combo = {"n": 30, "left": 1.0}
-	var capped: int = g.combo_bonus()
-	g.levels[20] = 2
-	var four: int = g.combo_bonus()
-	g.combo = {"n": 30, "left": 0.0}
-	expect("combo engine adds a point every five, up to its cap", two == 2 and capped == 2 and four == 4 and g.combo_bonus() == 0)
+	expect("combo engine fires 2 stars on the fifth, none before, and adds no damage", none == 0 and stars.size() == 2 and g.shots.size() == 2 and g.combo_bonus() == 0)
+	g.shots.clear()
 	g.combo = {}
 	g.levels[20] = 0
 	# Reaping and greed
@@ -1262,7 +1265,10 @@ func _money() -> void:
 	for k in Cap.GRADES.size():
 		grades += Cap.grade_percent(k)
 	expect("the odds add to 100%", Cap.weight_sum(false) == 1000 and is_equal_approx(total, 100) and is_equal_approx(sure, 100) and is_equal_approx(grades, 100))
-	expect("the shown odds", Cap.percent(0) == 35 and Cap.percent(1) == 20 and Cap.percent(2) == 8 and Cap.percent(8) == 4 and is_equal_approx(Cap.percent(8, true), 400.0 / 23))
+	expect("the shown odds", Cap.percent(0) == 19 and Cap.percent(4) == 7 and Cap.percent(6) == 6 and Cap.percent(7) == 4 and is_equal_approx(Cap.percent(7, true), 400.0 / 24)
+		and Cap.grade_percent(0) == 76 and Cap.grade_percent(1) == 20 and Cap.grade_percent(2) == 4)
+	expect("every draw is a hero, every hero once, shards by grade", Cap.POOL.all(func(o: Array) -> bool: return o[0] == "hero") and Cap.POOL.map(func(o: Array) -> int: return o[1]).size() == 8
+		and range(8).all(func(h: int) -> bool: return Cap.POOL.filter(func(o: Array) -> bool: return o[1] == h).size() == 1) and Cap.SHARDS == [10, 20, 40])
 	expect("three tiers, blue, purple and gold", Cap.GRADES == ["일반", "에픽", "전설"] and Cap.SHEET == ["blue", "purple", "gold"] and Cap.GRADE_INK.size() == 3 and Cap.DUPE_COINS.size() == 3)
 	var Rv := preload("res://art/ui/capsule/reveal/list.gd")
 	var art_ok: bool = Rv.SHEETS.has("machine") and Rv.SHEETS.has("machine_ten_a") and Rv.SHEETS.has("machine_ten_b")
@@ -1280,11 +1286,11 @@ func _money() -> void:
 	var gold := 0
 	for n in 20000:
 		var i: int = Cap.roll(rng, 0)
-		if Cap.POOL[i][0] == "hero":
+		if Cap.POOL[i][3] == 0:
 			heroes += 1
-		if i == 8:
+		if i == 7:
 			gold += 1
-	expect("20000 draws land near the odds", absf(heroes / 200.0 - 45) < 1.2 and absf(gold / 200.0 - 4) < .6)
+	expect("20000 draws land near the odds", absf(heroes / 200.0 - 76) < 1.2 and absf(gold / 200.0 - 4) < .6)
 	var pity_ok := true
 	for n in 2000:
 		pity_ok = pity_ok and Cap.POOL[Cap.roll(rng, Cap.PITY - 1)][3] >= 1
@@ -1299,6 +1305,7 @@ func _money() -> void:
 	var rolls0: int = g.rolls
 	var got: Array = g.draw_capsules(10)
 	var coins := 0
+	var expect_same := true
 	var fresh_heroes := 0
 	var tail := 0
 	for r in got:
@@ -1306,7 +1313,13 @@ func _money() -> void:
 		if r.new:
 			fresh_heroes += 1
 		tail = 0 if r.grade >= 1 else tail + 1
-	expect("ten draws cost their price and pay out at once", got.size() == 10 and g.dia == 5 and g.draws == 10 and g.bank == coins and g.owned.size() == 1 + fresh_heroes)
+	var bits := 0
+	for r in got:
+		bits += r.shards
+		if r.shards:
+			expect_same = expect_same and not r.new and r.coins == 0 and r.shards == Cap.SHARDS[r.grade]
+	expect("ten draws cost their price and pay out at once", got.size() == 10 and g.dia == 5 and g.draws == 10 and g.bank == coins and coins == 0 and g.owned.size() == 1 + fresh_heroes)
+	expect("a repeat gives its hero's shards, the first draw the hero", expect_same and bits > 0 and g.hero_shards.reduce(func(a: int, b: int) -> int: return a + b) == bits and fresh_heroes + got.filter(func(r: Dictionary) -> bool: return r.shards > 0).size() == 10)
 	expect("the pity counter counts draws since the last 에픽", g.pity == tail)
 	expect("a draw never touches the fight's random source", g.rolls == rolls0)
 	expect("the show starts with the best prize", g.cap_show.size() and g.cap_show.list[g.cap_show.lead].grade == got.map(func(r: Dictionary) -> int: return r.grade).max())
@@ -1325,11 +1338,18 @@ func _money() -> void:
 	# Pity and duplicates.
 	g.owned = [0, 1, 2, 3, 4, 5, 6, 7]
 	g.pity = Cap.PITY - 1
+	g.hero_shards = [0, 0, 0, 0, 0, 0, 0, 0]
 	g.dia = Cap.COST_ONE
 	g.bank = 0
 	var one: Array = g.draw_capsules(1)
 	expect("pity gives 에픽 or better on the tenth draw", one.size() == 1 and one[0].grade >= 1 and one[0].hero >= 0 and g.pity == 0)
-	expect("a hero already owned turns into coins", not one[0].new and one[0].coins == Cap.DUPE_COINS[one[0].grade] and g.bank == one[0].coins and g.owned.size() == 8)
+	expect("a hero already owned gives its shards", not one[0].new and one[0].coins == 0 and one[0].shards == Cap.SHARDS[one[0].grade] and g.hero_shards[one[0].hero] == one[0].shards and g.bank == 0 and g.owned.size() == 8)
+	g.cap_show = {}
+	g.hero_lv = [20, 20, 20, 20, 20, 20, 20, 20]
+	g.hero_shards = [0, 0, 0, 0, 0, 0, 0, 0]
+	g.dia = Cap.COST_ONE
+	one = g.draw_capsules(1)
+	expect("a hero at the top level gives coins for its shards", one[0].shards == 0 and one[0].coins == Cap.SHARDS[one[0].grade] * g.SHARD_COIN and g.bank == one[0].coins and g.hero_shards.max() == 0)
 	g.cap_show = {}
 	drop(g)
 	# Free diamonds: attendance once a day, the first clear of each boss wave once.
@@ -1722,108 +1742,133 @@ func _heroes() -> void:
 	drop(g)
 
 
-## Hero mastery: XP from runs, levels, one-time gifts, the skill boosts at 5 and 10, the save and the cloud merge.
+## Hero levels: shards from runs and the capsule, the level-up price, gifts, the skill boosts at 5 and 10,
+## old mastery saves, the save and the cloud merge.
 func _mastery() -> void:
 	clear()
 	put(SAVE, "{\"bank\":100,\"owned\":[0,4,5],\"hero\":4,\"heroes\":[3,0,0,0,5]}")
 	var g := fresh()
-	expect("an old save starts every hero at level 1 with no boost", g.mastery == [0, 0, 0, 0, 0, 0, 0, 0] and g.mastery_level() == 1 and g.skill_boost() == 0)
+	expect("an old save starts every hero at level 1 with no shards and no boost", g.hero_lv == [1, 1, 1, 1, 1, 1, 1, 1] and g.hero_shards == [0, 0, 0, 0, 0, 0, 0, 0] and g.mastery_level() == 1 and g.skill_boost() == 0)
 	expect("so every skill keeps its plain numbers", g.stomp_r() == g.STOMP_R and g.trunk_r() == g.TRUNK_R and g.trunk_hit() == g.TRUNK_HIT and g.volley() == g.VOLLEY
 		and g.pile_blocks() == g.PILE_BLOCKS and g.pile_stay() == g.PILE_STAY and g.bear_every() == g.BEAR_EVERY and g.zap_reach() == 170.0 and g.zap_count() == g.ZAP_COUNT
 		and g.refill_hit(4) and not g.refill_hit(8) and not g.refill_hit(3) and g.bank_bonus() == 0)
 	var lv := [0, 59, 60, 149, 150, 449, 450, 2249, 2250, 99999].map(func(n: int) -> int: return Core.mastery_level_of(n))
-	expect("levels 1 to 10 at growing thresholds", lv == [1, 1, 2, 2, 3, 4, 5, 9, 10, 10])
-	var steps := []
-	for i in range(1, Core.MASTERY_NEED.size()):
-		steps.append(Core.MASTERY_NEED[i] - Core.MASTERY_NEED[i - 1])
-	expect("each level needs more than the last", range(1, steps.size()).all(func(i: int) -> bool: return steps[i] > steps[i - 1]))
-	expect("gifts at most levels, the boost at 5 and 10", range(2, 11).filter(func(l: int) -> bool: return Core.MASTERY_COINS[l] + Core.MASTERY_DIA[l] > 0).size() == 7
-		and Core.MASTERY_COINS[5] + Core.MASTERY_DIA[5] + Core.MASTERY_COINS[10] + Core.MASTERY_DIA[10] == 0 and Core.MASTERY_SKILL.size() == Core.CAST.size())
-	# XP: 10 a wave reached, 1 per 10 kills, 5 a star goal.
-	g.mastery[4] = 100
+	expect("old mastery XP still reads as levels 1 to 10", lv == [1, 1, 2, 2, 3, 4, 5, 9, 10, 10])
+	var steps: Array = Core.LEVEL_SHARDS.slice(1)
+	expect("levels 1 to 20, each costing more shards than the last", Core.LEVEL_MAX == 20 and steps.size() == 19 and range(1, steps.size()).all(func(i: int) -> bool: return steps[i] > steps[i - 1]))
+	var total := 0
+	for n: int in steps:
+		total += n
+	expect("1194 shards from level 1 to 20", total == 1194 and Core.LEVEL_SHARDS.slice(1, 10).reduce(func(a: int, b: int) -> int: return a + b) == 194)
+	expect("diamonds at 4, 8, 12, 16 and 20, the boost at 5 and 10, no coin gifts", range(2, 21).filter(func(l: int) -> bool: return Core.MASTERY_DIA[l] > 0) == [4, 8, 12, 16, 20]
+		and Core.MASTERY_COINS.all(func(c: int) -> bool: return c == 0) and Core.MASTERY_UP == [5, 10] and Core.MASTERY_SKILL.size() == Core.CAST.size())
+	# A run gives shards from the old XP formula: 10 a wave reached, 1 per 10 kills, 5 a star goal, 12 XP a shard.
+	g.hero_shards[4] = 3
 	g.begin_run()
 	g.first = false
 	g.room = 7
 	g.kills = 64
 	g.run_stars = [[1, 0, true]]
-	expect("a run earns XP from waves, kills and stars", g.mastery_gain() == 70 + 6 + 5)
+	expect("a run earns shards from waves, kills and stars", g.mastery_gain() == 81 and g.run_shards() == 7)
 	var bank0: int = g.bank
 	var dia0: int = g.dia
 	g.give_up()
-	expect("the run end adds it to the hero and pays the level 3 gift", g.mastery[4] == 181 and g.mastery_level(4) == 3 and g.bank == bank0 + 40 and g.dia == dia0
-		and g.run_mastery.xp == 81 and g.run_mastery.from == 100 and g.run_mastery.to == 181)
+	expect("the run end gives the hero its shards and no level by itself", g.hero_shards[4] == 10 and g.hero_lv[4] == 1 and g.bank == bank0 and g.dia == dia0
+		and g.run_mastery.xp == 7 and g.run_mastery.from == 3 and g.run_mastery.to == 10)
 	g.mastery_award()
 	g.give_up()
-	expect("a second end of the same run pays nothing more", g.mastery[4] == 181 and g.bank == bank0 + 40)
+	expect("a second end of the same run gives nothing more", g.hero_shards[4] == 10)
 	g.ui_time += 3
 	g.frame(.016)
-	expect("the result draws the row and the level-up line", g.mode == "lost" and g.run_mastery.has("up_at"))
-	# A run with no new level pays nothing; skipping levels pays each gift once.
+	expect("the result draws the row and the shards-are-in line", g.mode == "lost" and g.run_mastery.has("up_at"))
 	g.begin_run()
 	expect("a new run clears the last one's row", g.run_mastery.is_empty())
 	g.first = false
 	g.room = 1
 	g.kills = 0
-	bank0 = g.bank
 	g.give_up()
-	expect("XP without a new level pays nothing", g.mastery[4] == 191 and g.bank == bank0)
-	g.hero = 5
+	expect("any XP gives at least one shard", g.hero_shards[4] == 11)
 	g.begin_run()
+	g.first = true
+	expect("a run that never dashed earns nothing", g.run_shards() == 0)
 	g.first = false
-	g.room = 30
-	g.kills = 0
-	bank0 = g.bank
-	dia0 = g.dia
-	g.give_up()
-	expect("three levels at once pay three gifts", g.mastery[5] == 300 and g.mastery_level(5) == 4 and g.bank == bank0 + 70 and g.dia == dia0 + 5)
-	g.begin_run()
 	g.revived = false
 	g.bank = 9999
+	g.room = 2
 	g.demise = {"why": "x", "t": 0.0}
 	g.end_death()
-	expect("a death that can still revive gives no XP yet", g.mode == "revive" and g.run_mastery.is_empty() and g.mastery[5] == 300)
-	g.room = 2
-	g.first = false
+	expect("a death that can still revive gives no shards yet", g.mode == "revive" and g.run_mastery.is_empty() and g.hero_shards[4] == 11)
 	g.give_up()
-	expect("giving up then does", g.mastery[5] == 320)
-	g.mastery[5] = 2240
-	g.begin_run()
-	g.first = false
-	g.room = 5
-	g.revived = true
-	g.end_death()
-	expect("the last death gives XP too, capped at the top", g.mode == "lost" and g.mastery[5] == 2250 and g.mastery_level(5) == 10)
-	# A daily run counts only the waves it played.
+	expect("giving up then does", g.hero_shards[4] == 13)
 	g.begin_run()
 	g.first = false
 	g.run_kit = {"daily": {"start": 11}}
 	g.room = 13
 	g.kills = 25
-	expect("a daily run counts the waves it played", g.mastery_gain() == 30 + 2)
+	expect("a daily run counts the waves it played", g.mastery_gain() == 32 and g.run_shards() == 3)
 	g.run_kit = {}
-	g.first = true
-	expect("a run that never dashed earns nothing", g.mastery_gain() == 0)
+	# Levelling up in the shop: shards and coins, one level a tap.
+	g.bank = 14
+	expect("the price is the level's shards and 3 coins a shard", g.level_cost(4) == [5, 15] and not g.can_level(4) and not g.level_up(4) and g.hero_shards[4] == 13 and g.bank == 14)
+	g.bank = 1000
+	expect("an unowned hero cannot level", not g.can_level(3) and not g.level_up(3))
+	expect("one level costs its price", g.level_up(4) and g.hero_lv[4] == 2 and g.hero_shards[4] == 8 and g.bank == 985 and g.level_pop.to == 2)
+	expect("and coins in that hero's runs grow 1% a level", g.mastery_held(4) == "코인 +1%")
+	g.hero_shards[4] = 200
+	dia0 = g.dia
+	var ok := true
+	for n in 3:
+		ok = ok and g.level_up(4)
+	expect("level 4 pays its diamonds, level 5 the boost", ok and g.hero_lv[4] == 5 and g.dia == dia0 + 5 and g.skill_boost(4) == 1 and g.hero_shards[4] == 200 - 8 - 12 - 16)
+	g.hero_shards[4] = 0
+	expect("too few shards levels nothing", not g.level_up(4) and g.hero_lv[4] == 5)
+	# The top level: shards turn into coins.
+	g.hero_lv[5] = 19
+	g.hero_shards[5] = 170
+	bank0 = g.bank
+	expect("the last level turns the shards left into coins", g.level_up(5) and g.hero_lv[5] == 20 and g.hero_shards[5] == 0 and g.bank == bank0 - 480 + 10 * g.SHARD_COIN and not g.can_level(5) and g.level_cost(5) == [0, 0])
+	g.hero = 5
+	g.begin_run()
+	g.first = false
+	g.room = 5
+	bank0 = g.bank
+	g.give_up()
+	expect("a top-level hero's run shards come as coins", g.hero_shards[5] == 0 and g.run_mastery.coins == 4 * g.SHARD_COIN and g.bank >= bank0 + 4 * g.SHARD_COIN)
 	g.save()
 	drop(g)
 	g = fresh()
 	var saved: Variant = g.read_json(SAVE)
-	expect("mastery survives a restart, keyed by hero id", g.mastery[4] == 191 and g.mastery[5] == 2250 and saved.mastery.dino == 191 and saved.mastery.elephant == 2250 and saved.mastery.duck == 0)
+	expect("levels and shards survive a restart, keyed by hero id", g.hero_lv[4] == 5 and g.hero_lv[5] == 20 and g.hero_shards[4] == 0 and saved.hero_lv.dino == 5 and saved.hero_lv.elephant == 20 and saved.shards.duck == 0)
+	expect("mastery is written as the level's XP for older builds", saved.mastery.dino == 450 and saved.mastery.elephant == 2250 and saved.mastery.duck == 0)
+	drop(g)
+	# A save from before shards keeps each level; XP past it becomes shards.
+	put(SAVE, "{\"owned\":[0,4,5,7],\"mastery\":{\"duck\":100,\"dino\":500,\"elephant\":2250,\"truck\":59}}")
+	g = fresh()
+	expect("old mastery keeps its level and turns the XP past it into shards", g.hero_lv == [2, 1, 1, 1, 5, 10, 1, 1] and g.hero_shards == [3, 0, 0, 0, 4, 0, 0, 4])
 	drop(g)
 	put(SAVE, "{\"mastery\":{\"duck\":-5,\"bear\":\"x\",\"plane\":1.5,\"robot\":1e30,\"dino\":99999,\"truck\":70,\"zzz\":3}}")
 	g = fresh()
-	expect("broken mastery values read safely", g.mastery == [0, 0, 0, 0, 2250, 0, 0, 70])
+	expect("broken mastery values read safely", g.mastery == [0, 0, 0, 0, 2250, 0, 0, 70] and g.hero_lv == [1, 1, 1, 1, 10, 1, 1, 2])
 	drop(g)
-	put(SAVE, "{\"bank\":5,\"mastery\":[1,2]}")
+	put(SAVE, "{\"hero_lv\":{\"duck\":-2,\"bear\":\"x\",\"dino\":99,\"truck\":3.5,\"plane\":4},\"shards\":{\"duck\":-1,\"plane\":7.5,\"truck\":12,\"dino\":40},\"mastery\":{\"robot\":450}}")
 	g = fresh()
-	expect("a mastery that is not a table reads as none", g.mastery == [0, 0, 0, 0, 0, 0, 0, 0] and g.bank == 5)
+	expect("broken levels and shards read safely, never below old mastery", g.hero_lv == [1, 1, 4, 5, 20, 1, 1, 1] and g.hero_shards == [0, 0, 0, 0, 0, 0, 0, 12])
 	drop(g)
-	# The cloud keeps the larger XP of each hero.
+	put(SAVE, "{\"bank\":5,\"mastery\":[1,2],\"hero_lv\":[3],\"shards\":7}")
+	g = fresh()
+	expect("fields that are not tables read as none", g.mastery == [0, 0, 0, 0, 0, 0, 0, 0] and g.hero_lv == [1, 1, 1, 1, 1, 1, 1, 1] and g.hero_shards == [0, 0, 0, 0, 0, 0, 0, 0] and g.bank == 5)
+	drop(g)
+	# The cloud keeps the larger XP and level of each hero; shards follow the newer side.
 	var online: Script = load("res://src/online.gd")
 	var m: Dictionary = online.merge({"mastery": {"dino": 300, "duck": 50}}, {"mastery": {"dino": 100, "truck": 70, "duck": "x"}}, true, false)
 	expect("the cloud merge takes each hero's larger XP", m.mastery.dino == 300 and m.mastery.duck == 50 and m.mastery.truck == 70)
 	m = online.merge({"mastery": {"dino": 300}}, {"bank": 5}, false, false)
 	var n: Dictionary = online.merge({"bank": 5}, {"mastery": {"dino": 300}}, false, false)
 	expect("and keeps one side's mastery when the other has none", m.mastery.dino == 300 and n.mastery.dino == 300)
+	m = online.merge({"hero_lv": {"dino": 6, "duck": 2}, "shards": {"dino": 9}}, {"hero_lv": {"dino": 4, "truck": 3}, "shards": {"dino": 30, "truck": 5}}, true, false)
+	expect("levels take the higher, shards the newer side", m.hero_lv.dino == 6 and m.hero_lv.duck == 2 and m.hero_lv.truck == 3 and m.shards.dino == 30 and not m.shards.has("duck"))
+	m = online.merge({"shards": {"dino": 40}}, {"shards": {"dino": 30, "truck": 5}}, true, true)
+	expect("the first link keeps the larger shards", m.shards.dino == 40 and m.shards.truck == 5)
 	# The boosts: each hero's own skill grows at 5 and again at 10.
 	g = _hero_at(4)
 	var near := _foe(g, 210, 600, 3)
@@ -1832,21 +1877,21 @@ func _mastery() -> void:
 	g.dash.contacts = 1
 	g._land()
 	expect("a foe just past the plain stomp is left alone", near.h == 3)
-	g.mastery[4] = 450
+	g.hero_lv[4] = 5
 	g.dash = Core.Dash.new()
 	g.dash.contacts = 1
 	g._land()
 	expect("the dinosaur's stomp reaches 15% further at level 5", near.h == 2 and is_equal_approx(g.stomp_r(), g.STOMP_R * 1.15))
-	g.mastery[4] = 2250
+	g.hero_lv[4] = 10
 	expect("and 30% at 10", is_equal_approx(g.stomp_r(), g.STOMP_R * 1.3))
-	g.mastery[5] = 2250
-	g.mastery[4] = 0
+	g.hero_lv[5] = 10
+	g.hero_lv[4] = 1
 	expect("another hero's mastery does not count", g.stomp_r() == g.STOMP_R)
 	drop(g)
 	g = _hero_at(5)
-	g.mastery[5] = 450
+	g.hero_lv[5] = 5
 	expect("the elephant's shockwave reaches 15% further at 5", is_equal_approx(g.trunk_r(), g.TRUNK_R * 1.15) and g.trunk_hit() == g.TRUNK_HIT)
-	g.mastery[5] = 2250
+	g.hero_lv[5] = 10
 	near = _foe(g, 270, 600, 4)
 	g.inv = 0
 	g.hurt(false, "x", near)
@@ -1855,22 +1900,22 @@ func _mastery() -> void:
 	drop(g)
 	g = _hero_at(6)
 	_foe(g, 210, 300, 9)
-	g.mastery[6] = 450
+	g.hero_lv[6] = 5
 	g.dash = Core.Dash.new()
 	g._land()
 	expect("the soldier fires 2 at level 5", g.shots.size() == 2)
 	g.shots.clear()
-	g.mastery[6] = 2250
+	g.hero_lv[6] = 10
 	g.dash = Core.Dash.new()
 	g._land()
 	expect("and 3 at 10", g.shots.size() == 3)
 	drop(g)
 	g = _hero_at(7)
-	g.mastery[7] = 450
+	g.hero_lv[7] = 5
 	g.dash = Core.Dash.new()
 	g._land()
 	expect("the dump truck's pile has 4 blocks at 5", g.piles[-1].n == 4 and g.piles[-1].t == g.PILE_STAY)
-	g.mastery[7] = 2250
+	g.hero_lv[7] = 10
 	g.dash = Core.Dash.new()
 	g._land()
 	expect("and stays 8 seconds at 10", g.piles[-1].n == 4 and g.piles[-1].t == 8.0)
@@ -1882,22 +1927,22 @@ func _mastery() -> void:
 	g.dash.contacts = 1
 	g.hero_hit(hit)
 	expect("the golem's lightning misses a foe 180 away", far.h == 3)
-	g.mastery[3] = 450
+	g.hero_lv[3] = 5
 	g.hero_hit(hit)
 	expect("but reaches it at level 5", far.h == 2)
-	g.mastery[3] = 2250
+	g.hero_lv[3] = 10
 	expect("and jumps to 4 at 10", g.zap_count() == 4)
 	drop(g)
 	g = _hero_at(1)
-	g.mastery[1] = 450
+	g.hero_lv[1] = 5
 	var bear5: int = g.bear_every()
-	g.mastery[1] = 2250
+	g.hero_lv[1] = 10
 	expect("the bear's heart comes every 27 kills at 5, 24 at 10", bear5 == 27 and g.bear_every() == 24)
 	drop(g)
 	g = _hero_at(2)
-	g.mastery[2] = 450
+	g.hero_lv[2] = 5
 	var plane5: Array = range(1, 10).filter(func(i: int) -> bool: return g.refill_hit(i))
-	g.mastery[2] = 2250
+	g.hero_lv[2] = 10
 	var plane10: Array = range(1, 10).filter(func(i: int) -> bool: return g.refill_hit(i))
 	expect("the plane's dash comes back on hit 3 at 5, 3 and 6 at 10", plane5 == [3] and plane10 == [3, 6])
 	g.charges = 0
@@ -1912,22 +1957,33 @@ func _mastery() -> void:
 	var s := _seg(210, 400, 210, 300)
 	s.banks = 1
 	var plain: int = g.direct_damage(e, s)
-	g.mastery[0] = 450
+	g.hero_lv[0] = 5
 	var five: int = g.direct_damage(e, s)
-	g.mastery[0] = 2250
+	g.hero_lv[0] = 10
 	var ten: int = g.direct_damage(e, s)
 	s.banks = 0
 	expect("the duck's hit after a wall gains 1 at 5 and 2 at 10, none without a wall", five == plain + 1 and ten == plain + 2 and g.direct_damage(e, s) == plain - 1)
 	drop(g)
 	# The screens draw.
 	g = fresh()
-	g.mastery[0] = 700
+	g.hero_lv[0] = 7
+	g.hero_shards[0] = 31
+	g.bank = 500
 	g.go_home()
 	g.frame(.016)
 	g.open_shop()
 	g.frame(.016)
-	expect("home and shop draw with mastery", g.mode == "shop" and g.mastery_next(0) == "다음 Lv 7   +80 코인" and g.mastery_held(0) == g.MASTERY_SKILL[0][0])
-	g.mastery[0] = 2250
+	expect("home and shop draw with levels", g.mode == "shop" and g.mastery_next(0) == "다음 Lv 8   다이아 +10" and g.mastery_held(0) == g.MASTERY_SKILL[0][0] + "   코인 +6%")
+	var lv_button: Array = g.buttons.filter(func(b): return b.kind == "buy")
+	expect("the panel has a level-up button", lv_button.size() == 1)
+	_tap(g, lv_button[0].x + 5, lv_button[0].y + 5)
+	_tap(g, lv_button[0].x + 5, lv_button[0].y + 5)
+	expect("a double tap levels once", g.hero_lv[0] == 8 and g.hero_shards[0] == 1 and g.bank == 410 and g.toast.contains("Lv 8"))
+	g.ui_time += 1
+	g.frame(.016)
+	g.tap_level(0)
+	expect("too few shards says how many are missing", g.hero_lv[0] == 8 and g.toast.contains("35"))
+	g.hero_lv[0] = 20
 	g.frame(.016)
 	expect("a full hero says so", g.mastery_next(0) == "모든 보상을 받았어요")
 	drop(g)
@@ -2028,13 +2084,10 @@ func _builds() -> void:
 	expect("meteor shower doubles the stars a dash may send", g.star_cap() == 2 * cap_stars and g._evo_stats(1)[1][2] == "%d발" % g.star_cap())
 	g.levels[20] = 2
 	g.evolved = [5]
-	g.combo = {"n": 9, "left": 1.0}
-	var fast: int = g.combo_bonus()
-	g.combo = {"n": 30, "left": 1.0}
-	var top: int = g.combo_bonus()
+	var fast := [g.engine_step(), g.engine_stars()]
 	g.evolved = []
-	var slow: int = g.combo_bonus()
-	expect("overdrive: a point every three combo, up to six", fast == 3 and top == 6 and slow == 4)
+	var slow := [g.engine_step(), g.engine_stars()]
+	expect("overdrive: stars every three combo and one more", fast == [3, 4] and slow == [5, 3] and g._evo_stats(5)[1][2] == "4발")
 	g.combo = {}
 	g.levels.fill(0)
 	# Fireworks that pop again
@@ -2553,7 +2606,9 @@ func _forms() -> void:
 		for o: Core.Foe in g.foes:
 			if o.form == form:
 				e = o
-		expect("a %s mini boss wave brings it, drawn in its stand-in" % form, big != null and e != null and e.mini and e.type == g.FORMS[form][1] and g.boss_intro(13)[0] == g.FORMS[form][0] and g.form_sheet(form) == g.FORMS[form][2] and g.form_tint(form) != Color.WHITE)
+		# Its own sheet once both pictures are in art/foes, untinted; until then the chassis sheet, tinted.
+		var own := ResourceLoader.exists("res://art/foes/%s.webp" % g.FORMS[form][4]) and ResourceLoader.exists("res://art/foes/%s_light.webp" % g.FORMS[form][4])
+		expect("a %s mini boss wave brings it, drawn in its own sheet or its stand-in" % form, big != null and e != null and e.mini and e.type == g.FORMS[form][1] and g.boss_intro(13)[0] == g.FORMS[form][0] and g.form_sheet(form) == g.FORMS[form][4 if own else 2] and (g.form_tint(form) == Color.WHITE) == own)
 		drop(g)
 
 	# Each kind on its own: the warning, then the move.
@@ -3559,21 +3614,18 @@ func _qa() -> void:
 			drop(g)
 	expect("박자 돌진 with 짧은 충전 still leaves a dash on every hero", worst_slots >= 1)
 	expect("유리 몸, greed and a 3 heart day still leave 2 hearts", worst_cap >= 2)
-	# The 질풍 card showed the plain dash count and charge time, without the workshop, the day or the twist.
+	# 질풍 no longer moves the dash count or the charge: the workshop and the twist do.
 	g = _hero_at(1)
 	g.talents[1] = 5
+	g.talents[6] = 1
 	g.twist = _twist_id(g, "quick")
 	g.twist_ch = 1
 	g.fresh()
-	# At 질풍 0 the next level adds a dash, at 1 it shortens the charge.
-	var dash_row: Array = g._aug_stats(7).filter(func(r: Array) -> bool: return r[0] == "돌진")
 	var now_slots: int = g.slots()
-	g.levels[7] = 1
-	expect("the 질풍 card counts the dashes the run has, 짧은 충전 included", dash_row.size() == 1 and dash_row[0][1] == "%d회" % now_slots and dash_row[0][2] == "%d회" % g.slots())
-	var wait_row: Array = g._aug_stats(7).filter(func(r: Array) -> bool: return r[0] == "한 칸 충전")
 	var now_wait: float = g.delay()
-	g.levels[7] = 2
-	expect("and the charge time with the workshop and the twist", wait_row.size() == 1 and wait_row[0][1] == "%.2f초" % now_wait and wait_row[0][2] == "%.2f초" % g.delay())
+	g.levels[7] = 3
+	expect("질풍 leaves the dashes and the charge alone", g.slots() == now_slots and is_equal_approx(g.delay(), now_wait) and now_slots == g.slots_now(1))
+	expect("and the workshop charge and the twist both apply", is_equal_approx(now_wait, g.BASE_COOLDOWN[1] * (1 - 5 * g.TALENT_CHARGE) * g.TWIST_QUICK))
 	drop(g)
 	# A cloud merge kept the newer side whole, so workshop levels bought on the other side were lost.
 	var online: Script = load("res://src/online.gd")
@@ -3684,10 +3736,10 @@ func _hints() -> void:
 	drop(g)
 	# Hero mastery: the first level-up on the result.
 	g = _at(3)
-	g.mastery[g.hero] = 50
+	g.hero_shards[g.hero] = 4
 	g.give_up()
 	_wait(g, 25)
-	expect("the first mastery level shows its hint", g.mode == "lost" and g.hint_on.get("id") == "level" and g.mastery_level() == 2)
+	expect("the first full shard bar shows its hint", g.mode == "lost" and g.hint_on.get("id") == "level" and g.hero_shards[g.hero] >= 5 and g.mastery_level() == 1)
 	drop(g)
 	# The workshop: a hint the first time a level is in reach, and a dot only for a level not looked at.
 	g = fresh()
@@ -3883,7 +3935,7 @@ func _balance_pass() -> void:
 		var before: int = h.slots()
 		_give(h, h.RELIC_BEAT)
 		kept.append([before, h.slots()])
-		h.levels[7] = 1
+		h.talents[6] = 1
 		kept.append(h.slots())
 		drop(h)
 	expect("박자 돌진 leaves a two-dash hero two and takes one from a three-dash hero", kept == [[2, 2], 2, [3, 2], 3])
@@ -3920,12 +3972,12 @@ func _balance_pass() -> void:
 	g.hero_hit(hit)
 	var struck := near.filter(func(e: Core.Foe) -> bool: return e.h < 3).size()
 	expect("the golem's lightning jumps to 3 foes, as its line says", struck == 3 and g.CAST[3][3].contains("%d명" % g.zap_count()))
-	g.mastery[3] = g.MASTERY_NEED[-1]
+	g.hero_lv[3] = 10
 	expect("and to 4 at mastery 10", g.zap_count() == 4 and g.MASTERY_SKILL[3][1].contains("4명"))
 	drop(g)
 	# The plane's mastery 5 now pays on the 3rd hit.
 	g = _hero_at(2)
-	g.mastery[2] = g.MASTERY_NEED[4]
+	g.hero_lv[2] = 5
 	var five: Array = range(1, 10).filter(func(i: int) -> bool: return g.refill_hit(i))
 	expect("a plane at mastery 5 gets its dash back on the 3rd hit", five == [3] and g.MASTERY_SKILL[2][0].begins_with("3번"))
 	drop(g)
@@ -3936,26 +3988,107 @@ func _balance_pass() -> void:
 	g = _hero_at(5)
 	expect("the dump truck charges in 1.35 s and the elephant still in 1.25 s", is_equal_approx(truck, 1.35) and is_equal_approx(g.delay(), 1.25))
 	drop(g)
-	# 질풍 trims the charge less, and its card shows the real next value.
+	# The workshop charge: 3% a level off the hero's own time.
 	g = _hero_at(0)
 	var gale := true
-	var want := [1.45, 1.45, 1.45 * .95, 1.45 * .95, 1.45 * .95 * .95]
-	for l in 5:
-		g.levels[7] = l
-		gale = gale and is_equal_approx(g.delay(), want[l])
-	expect("질풍 trims the charge by 5% every second level", gale)
-	g.levels[7] = 1
-	var card: Array = g._aug_stats(7)
-	expect("and its card shows the charge the next level gives", card.any(func(s: Array) -> bool: return s[1] == "1.45초" and s[2] == "%.2f초" % (1.45 * .95)))
-	# 강타 costs 5% reach a level.
-	g.levels[7] = 0
+	for l in 9:
+		g.talents[1] = l
+		gale = gale and is_equal_approx(g.delay(), 1.45 * (1 - .03 * l))
+	expect("the workshop charge trims 3% a level", gale)
+	g.talents[1] = 0
+	# 강타 no longer costs reach or adds damage: it quakes instead.
 	g.levels[5] = 2
-	var far: float = g.reach()
+	expect("강타 keeps the full reach and the plain damage", is_equal_approx(g.reach(), g.BASE_REACH) and g.base_damage() == 1 + g.rank / 6)
 	g.levels[5] = 0
-	var strike: Array = g._aug_stats(5)
-	expect("강타 costs 5% reach a level and its card says so", is_equal_approx(far, g.BASE_REACH * .9) and strike[1][1] == "100%" and strike[1][2] == "95%")
 	drop(g)
+	_meta()
 	clear()
+
+
+## night-meta: the stat cards now add attacks you can see. Each one is checked against its card.
+func _meta() -> void:
+	# 질풍: a gust where the dash sets off hits and pushes back what is close, not what is far.
+	var g := _hero_at(0)
+	g.levels[7] = 1
+	var near := _foe(g, 260, 600, 10)
+	var far := _foe(g, 210, 300, 10)
+	var near_x: float = near.x
+	g._gust()
+	for i in 20:
+		g._step_foe(near, .016, false)
+	var card: Array = g._aug_stats(7)
+	expect("질풍's gust hits 1 and shoves the close foe, the far one is untouched", near.h == 9 and near.x > near_x + 20 and far.h == 10)
+	expect("and its card shows the gust range and damage", card[0][2] == "%d" % g.GUST_R[2] and card[1][2] == "1")
+	g.levels[7] = g.LIMIT[7] - 1
+	var top_card: Array = g._aug_stats(7)
+	g.levels[7] = g.LIMIT[7]
+	g._gust()
+	expect("at the top level the gust hits 2, as the card before it says", near.h == 7 and top_card[1][2] == "2")
+	g.levels[7] = 0
+	g.foes.clear()
+	# 강타: the first foe struck sends a quake to those around it, once a dash.
+	g.levels[5] = 2
+	var a := _foe(g, 210, 300, 30)
+	var b := _foe(g, 270, 300, 10)
+	var c := _foe(g, 210, 520, 10)
+	g.dash = Core.Dash.new()
+	g._contact(_seg(150, 300, 210 - 40, 300, "enemy", a))
+	var first_b: int = b.h
+	g._contact(_seg(150, 300, 210 - 40, 300, "enemy", a))
+	expect("강타 quakes for its level around the first foe struck, once a dash", first_b == 8 and b.h == 8 and c.h == 10)
+	expect("and its card shows the range and damage", g._aug_stats(5)[0][1] == "%d" % g.HAMMER_R[2] and g._aug_stats(5)[1][2] == "3")
+	g.levels[5] = 0
+	g.foes.clear()
+	g.dash = null
+	# 도탄: a wall bounce sends a shockwave.
+	g.levels[0] = 3
+	a = _foe(g, 250, 600, 10)
+	b = _foe(g, 210, 300, 10)
+	var wall := _seg(210, 500, 210, 600)
+	wall.wall = true
+	wall.nx = 0
+	wall.ny = -1
+	g.dash = Core.Dash.new()
+	g._bounce(wall)
+	expect("도탄 sends a shockwave from the wall for its damage", a.h == 10 - g.wall_damage() and g.wall_damage() == 2 and b.h == 10)
+	expect("and its card shows range and damage", g._aug_stats(0)[0][1] == "%d" % g.WALL_R[3] and g._aug_stats(0)[1][2] == "2")
+	g.levels[0] = 0
+	g.foes.clear()
+	# 완벽한 일격: a perfect dash fires stars that hit like a dash, no refill bonus.
+	g.levels[13] = 1
+	a = _foe(g, 210, 300, 1)
+	b = _foe(g, 300, 300, 1)
+	c = _foe(g, 120, 300, 1)
+	var d := _foe(g, 210, 200, 30)
+	g.dash = Core.Dash.new()
+	g.dash.kos = 3
+	g.shots.clear()
+	g.charges = 0
+	g.refill = 0
+	g.finish_dash()
+	var stars: Array = g.shots.filter(func(o) -> bool: return o.own and o.magic and o.power == g.base_damage())
+	expect("완벽한 일격 fires 4 stars on a perfect dash and keeps the plain refill", stars.size() == g.PERFECT_STARS and is_equal_approx(g.refill, g.delay() * .18))
+	g.dash = Core.Dash.new()
+	g.shots.clear()
+	g.finish_dash()
+	expect("an ordinary dash fires none", g.shots.is_empty())
+	g.levels[13] = 0
+	drop(g)
+	# Every card in the pool now adds an attack: the old stat cards are not dash or charge any more.
+	g = fresh()
+	g.start({})
+	var lines := true
+	for k in [0, 5, 7, 13, 20]:
+		lines = lines and not g.AUG_LINES[k].contains("충전") and not g.AUG_LINES[k].contains("돌진을 더")
+	expect("the reworked cards say what they fire", lines and g.LIMIT[5] == 3 and g.LIMIT[7] == 3)
+	# Enemy life: as before up to wave 9, then FOE_TOUGH more a wave on top.
+	g.room = 9
+	var early: int = g.foe_life(1)
+	g.room = 20
+	var late: int = g.foe_life(1)
+	var soft: int = g.foe_life(11)
+	expect("enemy life is as before to wave 9, then grows a share every wave", early == 2 and late == roundi(5 * (1 + g.FOE_TOUGH * 11)) and soft == roundi(2 * (1 + g.FOE_TOUGH * 11)))
+	drop(g)
 
 
 ## Hero skills: the gauge fills from dash hits, the button fires once, and each hero's skill does what its line says.

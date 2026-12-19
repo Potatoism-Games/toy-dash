@@ -9,7 +9,7 @@ const BUMPS := {
 	"shield": {"life": .24, "cols": ["#f4fbff", "#b4d6ee", "#6f9cc4"], "chips": 4, "spread": 2.2, "reach": 26.0, "flat": .32},
 	"kill": {"life": .36, "cols": ["#fffbe8", "#ffcf62", "#f58a34"], "chips": 11, "spread": 4.4, "reach": 46.0, "flat": .31}}
 const SQUASH_TIME := .15
-const ACT_LIFE := {"level": .6, "muzzle": .2, "ring": .3, "slash": .24, "blast": .55, "splash": .5, "warpOut": .32, "warpIn": .5, "dust": .36, "cut": .2, "heart": .75, "cards": .75, "spit_land": .42}
+const ACT_LIFE := {"aug": .5, "level": .6, "muzzle": .2, "ring": .3, "slash": .24, "blast": .55, "splash": .5, "warpOut": .32, "warpIn": .5, "dust": .36, "cut": .2, "heart": .75, "cards": .75, "spit_land": .42}
 const DEATH_HOLD := .6
 const DEATH_LAND := 1.02
 
@@ -266,6 +266,45 @@ func blow_art() -> void:
 		pen.restore()
 
 
+# Run card effects (증강_작업지시서.md): one strip per effect in art/vfx/aug (webp, or png), square cells side by side, 24 a second,
+# the effect's outer edge at AUG_FX_FILL of a cell. A strip is used as soon as its file is there (on the web it comes
+# with more.pck); until then each card draws its rings, so no code change is needed when the art arrives.
+const AUG_FX_FPS := 24.0
+const AUG_FX_FILL := .9
+var aug_sheets := {}
+
+
+func aug_sheet(id: String) -> Texture2D:
+	if not aug_sheets.has(id):
+		var path := "res://art/vfx/aug/%s.webp" % id
+		if not ResourceLoader.exists(path):
+			path = path.get_basename() + ".png"
+			if not ResourceLoader.exists(path):
+				return null
+		aug_sheets[id] = load(path)
+	return aug_sheets[id]
+
+
+## Plays strip id at x, y so its outer edge meets radius r. False, with nothing added, while the strip is missing.
+func aug_fx(id: String, x: float, y: float, r: float) -> bool:
+	var sheet := aug_sheet(id)
+	if sheet == null:
+		return false
+	@warning_ignore("integer_division")
+	var n := maxi(1, sheet.get_width() / sheet.get_height())
+	act("aug", x, y, {"r": r, "n": n, "col": id, "life": n / AUG_FX_FPS})
+	return true
+
+
+func _aug_frame(o: Act) -> void:
+	var sheet := aug_sheet(o.col)
+	if sheet == null:
+		return
+	var cell := float(sheet.get_height())
+	var w := 2 * o.r / AUG_FX_FILL
+	pen.part(sheet, Rect2(mini(o.n - 1, floori(o.age * AUG_FX_FPS)) * cell, 0, cell, cell), o.x - w / 2, o.y - w / 2, w, w)
+
+
 # Attack telegraphs, releases and hits
 
 func act(kind: String, x: float, y: float, extra := {}) -> void:
@@ -434,6 +473,8 @@ func act_art() -> void:
 				vfx("muzzle", x, y, o.age, o.a, o.size)
 			"level":
 				vfx("level_up", x, y, o.age)
+			"aug":
+				_aug_frame(o)
 			"ring":
 				pen.alpha *= 1 - t
 				pen.ring(x, y, o.r * (.45 + .75 * out), col, 9 * (1 - t) + 1)

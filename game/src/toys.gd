@@ -273,10 +273,24 @@ func big_sheets(n: int) -> Array:
 	return out
 
 
+## The big crab robot's own claw shield (release/큰집게_재작업지시서.md) once both its sheets are in, else the small
+## crab's. Looked up once.
+var giant_claws := ""
+
+
+func crab_shield_sheet(form: String) -> String:
+	if form != "crab":
+		return "crab_shield"
+	if giant_claws.is_empty():
+		var own := ResourceLoader.exists("res://art/foes/crab_giant_shield.webp") and ResourceLoader.exists("res://art/foes/crab_giant_shield_light.webp")
+		giant_claws = "crab_giant_shield" if own else "crab_shield"
+	return giant_claws
+
+
 ## The sheets a boss or mini boss kind is drawn from.
 func kind_sheets(kind: String) -> Array:
 	if FORMS.has(kind):
-		return [form_sheet(kind)] + (["crab_shield"] if kind == "crab" else [])
+		return [form_sheet(kind)] + ([crab_shield_sheet(kind)] if kind == "crab" else [])
 	return {"train": ["train_giant"], "card": ["card_king"], "frog": ["frog"]}.get(kind, [])
 
 

@@ -446,7 +446,7 @@ func shield_art(e: Foe, front: bool) -> void:
 		if (sin(e.angle) >= 0) == front:
 			var side := posmod(roundi(e.angle / TAU * SHIELD_TURNS), SHIELD_TURNS)
 			var reach := 47.0 if e.guard else CRAB_REACH * e.r / 19.0
-			mob("king_giant_shield" if e.guard else "crab_shield", side, e.x + reach * cos(e.angle), e.y + reach * sin(e.angle) * (1.0 if front else .72) + (16.0 if e.guard else CRAB_LIFT * e.r / 19.0), e.r)
+			mob("king_giant_shield" if e.guard else crab_shield_sheet(e.form), side, e.x + reach * cos(e.angle), e.y + reach * sin(e.angle) * (1.0 if front else .72) + (16.0 if e.guard else CRAB_LIFT * e.r / 19.0), e.r)
 		return
 	var kit: Dictionary = SHIELDS[e.type]
 	var r: float = kit.r

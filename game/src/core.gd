@@ -27,23 +27,31 @@ const BASE_SLOTS := [2, 2, 2, 3, 3, 2, 2, 2]
 
 ## Levels each augment can reach. 4 and 6 are retired and stay at 0 so saved numbers keep their meaning.
 ## New ones go on the end, so a saved augment number never changes meaning.
-const LIMIT := [4, 5, 4, 5, 0, 2, 0, 4, 1, 4, 3, 1, 1, 1, 1, 3, 2, 2, 2, 2, 2, 2]
+## 강타 (5), 질풍 (7), 도탄 (0), 완벽한 일격 (13) and 콤보 엔진 (20) were stat cards; each now adds an attack you can see.
+## Dash count and charge speed moved to the workshop (TALENTS).
+const LIMIT := [4, 5, 4, 5, 0, 3, 0, 3, 1, 4, 3, 1, 1, 1, 1, 3, 2, 2, 2, 2, 2, 2]
 const AUGMENTS := ["도탄", "별의 폭발", "거대화", "별똥별", "", "강타", "", "질풍", "분신", "황금 반사", "유령 걸음", "당구왕", "약점 간파", "완벽한 일격", "불길",
 	"연쇄 번개", "펑펑 폭죽", "갈래 돌진", "황금 욕심", "방패 깨기", "콤보 엔진", "생명 수확"]
 ## The burning path: one point a touch, and the same enemy burns again only after this long.
 const FIRE_GAP := .8
 ## Chain lightning reaches this far from one enemy to the next.
 const ARC_REACH := 160.0
-## 질풍: charge time by this for every second level (was .85, the one card every run took first).
-const GALE_CHARGE := .95
-## 강타: dash reach lost per level (was .1, which cost more sweeps than the damage won).
-const STRIKE_REACH := .05
+## 도탄: a wall bounce sends a shockwave. Radius by level; damage (level + 1) / 2.
+const WALL_R := [0.0, 64.0, 74.0, 84.0, 94.0]
+## 강타: the first enemy a dash strikes quakes. Radius by level, damage = level, and a shove.
+const HAMMER_R := [0.0, 78.0, 92.0, 106.0]
+const HAMMER_PUSH := 36.0
+## 질풍: a gust where the dash sets off. Radius by level, a shove, damage 1 (2 at the top level).
+const GUST_R := [0.0, 96.0, 116.0, 136.0]
+const GUST_PUSH := 52.0
+## 완벽한 일격: a perfect dash fires this many homing stars, each worth a dash hit.
+const PERFECT_STARS := 4
 ## Fireworks: radius by level.
 const POP_R := [0.0, 70.0, 88.0]
 ## Greed: gold and score on top, by level. Each level costs one heart of the bar.
 const GREED_GOLD := .6
 const GREED_SCORE := .3
-## Combo engine: every this many combo adds one dash damage, up to 2 a level.
+## Combo engine: every this many combo fires level + 1 homing stars, each worth a dash hit.
 const COMBO_STEP := 5
 ## Reaping: kills on one dash that give back a heart, by level.
 const REAP_KILLS := [0, 5, 4]
@@ -372,6 +380,8 @@ class Shot extends Pt:
 	var own := false
 	var target: Foe
 	var magic := false
+	## A homing star's damage.
+	var power := 1
 	var dead := false
 	## The tin can's lid: how far it still flies out, then it turns for home.
 	var back := 0.0
@@ -634,21 +644,23 @@ const MISSION_DIA := 5
 const BOSS_DIA := 10
 ## The workshop (공방): account-wide talents bought with coins, a small step each level.
 ## id, name, what one level gives (%d is the total), price of each level.
-## Nothing bought keeps every rule exactly as it was.
-const TALENTS := [["heart", "하트", "최대 하트 +%d", [150, 450]],
-	["charge", "충전", "충전 시간 -%d%%", [40, 90, 160, 250, 360]],
+## Nothing bought keeps every rule exactly as it was. Hearts, dashes and charge speed grow only here: run cards add
+## ways to attack. Prices climb so the top levels take many runs. New talents go on the end (saves keep ids).
+const TALENTS := [["heart", "하트", "최대 하트 +%d", [200, 600, 1500, 3200]],
+	["charge", "충전", "충전 시간 -%d%%", [60, 130, 220, 340, 500, 720, 1000, 1400]],
 	["xp", "경험치", "경험치 +%d%%", [40, 90, 160, 250, 360]],
 	["coin", "코인", "코인 +%d%%", [30, 70, 130, 210, 310]],
 	["reroll", "다시 뽑기", "다시 뽑기 +%d번", [120, 320]],
-	["reach", "자석", "줍는 범위 +%d%%", [50, 120, 220]]]
-## What each level shows: hearts, percent, percent, percent, rerolls, percent.
-const TALENT_STEP := [1, 3, 4, 4, 1, 10]
+	["reach", "자석", "줍는 범위 +%d%%", [50, 120, 220]],
+	["dash", "돌진", "돌진 +%d회", [900, 3000]]]
+## What each level shows: hearts, percent, percent, percent, rerolls, percent, dashes.
+const TALENT_STEP := [1, 3, 4, 4, 1, 10, 1]
 const TALENT_CHARGE := .03
 const TALENT_XP := .04
 const TALENT_COIN := .04
 ## About a tenth of the plain pickup range (width 13 + GEM_REACH 22) a level.
 const TALENT_REACH := 3.5
-var talents: Array = [0, 0, 0, 0, 0, 0]
+var talents: Array = [0, 0, 0, 0, 0, 0, 0]
 var owned: Array = [0]
 var hero := 0
 var best := 0
@@ -698,9 +710,24 @@ const MASTERY_WAVE := 10
 const MASTERY_KILLS := 10
 const MASTERY_STAR := 5
 ## Gifts by the level reached: coins, diamonds. 5 and 10 give the skill boost.
-const MASTERY_COINS := [0, 0, 30, 40, 0, 0, 60, 80, 0, 100, 0]
-const MASTERY_DIA := [0, 0, 0, 0, 5, 0, 0, 0, 10, 0, 0]
+## Levels are paid with shards and coins now, so a level gives no coins back; diamonds come at 4, 8, 12, 16 and 20.
+const MASTERY_COINS := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+const MASTERY_DIA := [0, 0, 0, 0, 5, 0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 15, 0, 0, 0, 20]
 const MASTERY_UP := [5, 10]
+## Hero levels with shards. The mastery XP above only reads old saves now: their level is kept, and the XP past it
+## turns into shards (one per RUN_SHARD_XP). A run gives its hero shards from that same XP formula; the capsule gives
+## shards of the hero it draws. A level costs LEVEL_SHARDS[lv] shards and LEVEL_COIN coins a shard, tapped in the shop.
+## What a level gives: the skill boost at 5 and 10 (the only fight power, as before), diamonds at 4, 8, 12, 16, 20,
+## and coins in that hero's runs +1% a level past 1 (+19% at 20). Score is not coins, so the ranking only sees 5 and 10.
+const LEVEL_MAX := 20
+const LEVEL_SHARDS := [0, 5, 8, 12, 16, 20, 25, 30, 36, 42, 50, 60, 70, 80, 90, 100, 115, 130, 145, 160]
+const LEVEL_COIN := 3
+const LEVEL_COIN_UP := .01
+const RUN_SHARD_XP := 12
+## Once a hero is at the top level each of its shards turns into this many coins.
+const SHARD_COIN := 5
+## A tap right after a level-up is ignored, so a double tap pays once.
+const LEVEL_GUARD := .35
 ## What the boosts at level 5 and 10 do, by hero (CAST order). The numbers live in the skill functions below.
 const MASTERY_SKILL := [["벽에 튕기면 타격 +1 피해 더", "벽에 튕기면 타격 +2 피해 더"],
 	["적 27명마다 하트", "적 24명마다 하트"],
@@ -711,7 +738,13 @@ const MASTERY_SKILL := [["벽에 튕기면 타격 +1 피해 더", "벽에 튕기
 	["유도탄 2발", "유도탄 3발"],
 	["블록 4개", "블록이 8초 남아요"]]
 var mastery: Array = [0, 0, 0, 0, 0, 0, 0, 0]
-## This run's mastery once it ended: hero, XP gained, XP before and after, when the result showed it.
+## Each hero's level (1 to LEVEL_MAX) and the shards it holds. Saved as "hero_lv" and "shards", keyed by sprite id.
+var hero_lv: Array = [1, 1, 1, 1, 1, 1, 1, 1]
+var hero_shards: Array = [0, 0, 0, 0, 0, 0, 0, 0]
+## The last level-up in the shop: hero, the level reached, diamonds it gave, when.
+var level_pop: Dictionary = {}
+## This run's shards once it ended: hero, shards gained, shards before and after, coins from shards past the top
+## level, diamonds (none now), when the result showed it.
 var run_mastery: Dictionary = {}
 ## First-time hints (saved as "hints"): which ones were shown, and which workshop levels and shop items the player
 ## has already looked at, so the home buttons only get a dot for something new.
@@ -950,31 +983,33 @@ func power() -> int:
 
 
 ## 박자 돌진 takes one dash, but never below RELIC_BEAT_FLOOR: a two-dash hero keeps both.
+## lv is the workshop's dash level.
 func slots_at(lv: int, who: int) -> int:
-	var n: int = BASE_SLOTS[who] + mini(2, ceili(lv / 2.0)) + (1 if run_kit.get("dash", false) else 0)
+	var n: int = BASE_SLOTS[who] + lv + (1 if run_kit.get("dash", false) else 0)
 	return maxi(mini(n, RELIC_BEAT_FLOOR), n - 1) if relic(RELIC_BEAT) else n
 
 
 func slots() -> int:
-	return slots_now(levels[7])
+	return slots_now(talent("dash"))
 
 
-## The dashes this run would have at 질풍 level lv: the 질풍 card shows these.
+## The dashes this run would have at workshop dash level lv.
 func slots_now(lv: int) -> int:
 	return maxi(1, slots_at(lv, hero) - (1 if twisted("quick") else 0))
 
 
+## lv is the workshop's charge level.
 func delay_at(lv: int, who: int) -> float:
-	return BASE_COOLDOWN[who] * pow(GALE_CHARGE, mini(4, lv) / 2) * (RELIC_SLOW if relic(RELIC_HEART) else 1.0)
+	return BASE_COOLDOWN[who] * (1 - TALENT_CHARGE * lv) * (RELIC_SLOW if relic(RELIC_HEART) else 1.0)
 
 
 func delay() -> float:
-	return delay_now(levels[7])
+	return delay_now(talent("charge"))
 
 
-## The charge time this run would have at 질풍 level lv, with the day, the workshop and the twist.
+## The charge time this run would have at workshop charge level lv, with the day and the twist.
 func delay_now(lv: int) -> float:
-	return delay_at(lv, hero) * (.5 if daily_rule() == "quick" else 1.0) * (1 - TALENT_CHARGE * talent("charge")) * (TWIST_QUICK if twisted("quick") else TWIST_BANK_SLOW if twisted("bank") else 1.0)
+	return delay_at(lv, hero) * (.5 if daily_rule() == "quick" else 1.0) * (TWIST_QUICK if twisted("quick") else TWIST_BANK_SLOW if twisted("bank") else 1.0)
 
 
 ## A workshop talent's level, by id.
@@ -994,9 +1029,50 @@ static func mastery_level_of(n: int) -> int:
 	return lv
 
 
-## A hero's mastery level; the chosen hero when none is given.
+## A hero's level; the chosen hero when none is given.
 func mastery_level(who := -1) -> int:
-	return mastery_level_of(mastery[hero if who < 0 else who])
+	return hero_lv[hero if who < 0 else who]
+
+
+## Shards and coins the next level of a hero costs, [0, 0] at the top.
+func level_cost(who: int) -> Array:
+	var lv: int = hero_lv[who]
+	if lv >= LEVEL_MAX:
+		return [0, 0]
+	return [LEVEL_SHARDS[lv], LEVEL_SHARDS[lv] * LEVEL_COIN]
+
+
+## Whether an owned hero below the top has the shards and coins for its next level.
+func can_level(who: int) -> bool:
+	var cost := level_cost(who)
+	return owned.has(who) and hero_lv[who] < LEVEL_MAX and hero_shards[who] >= cost[0] and bank >= cost[1]
+
+
+## Pays for one level and gives its gift. False, with nothing paid, when the hero cannot level.
+func level_up(who: int) -> bool:
+	if not can_level(who):
+		return false
+	var cost := level_cost(who)
+	hero_shards[who] -= cost[0]
+	bank -= cost[1]
+	hero_lv[who] += 1
+	var lv: int = hero_lv[who]
+	dia += MASTERY_DIA[lv]
+	# At the top a hero needs no more shards: what is left turns into coins.
+	if lv >= LEVEL_MAX:
+		bank += hero_shards[who] * SHARD_COIN
+		hero_shards[who] = 0
+	level_pop = {"who": who, "to": lv, "dia": MASTERY_DIA[lv], "at": ui_time}
+	return true
+
+
+## Gives a hero n shards. A hero at the top level gets coins instead. Gives the coins paid.
+func add_shards(who: int, n: int) -> int:
+	if hero_lv[who] >= LEVEL_MAX:
+		bank += n * SHARD_COIN
+		return n * SHARD_COIN
+	hero_shards[who] += n
+	return 0
 
 
 ## The hero's own skill boost from mastery: 0, 1 from level 5, 2 at level 10.
@@ -1065,22 +1141,20 @@ func mastery_gain() -> int:
 	return maxi(0, waves) * MASTERY_WAVE + floori(kills / float(MASTERY_KILLS)) + run_stars.size() * MASTERY_STAR
 
 
-## Once a run ends: the hero's XP grows and each level reached pays its gift once. A second call does nothing.
+## Shards this run earns its hero: one per RUN_SHARD_XP of the mastery XP, at least one for any XP.
+func run_shards() -> int:
+	var xp := mastery_gain()
+	return 0 if xp <= 0 else maxi(1, roundi(xp / float(RUN_SHARD_XP)))
+
+
+## Once a run ends: the hero gets its shards (coins at the top level). A second call does nothing.
 func mastery_award() -> void:
 	if run_mastery.size():
 		return
-	var before: int = mastery[hero]
-	var gain := mastery_gain()
-	var after := mini(before + gain, MASTERY_NEED[-1])
-	mastery[hero] = after
-	var coins := 0
-	var gems := 0
-	for lv in range(mastery_level_of(before) + 1, mastery_level_of(after) + 1):
-		coins += MASTERY_COINS[lv]
-		gems += MASTERY_DIA[lv]
-	bank += coins
-	dia += gems
-	run_mastery = {"who": hero, "xp": gain, "from": before, "to": after, "coins": coins, "dia": gems, "at": ui_time}
+	var before: int = hero_shards[hero]
+	var gain := run_shards()
+	var coins := add_shards(hero, gain)
+	run_mastery = {"who": hero, "xp": gain, "from": before, "to": hero_shards[hero], "coins": coins, "dia": 0, "at": ui_time}
 
 
 ## Today's challenge rule in this run, or "" outside the challenge.
@@ -1205,7 +1279,7 @@ func area() -> float:
 
 
 func reach() -> float:
-	return BASE_REACH * (1 - STRIKE_REACH * levels[5])
+	return BASE_REACH
 
 ## XP for the next level. Past level NEED_SLOW each level costs one more, so a long run no longer ends holding every card.
 const NEED_SLOW := 20
@@ -1230,15 +1304,22 @@ func pool_now() -> Array:
 
 # How hard the waves get. Waves 1 to 6 stay as they always were; after that each band of five gets tougher.
 
+## Past wave FOE_TOUGH_FROM each wave adds FOE_TOUGH of ordinary enemy life on top, so a hero built up with run
+## cards and the workshop still has to work for late kills. Waves up to FOE_TOUGH_FROM are unchanged.
+const FOE_TOUGH := .08
+const FOE_TOUGH_FROM := 9
+
+
 ## Ordinary enemy life on this wave.
 func foe_life(type: int) -> int:
 	@warning_ignore("integer_division")
 	var grow := maxi(0, room - 3) / 6 + maxi(0, (room - 10) / 4) + maxi(0, (room - 20) / 3)
+	var more := 1 + FOE_TOUGH * maxi(0, room - FOE_TOUGH_FROM)
 	if type >= 10 and type < 14:
 		# Music boxes, puffers, yo-yos and tops stay soft, but not forever.
 		@warning_ignore("integer_division")
-		return 1 + maxi(0, (room - 10) / 6)
-	return [0, 1, 1, 2, 0, 2, 1, 2, 1, 1][mini(type, 9)] + grow
+		return roundi((1 + maxi(0, (room - 10) / 6)) * more)
+	return roundi(([0, 1, 1, 2, 0, 2, 1, 2, 1, 1][mini(type, 9)] + grow) * more)
 
 
 ## The second big one on a mini boss wave, or 0.
@@ -1305,7 +1386,7 @@ func band_line() -> String:
 
 
 func base_damage() -> int:
-	return 1 + rank / 6 + int(levels[5])
+	return 1 + rank / 6
 
 
 func shield(e: Foe) -> bool:
@@ -1335,12 +1416,18 @@ func add_score(n: float) -> void:
 	score += floori(n * (1.3 if run_kit.get("score", false) else 1.0) * run_kit.get("mult", 1.0) * (1 + PAIR_SCORE * pairs_done()) * (1 + GREED_SCORE * greed()) + .5)
 
 
-## Combo engine: one more dash damage for every few in the running combo.
+## The combo engine once added dash damage; it now fires stars (combat.gd chain), so a combo adds none.
 func combo_bonus() -> int:
-	if levels.size() <= 20 or not levels[20] or combo.is_empty() or combo.left <= 0:
-		return 0
-	@warning_ignore("integer_division")
-	return mini(2 * levels[20] + (2 if evo(5) else 0), int(combo.n) / (EVO_COMBO_STEP if evo(5) else COMBO_STEP))
+	return 0
+
+
+## Homing stars the combo engine fires at each step, and how often.
+func engine_stars() -> int:
+	return levels[20] + 1 + (1 if evo(5) else 0) if levels.size() > 20 and levels[20] else 0
+
+
+func engine_step() -> int:
+	return EVO_COMBO_STEP if evo(5) else COMBO_STEP
 
 
 ## Greed level, read safely while levels is still empty.
@@ -1365,7 +1452,7 @@ func pairs_done() -> int:
 const EVOLVE := [[1, 2, "초신성"], [3, 9, "유성우"], [7, 14, "불꽃 질풍"], [15, 11, "번개 폭풍"], [16, 1, "연발 폭죽"], [20, 13, "폭주 엔진"]]
 const EVO := 100
 const EVO_LINES := ["착지 폭발이 1.4배 넓고 피해 +2", "벽에 튕길 때 유도탄이 두 배", "불길이 두 배 오래 타고 피해 2",
-	"모든 타격에서 번개가 튀어요", "폭죽에 쓰러진 적도 다시 터져요", "콤보 3마다 돌진 피해 +1"]
+	"모든 타격에서 번개가 튀어요", "폭죽에 쓰러진 적도 다시 터져요", "콤보 3마다 유도탄, 한 발 더"]
 const NOVA_AREA := 1.4
 const NOVA_DAMAGE := 2
 const BLAZE_LIFE := 4.4
@@ -1614,6 +1701,20 @@ func load_save() -> void:
 	mastery = []
 	for c in CAST:
 		mastery.append(mini(whole(v.mastery.get(c[1])), MASTERY_NEED[-1]) if v.get("mastery") is Dictionary else 0)
+	# Levels and shards. A save from before shards keeps each hero's mastery level, and its XP past that level
+	# becomes shards. Never below the mastery level, so a cloud merge with an older build loses nothing.
+	var lvs: Variant = v.get("hero_lv")
+	var bag: Variant = v.get("shards")
+	for i in CAST.size():
+		var id: String = CAST[i][1]
+		var from_xp := mastery_level_of(mastery[i])
+		hero_lv[i] = clampi(maxi(whole(lvs.get(id)) if lvs is Dictionary else 0, from_xp), 1, LEVEL_MAX)
+		if lvs is Dictionary:
+			hero_shards[i] = mini(whole(bag.get(id)), 99999) if bag is Dictionary else 0
+		else:
+			hero_shards[i] = floori((mastery[i] - MASTERY_NEED[from_xp - 1]) / float(RUN_SHARD_XP))
+		if hero_lv[i] >= LEVEL_MAX:
+			hero_shards[i] = 0
 	if not trails_owned.has(trail_style):
 		trail_style = 0
 	if v.get("hints") is Dictionary:
@@ -1718,8 +1819,14 @@ func save() -> void:
 	data.easy = easy
 	data.heroes = hero_best
 	data.mastery = {}
+	data.hero_lv = {}
+	data.shards = {}
 	for i in CAST.size():
+		# Mastery is written as the XP the level starts at, so an older build still shows the level.
+		mastery[i] = maxi(mastery[i], MASTERY_NEED[mini(hero_lv[i], MASTERY_NEED.size()) - 1])
 		data.mastery[CAST[i][1]] = mastery[i]
+		data.hero_lv[CAST[i][1]] = hero_lv[i]
+		data.shards[CAST[i][1]] = hero_shards[i]
 	data.stars = stars
 	data.hints = hint_data()
 	if mission_day > 0:

@@ -621,7 +621,7 @@ func mission(kind: String, n: int, top := false) -> void:
 
 
 func pay(n: float) -> void:
-	gold_part += n * (1 + GREED_GOLD * greed()) * (1.5 if run_kit.get("gold", false) else 1.0) * (1.25 if power() == 7 else 1.0) * (2.0 if run_kit.get("daily", {}).get("rule") == "rich" else 1.0) * (1 + TALENT_COIN * talent("coin")) * (1 + BOON_GOLD_MORE if boon() == BOON_GOLD else 1.0) * (2.0 if twisted("gold") else 1.0)
+	gold_part += n * (1 + GREED_GOLD * greed()) * (1.5 if run_kit.get("gold", false) else 1.0) * (1.25 if power() == 7 else 1.0) * (2.0 if run_kit.get("daily", {}).get("rule") == "rich" else 1.0) * (1 + TALENT_COIN * talent("coin")) * (1 + BOON_GOLD_MORE if boon() == BOON_GOLD else 1.0) * (2.0 if twisted("gold") else 1.0) * (1 + LEVEL_COIN_UP * (mastery_level() - 1))
 	var coins := floori(gold_part)
 	gold_part -= coins
 	bank += coins
@@ -654,6 +654,10 @@ func chain(e: Foe) -> void:
 	var from: int = combo.get("from", score) if n > 1 else score
 	combo = {"n": n, "left": WINDOW_TIME, "multi": burst if dash else 0, "from": from}
 	record = maxi(n, record)
+	if engine_stars() and n % engine_step() == 0:
+		shoot(engine_stars(), false, base_damage())
+		if not aug_fx("volley", p.x, p.y, 52.0):
+			act("ring", p.x, p.y, {"col": "#ffd15c", "r": 52.0})
 	mission("combo", n, true)
 	best_combo = maxi(best_combo, n)
 	var o := Pop.new(e.x, e.y)
@@ -1168,7 +1172,7 @@ func take_relic(i: int) -> void:
 		choose(true)
 
 
-func shoot(n := -1, capped := false) -> void:
+func shoot(n := -1, capped := false, power := 1) -> void:
 	if n < 0:
 		n = levels[3]
 		capped = true
@@ -1188,6 +1192,7 @@ func shoot(n := -1, capped := false) -> void:
 		o.own = true
 		o.target = t
 		o.magic = true
+		o.power = power
 
 
 func _shot(at: Pt, a: float, speed: float, owner: Foe = null) -> Shot:
@@ -1522,10 +1527,14 @@ func finish_dash() -> void:
 		prize = {"why": why, "until": time + 1.05, "n": bonus, "head": "완벽한 돌진"}
 		add_score(bonus)
 		if charges < slots():
-			refill += delay() * (.35 if levels[13] else .18)
+			refill += delay() * .18
 			if refill >= delay():
 				gain(0)
 		chime([784, 988, 1318], .045, .022)
+		if levels[13]:
+			shoot(PERFECT_STARS, false, base_damage())
+			if not aug_fx("volley", p.x, p.y, 64.0):
+				act("ring", p.x, p.y, {"col": "#ffe884", "r": 64.0})
 		if relic(RELIC_MAGNET) and gems.size():
 			# A magnet at the hero's feet, picked up at once.
 			_item(p, 0, Pt.new(p.x, p.y))
@@ -1650,6 +1659,60 @@ func _split(e: Foe, seg: Seg) -> void:
 		o.own = true
 	act("ring", e.x, e.y, {"col": "#9fe6ff", "r": e.r * 2.2})
 	chime([988, 1319], .03, .03)
+
+
+## 강타: the first enemy a dash strikes sends a quake ring that hits and shoves those around it.
+func _slam(e: Foe) -> void:
+	var r: float = HAMMER_R[mini(levels[5], LIMIT[5])]
+	for o in foes:
+		if o != e and o.h > 0 and span(o, e) < r + o.r:
+			harm(o, levels[5], e)
+			throw(o, e, HAMMER_PUSH, 0)
+	if not aug_fx("quake", e.x, e.y, r):
+		act("blast", e.x, e.y, {"r": r * .7})
+		act("ring", e.x, e.y, {"col": "#ff8a6a", "r": r})
+		act("dust", e.x, e.y)
+	beep(130, 50, .22)
+
+
+## 질풍: the dash sets off with a gust that hits and pushes back whatever stands close.
+func _gust() -> void:
+	var r: float = GUST_R[mini(levels[7], LIMIT[7])]
+	for o in foes:
+		if o.h > 0 and span(o, p) < r + o.r:
+			harm(o, gust_damage(), p)
+			throw(o, p, GUST_PUSH, 0)
+	if aug_fx("gust", p.x, p.y, r):
+		return
+	var wave := add_fx("ring", p.x, p.y)
+	wave.col = "#6fe0c4"
+	wave.r = r
+	act("ring", p.x, p.y, {"col": "#8ff0d6", "r": r * .75})
+	act("dust", p.x, p.y)
+
+
+## 도탄: each wall bounce sends a shockwave from where the hero struck the wall.
+func _wall_shock() -> void:
+	var r: float = WALL_R[mini(levels[0], LIMIT[0])]
+	for o in foes:
+		if o.h > 0 and span(o, p) < r + o.r:
+			harm(o, wall_damage(), p)
+	if aug_fx("wall", p.x, p.y, r):
+		return
+	var wave := add_fx("ring", p.x, p.y)
+	wave.col = "#5fd6b0"
+	wave.r = r
+	act("ring", p.x, p.y, {"col": "#93e6c6", "r": r * .8})
+
+
+## 도탄's shockwave damage and 질풍's gust damage.
+func wall_damage() -> int:
+	@warning_ignore("integer_division")
+	return (levels[0] + 1) / 2
+
+
+func gust_damage() -> int:
+	return 2 if levels[7] >= LIMIT[7] else 1
 
 
 # Enemy behaviour
@@ -3082,6 +3145,8 @@ func _contact(seg: Seg) -> void:
 	dash.contacts += 1
 	bash(e, seg)
 	hero_hit(e)
+	if levels[5] and dash.contacts == 1:
+		_slam(e)
 	if levels[17] and not dash.split:
 		_split(e, seg)
 	if evo(3) and levels[15] and e.h > 0:
@@ -3133,6 +3198,8 @@ func _bounce(seg: Seg) -> void:
 		shoot(ceili(levels[3] / 2.0) * (2 if evo(1) else 1), true)
 	if armed and hero == 0 and not seg.exit:
 		_splash(Pt.new(p.x, p.y))
+	if levels[0] and (seg.wall or seg.kind == "shield"):
+		_wall_shock()
 
 
 func _land() -> void:
@@ -3300,7 +3367,7 @@ func _step_shots(dt: float, moving: bool) -> void:
 			for e in foes:
 				if e.h > 0 and span(o, e) < e.r + 8:
 					o.dead = true
-					harm(e, 1 if o.magic else mirror_damage(), Pt.new(o.x - o.vx * dt, o.y - o.vy * dt))
+					harm(e, o.power if o.magic else mirror_damage(), Pt.new(o.x - o.vx * dt, o.y - o.vy * dt))
 					impact(o.x, o.y, 2, GOLD)
 					break
 			continue
@@ -3801,6 +3868,8 @@ func touch_up(id: int, at: Pt) -> void:
 		charge_pulse = .16
 		act("ring", p.x, p.y, {"col": ICE, "r": 48.0})
 	shoot()
+	if levels[7]:
+		_gust()
 	beep(610, 90, .15, .052)
 	var s := route[0]
 	launch((s.b.x - s.a.x) / s.d, (s.b.y - s.a.y) / s.d)

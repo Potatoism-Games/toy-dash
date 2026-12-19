@@ -2,7 +2,7 @@ extends RefCounted
 ## The hero capsule: what it holds, the odds shown to the player, the pity counter and the reveal timing.
 ## Paid in diamonds. It never touches the fight's shared random source; the caller passes its own.
 ## Three tiers and the timing follow the RevealMove art (ToyStudio/Capsule/RevealMove/적용.md).
-## The odds and prices here are placeholders until the balance pass.
+## A draw of a hero already owned gives that hero's shards; shards and coins level the hero (core.gd LEVEL_*).
 
 const COST_ONE := 30
 const COST_TEN := 270
@@ -16,19 +16,22 @@ const GRADE_INK := ["#5fb4ff", "#b07cff", "#ffc94a"]
 const SHEET := ["blue", "purple", "gold"]
 ## The capsule's bottom half.
 const CREAM := "#fff4d6"
-## A hero already owned turns into this many coins, by grade.
+## What a repeat turned into before shards. No longer paid; a hero at the top level turns shards into coins instead.
 const DUPE_COINS := [50, 80, 120]
-## kind, hero index or coins, weight out of 1000, grade. Weights out of 1000 keep every shown percent exact.
-## 일반 also holds the heroes sold for coins, so every hero's own move can come out of a capsule.
+## Shards a draw gives once its hero is owned, by grade. The first draw of a hero brings the hero itself.
+## Rarer heroes give more, so each hero gets about the same shards from the capsule over time.
+const SHARDS := [10, 20, 40]
+## kind, hero index, weight out of 1000, grade. Weights out of 1000 keep every shown percent exact.
+## Every draw is a hero. 일반 holds the duck and the heroes sold for coins, so every hero can level from the capsule.
+## A "coin" kind (coins in place of the hero) still works if one is added back.
 const POOL := [
-	["coin", 30, 350, 0],
-	["coin", 80, 200, 0],
-	["hero", 1, 80, 0],
-	["hero", 5, 80, 0],
-	["hero", 7, 60, 0],
+	["hero", 0, 190, 0],
+	["hero", 1, 190, 0],
+	["hero", 5, 190, 0],
+	["hero", 7, 190, 0],
 	["hero", 2, 70, 1],
 	["hero", 6, 70, 1],
-	["hero", 4, 50, 1],
+	["hero", 4, 60, 1],
 	["hero", 3, 40, 2]]
 ## Heroes found only in the capsule. The rest are bought with coins.
 const HEROES := [2, 6, 4, 3]

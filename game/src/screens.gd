@@ -11,12 +11,12 @@ const GEAR_RED := "#ff9a8f"
 const TIERS := ["#6fe0b4", "#74b8ff", "#c39bff", "#ff9d7a", "#ffd15c"]
 const BOARD_ROWS := 8
 const AUG_LINES := {
-	0: "벽에 튕겨도 속도가 덜 줄어요", 1: "착지하면 주변 적에게 폭발 피해", 2: "몸이 커져 더 넓게 부딪혀요", 3: "돌진 시작과 벽 반사 때 유도탄 발사",
-	5: "거리는 짧아지지만 더 세게 쳐요", 7: "돌진을 더 많이, 더 빨리 채워요", 8: "비스듬한 방향으로 분신도 돌진해요", 9: "돌진에 닿은 탄환을 적에게 되돌려요",
-	10: "착지 직후 잠깐 공격을 받지 않아요", 11: "맞은 적이 밀려나 옆 적을 들이받아요", 12: "적의 등 뒤를 치면 피해가 늘어요", 13: "3명 처치나 반사 처치 때 충전이 더 차요",
+	0: "벽에 튕길 때마다 충격파가 퍼져요", 1: "착지하면 주변 적에게 폭발 피해", 2: "몸이 커져 더 넓게 부딪혀요", 3: "돌진 시작과 벽 반사 때 유도탄 발사",
+	5: "처음 맞힌 적 자리에 쿵! 주변을 밀쳐요", 7: "출발할 때 돌풍이 주변 적을 밀어내요", 8: "비스듬한 방향으로 분신도 돌진해요", 9: "돌진에 닿은 탄환을 적에게 되돌려요",
+	10: "착지 직후 잠깐 공격을 받지 않아요", 11: "맞은 적이 밀려나 옆 적을 들이받아요", 12: "적의 등 뒤를 치면 피해가 늘어요", 13: "완벽한 돌진이면 유도탄 4발 발사",
 	14: "지나간 길이 불타 적에게 피해", 15: "돌진으로 처치하면 번개가 옆 적에게 튀어요", 16: "돌진으로 처치한 적이 펑 터져요",
 	17: "처음 맞힌 적에서 작은 조각이 갈라져 날아가요", 18: "하트 한 칸 대신 코인과 점수가 늘어요", 19: "방패에 튕겨도 피해를 주고 껍질을 뚫어요",
-	20: "콤보 5마다 돌진 피해 +1", 21: "한 번에 여럿 처치하면 하트 1칸 회복"}
+	20: "콤보 5마다 유도탄이 날아가요", 21: "한 번에 여럿 처치하면 하트 1칸 회복"}
 ## Card colours for augments added after the art sheet's colour list.
 const NEW_INK := ["#a8d8ff", "#ffb35c", "#9fe6ff", "#ffd15c", "#ffc98a", "#ff93ad", "#ff8fa8"]
 
@@ -958,8 +958,13 @@ func talent_icon(i: int, x: float, y: float) -> void:
 	pen.save()
 	pen.translate(x, y)
 	pen.scale(.72, .72)
-	icon({"heart": "heart", "charge": 13, "coin": "gold", "reroll": "retry"}[TALENTS[i][0]], 0, 0, CREAM)
+	icon({"heart": "heart", "charge": 13, "coin": "gold", "reroll": "retry", "dash": "dash"}[TALENTS[i][0]], 0, 0, CREAM)
 	pen.restore()
+
+
+## Rows in the order shown: hearts, dashes and charge first, then the rest.
+const TALENT_ORDER := [0, 6, 1, 2, 3, 4, 5]
+const TALENT_ROW := 78.0
 
 
 func _talent_row(i: int, y: float) -> void:
@@ -968,26 +973,28 @@ func _talent_row(i: int, y: float) -> void:
 	var full := lv >= top
 	var price := talent_price(i)
 	var can := not full and bank >= price
-	var held := down(19, y, 382, 84)
-	panel_box(19, y, 382, 84, 16, "#ffffff30" if held else "#0d1f23a6", ICE if full else "#ffffff22", 2.0 if full else 1.0)
+	var h := TALENT_ROW
+	var held := down(19, y, 382, h)
+	panel_box(19, y, 382, h, 16, "#ffffff30" if held else "#0d1f23a6", ICE if full else "#ffffff22", 2.0 if full else 1.0)
 	var lit := ui_time - talent_at
 	if talent_last == i and lit < .5:
-		pen.box(19, y, 382, 84, 16, ICE + "%02x" % int(90 * (1 - lit / .5)))
-	talent_icon(i, 56, y + 42)
-	pen.text(TALENTS[i][1], 94, y + 26, 20, WHITE, "left")
+		pen.box(19, y, 382, h, 16, ICE + "%02x" % int(90 * (1 - lit / .5)))
+	talent_icon(i, 56, y + h / 2)
+	pen.text(TALENTS[i][1], 94, y + 24, 20, WHITE, "left")
 	var px := 94 + pen.measure(TALENTS[i][1], 20) + 14
+	var gap := 15.0 if top <= 5 else 12.0
 	for k in top:
-		pen.disc(px + k * 15, y + 27, 5, GOLD if k < lv else "#35544b")
+		pen.disc(px + k * gap, y + 25, 5 if top <= 5 else 4.5, GOLD if k < lv else "#35544b")
 	var line := talent_line(i, lv) if full else ("%s   다음 %s" % [talent_line(i, lv), talent_line(i, lv + 1).split(" ")[-1]] if lv else "다음 " + talent_line(i, 1))
-	fit(line, 94, y + 58, 15, 196, "#d0e3d8")
+	fit(line, 94, y + 54, 15, 196, "#d0e3d8")
 	if full:
-		pen.text("최대", 366, y + 42, 18, ICE, "center")
+		pen.text("최대", 366, y + h / 2, 18, ICE, "center")
 	else:
-		pen.box(306, y + 22, 82, 40, 12, "#ffcb70" if can else "#294940")
-		fit("%d 코인" % price, 347, y + 42, 17, 72, "#26221c" if can else GEAR_RED, "center")
+		pen.box(300, y + h / 2 - 20, 88, 40, 12, "#ffcb70" if can else "#294940")
+		fit("%d 코인" % price, 344, y + h / 2, 17, 78, "#26221c" if can else GEAR_RED, "center")
 	pen.restore()
 	if not full:
-		button(19, y, 382, 84, buy_talent.bind(i))
+		button(19, y, 382, h, buy_talent.bind(i))
 
 
 func workshop_ui() -> void:
@@ -997,9 +1004,9 @@ func workshop_ui() -> void:
 	pen.text("공방", 210, 104, 36, WHITE)
 	pen.text("한 번 사면 모든 판에 계속 적용돼요", 210, 142, 16, CREAM)
 	look(work_keys(), work_seen)
-	for i in TALENTS.size():
-		_talent_row(i, 170 + i * 94)
-	fit(workshop_note, 210, 752, 17, 380, GEAR_RED if workshop_bad else GOLD, "center")
+	for j in TALENT_ORDER.size():
+		_talent_row(TALENT_ORDER[j], 164 + j * (TALENT_ROW + 5))
+	fit(workshop_note, 210, 768, 17, 380, GEAR_RED if workshop_bad else GOLD, "center")
 	not_stored(806)
 
 
@@ -1031,33 +1038,33 @@ func mastery_bar(x: float, y: float, w: float, h: float, k: float) -> void:
 		pen.box(x, y, maxf(h, w * minf(k, 1)), h, h / 2, GOLD)
 
 
-## How far a total of XP is through its level, 0 to 1. Full at the top level.
-func mastery_part(n: float) -> float:
-	var lv := mastery_level_of(int(n))
-	if lv >= MASTERY_NEED.size():
-		return 1.0
-	return (n - MASTERY_NEED[lv - 1]) / float(MASTERY_NEED[lv] - MASTERY_NEED[lv - 1])
+## How far n shards of a hero are toward its next level, 0 to 1. Full at the top level.
+func mastery_part(n: float, who := -1) -> float:
+	var need: int = level_cost(hero if who < 0 else who)[0]
+	return 1.0 if need <= 0 else n / need
 
 
-## What reaching a level gives, short.
+## What reaching a level gives, short. Every level also gives coins +1% in that hero's runs.
 func mastery_gift(who: int, lv: int) -> String:
 	if MASTERY_UP.has(lv):
 		return MASTERY_SKILL[who][MASTERY_UP.find(lv)]
-	return "다이아 +%d" % MASTERY_DIA[lv] if MASTERY_DIA[lv] else "+%d 코인" % MASTERY_COINS[lv]
+	return "다이아 +%d" % MASTERY_DIA[lv] if MASTERY_DIA[lv] else "코인 +%d%%" % roundi(100 * LEVEL_COIN_UP)
 
 
 func mastery_next(who: int) -> String:
 	var lv := mastery_level(who)
-	return "모든 보상을 받았어요" if lv >= MASTERY_NEED.size() else "다음 Lv %d   %s" % [lv + 1, mastery_gift(who, lv + 1)]
+	return "모든 보상을 받았어요" if lv >= LEVEL_MAX else "다음 Lv %d   %s" % [lv + 1, mastery_gift(who, lv + 1)]
 
 
-## The skill boosts a hero holds, as one line.
+## The skill boosts a hero holds and its coin bonus, as one line.
 func mastery_held(who: int) -> String:
 	var lv := mastery_level(who)
 	var bits := []
 	for k in MASTERY_UP.size():
 		if lv >= MASTERY_UP[k]:
 			bits.append(MASTERY_SKILL[who][k])
+	if lv > 1:
+		bits.append("코인 +%d%%" % roundi(100 * LEVEL_COIN_UP * (lv - 1)))
 	return "   ".join(bits)
 
 
@@ -1072,58 +1079,120 @@ func skill_line(who: int, x: float, y: float, n: float, w: float, align := "left
 	pen.text(line, left + pen.measure(name, size) + size * .6, y, size, WHITE, "left")
 
 
-## The shop's panel under the cards: the chosen hero, its level, skill, boosts held, XP bar and the next gift.
+## "+20" after the shard icon of a grade, centred on x.
+func shard_gain(_who: int, grade: int, n: int, x: float, y: float, size: float) -> void:
+	var t := "조각 +%d" % n if size >= 16 else "+%d" % n
+	var w := size * 1.1 + 4 + pen.measure(t, size)
+	cap_icon("shard_%d" % (grade + 1), x - w / 2 + size * .55, y - 1, size * 1.1)
+	pen.text(t, x - w / 2 + size * 1.1 + 4, y, size, GOLD, "left")
+
+
+## A hero's level badge (or its shard icon), its shard bar toward the next level and the count, from x on a row
+## centred at y.
+func shard_meter(who: int, x: float, y: float, w: float, badge := true) -> void:
+	var bw := 20.0
+	if badge:
+		bw = mastery_badge(x, y, mastery_level(who), 13)
+	else:
+		cap_icon("shard_%d" % (Capsule.grade_of_hero(who) + 1), x + 9, y - 1, 18)
+	var need: int = level_cost(who)[0]
+	var t := "최고 Lv" if need <= 0 else "%d / %d" % [hero_shards[who], need]
+	var tw := pen.measure(t, 14)
+	mastery_bar(x + bw + 8, y - 5, w - bw - 16 - tw, 10, mastery_part(hero_shards[who], who))
+	pen.text(t, x + w, y + 1, 14, ICE if can_level(who) else "#b0d4c4", "right")
+
+
+## The level-up button: the coin price, gold when it can be paid, dim with what is missing when not.
+func _level_button(who: int, x: float, y: float, w: float, h: float) -> void:
+	var cost := level_cost(who)
+	var can := can_level(who) and ui_time >= level_guard_until
+	var held := down(x, y, w, h)
+	pen.box(x, y, w, h, 12, ("#edac54" if held else "#ffcb70") if can else "#294940")
+	pen.text("Lv 업", x + w / 2, y + h * .32, 16, "#26221c" if can else WHITE)
+	var t := str(cost[1])
+	var tw := pen.measure(t, 15) + 20
+	pen.save()
+	pen.translate(x + w / 2 - tw / 2 + 8, y + h * .72)
+	pen.scale(.32, .32)
+	icon("gold", 0, 0, GOLD)
+	pen.restore()
+	pen.text(t, x + w / 2 - tw / 2 + 20, y + h * .73, 15, "#26221c" if can else (GOLD if bank >= cost[1] else "#ff8a7a"), "left")
+	pen.restore()
+	button(x, y, w, h, tap_level.bind(who), "buy")
+
+
+var level_guard_until := 0.0
+
+
+## One tap levels the hero once. A tap right after is ignored, so a double tap pays once.
+func tap_level(who: int) -> void:
+	if ui_time < level_guard_until:
+		return
+	if not level_up(who):
+		var cost := level_cost(who)
+		toast = "조각이 %d개 모자라요" % (cost[0] - hero_shards[who]) if hero_shards[who] < cost[0] else "%d 코인 남았어요" % (cost[1] - bank)
+		sample("error_001", .105, 1.08)
+		return
+	level_guard_until = ui_time + LEVEL_GUARD
+	toast = "%s Lv %d 달성   %s" % [CAST[who][0], hero_lv[who], mastery_gift(who, hero_lv[who])]
+	save()
+	online.log_event("hero_level", {"hero": who, "level": hero_lv[who]})
+	sample("handleCoins", .16)
+	chime([523, 659, 784, 1046], .07, .045)
+
+
+## The shop's panel under the cards: the chosen hero, its level, skill, boosts held, shard bar, the next gift
+## and the level-up button.
 func _mastery_panel(y: float) -> void:
 	var held := mastery_held(hero)
 	var lv := mastery_level()
-	var top := lv >= MASTERY_NEED.size()
+	var top := lv >= LEVEL_MAX
 	pen.box(17, y, 386, 170 if held else 148, 14, "#1c3933")
 	var name: String = CAST[hero][0]
 	pen.text(name, 33, y + 22, 16, ICE, "left")
 	mastery_badge(33 + pen.measure(name, 16) + 10, y + 22, lv, 13)
-	var at: int = mastery[hero]
-	pen.text("경험치 %d" % at if top else "경험치 %d / %d" % [at, MASTERY_NEED[lv]], 387, y + 22, 14, "#b0d4c4", "right")
 	skill_line(hero, 33, y + 48, 16, 354)
 	fit(CAST[hero][3], 33, y + 72, 14, 354, "#b0d4c4")
 	var by := y + 90
 	if held:
 		fit(held, 33, y + 96, 15, 354, GOLD)
 		by += 22
-	mastery_bar(33, by, 354, 10, mastery_part(at))
-	fit(mastery_next(hero), 33, by + 32, 15, 354, ICE if top else CREAM)
+	if top:
+		mastery_bar(33, by, 354, 10, 1.0)
+		fit(mastery_next(hero), 33, by + 32, 15, 354, ICE)
+		return
+	shard_meter(hero, 33, by + 5, 244, false)
+	fit(mastery_next(hero), 33, by + 34, 15, 244, CREAM)
+	_level_button(hero, 289, by - 6, 98, 46)
 
 
-## The result's mastery row: the level badge, the bar filling with this run's XP and how much it was.
+## The result's shard row: the level badge, the bar filling with this run's shards and how many it was.
 func _mastery_result(y: float) -> void:
 	var m := run_mastery
 	var k := smooth((ui_time - float(m.at) - .5) / 1.3)
 	var n: float = lerpf(m.from, m.to, k)
-	var lv := mastery_level_of(int(n))
+	var lv := mastery_level(m.who)
 	panel_box(19, y, 382, MASTERY_ROW, 14, "#0d1f23a6", "#ffffff22")
 	var w := mastery_badge(31, y + MASTERY_ROW / 2, lv, 14)
-	var label := "경험치 +%d" % m.xp
+	var label := "+%d 코인" % m.coins if m.coins else "조각 +%d" % m.xp
+	var lw := pen.measure(label, 15)
 	pen.text(label, 387, y + MASTERY_ROW / 2, 15, GOLD, "right")
+	if not m.coins:
+		cap_icon("shard_%d" % (Capsule.grade_of_hero(m.who) + 1), 387 - lw - 12, y + MASTERY_ROW / 2 - 1, 18)
+		lw += 22
 	var bx := 31 + w + 12
-	mastery_bar(bx, y + MASTERY_ROW / 2 - 5, 387 - pen.measure(label, 15) - 14 - bx, 10, mastery_part(n))
-	if lv > mastery_level_of(m.from):
+	mastery_bar(bx, y + MASTERY_ROW / 2 - 5, 387 - lw - 14 - bx, 10, mastery_part(n, m.who))
+	var need: int = level_cost(m.who)[0]
+	if need > 0 and m.to >= need and n >= need:
 		_mastery_up(m)
 
 
-## The level-up line over the hero once the bar crosses: the level and what it gave.
+## The line over the hero once the bar fills: the shards for the next level are in, level up in the shop.
 func _mastery_up(m: Dictionary) -> void:
-	var to := mastery_level_of(m.to)
 	if not m.has("up_at"):
 		m.up_at = ui_time
 		chime([523, 659, 784, 1046], .07, .045)
-	var bits := ["Lv %d 달성" % to]
-	if m.coins:
-		bits.append("+%d 코인" % m.coins)
-	if m.dia:
-		bits.append("다이아 +%d" % m.dia)
-	for k in MASTERY_UP.size():
-		if MASTERY_UP[k] > mastery_level_of(m.from) and MASTERY_UP[k] <= to:
-			bits.append(MASTERY_SKILL[m.who][k])
-	var line := "   ".join(bits)
+	var line := "Lv %d 조각이 모였어요   상점에서 Lv 업" % (mastery_level(m.who) + 1)
 	var pw := minf(pen.measure(line, 15) + 34, 390)
 	pen.save()
 	pen.alpha = clampf((ui_time - float(m.up_at)) / .25, 0, 1)
@@ -1131,7 +1200,7 @@ func _mastery_up(m: Dictionary) -> void:
 	fit(line, 210, 126, 15, pw - 26, WHITE, "center")
 	pen.restore()
 	if hint_up("level"):
-		hint_box("영웅마다 Lv이 올라요. Lv 5와 10엔 스킬 강화", 147)
+		hint_box("조각을 모아 영웅 Lv 업. Lv 5와 10엔 스킬 강화", 147)
 
 
 # Character shop
@@ -1218,6 +1287,9 @@ func shop_ui() -> void:
 		pedestal(CAST[i][1], x + 44, y + 64, held or on)
 		if have:
 			mastery_badge(x + 9, y + 17, mastery_level(i), 12)
+			# A dot once its shards and the coins pay for the next level; the counts are in the panel below.
+			if can_level(i):
+				new_dot(x + 181, y + 9)
 		fit(CAST[i][0], x + 88, y + 22, 19, 94, WHITE)
 		pen.text("돌진 %d회" % BASE_SLOTS[i], x + 88, y + 43, 14, "#d0e3d8", "left")
 		if hero_best[i]:
@@ -1444,20 +1516,22 @@ func draw_capsules(n: int) -> Array:
 	for k in n:
 		var i := Capsule.roll(capsule_rng, pity)
 		var o: Array = Capsule.POOL[i]
-		var r := {"slot": i, "grade": o[3], "hero": -1, "coins": 0, "new": false}
+		var r := {"slot": i, "grade": o[3], "hero": -1, "coins": 0, "new": false, "shards": 0}
 		draws += 1
 		# Pity counts draws since the last 에픽 or better.
 		pity = 0 if o[3] >= 1 else pity + 1
 		if o[0] == "hero":
 			r.hero = o[1]
+			# The first draw of a hero brings the hero; after that its shards, or coins once it is at the top.
 			if owned.has(o[1]):
-				r.coins = Capsule.DUPE_COINS[o[3]]
+				r.coins = add_shards(o[1], Capsule.SHARDS[o[3]])
+				r.shards = 0 if r.coins else Capsule.SHARDS[o[3]]
 			else:
 				owned.append(o[1])
 				r.new = true
 		else:
 			r.coins = o[1]
-		bank += r.coins
+			bank += r.coins
 		out.append(r)
 	feats_check(true)
 	save()
@@ -1884,17 +1958,32 @@ func capsule_ui() -> void:
 	back_button(close_capsule)
 	icon_button(276, 15, "odds", _capsule_panel.bind("odds"), "확률 정보", 130)
 	machine_sprite(0)
-	for k in Capsule.HEROES.size():
-		var h: int = Capsule.HEROES[k]
-		var g := Capsule.grade_of_hero(h)
-		var x := 72.0 + k * 92
-		var have := owned.has(h)
-		pedestal(CAST[h][1], x, 556, have)
-		cap_icon("rank_%d" % (g + 1), x + 30, 530, 24)
-		if not have:
-			cap_icon("lock", x - 30, 572, 20)
-		fit(CAST[h][0], x, 596, 14, 86, WHITE if have else CREAM, "center")
-		pen.text("보유" if have else Capsule.GRADES[g], x, 613, 13, ICE if have else Capsule.GRADE_INK[g])
+	# Every hero in the capsule with its own chance, a lock on those not met yet, then each grade's chance.
+	for i in Capsule.POOL.size():
+		var o: Array = Capsule.POOL[i]
+		if o[0] != "hero":
+			continue
+		var h: int = o[1]
+		var x := 36.0 + i * 49.7
+		pen.save()
+		pen.translate(x, 551)
+		pen.scale(.6, .6)
+		pedestal(CAST[h][1], 0, 0, false)
+		pen.restore()
+		if not owned.has(h):
+			cap_icon("lock", x + 15, 556, 15)
+		pen.text("%s%%" % num(Capsule.percent(i)), x, 584, 14, Capsule.GRADE_INK[o[3]])
+	var tags := []
+	var gw := -22.0
+	for g in Capsule.GRADES.size():
+		tags.append("%s %s%%" % [Capsule.GRADES[g], num(Capsule.grade_percent(g))])
+		gw += 44 + pen.measure(tags[g], 14)
+	var gx := 210 - gw / 2
+	for g in Capsule.GRADES.size():
+		var t: String = tags[g]
+		cap_icon("rank_%d" % (g + 1), gx + 9, 609, 18)
+		pen.text(t, gx + 22, 610, 14, Capsule.GRADE_INK[g], "left")
+		gx += 22 + pen.measure(t, 14) + 22
 	cap_icon("pity", 128, 634, 22)
 	pen.text("에픽 확정까지 %d번" % (Capsule.PITY - pity), 222, 635, 15, CREAM)
 	cap_vfx("pity_tick", -1, 128, 634, ui_time - pity_tick_at, 1.0)
@@ -1918,15 +2007,19 @@ func _odds_panel() -> void:
 	cap_icon("odds", 132, 100, 30)
 	pen.text("확률 정보", 222, 100, 28, WHITE)
 	pen.text("한 번 뽑을 때마다 같은 확률이에요", 210, 134, 14, CREAM)
-	pen.text("상품", 50, 168, 14, "#b9cfc6", "left")
-	pen.text("등급", 262, 168, 14, "#b9cfc6")
+	pen.text("영웅", 50, 168, 14, "#b9cfc6", "left")
+	pen.text("등급", 218, 168, 14, "#b9cfc6")
+	pen.text("조각", 290, 168, 14, "#b9cfc6")
 	pen.text("확률", 372, 168, 14, "#b9cfc6", "right")
 	for i in Capsule.POOL.size():
 		var o: Array = Capsule.POOL[i]
 		var y := 200.0 + i * 31
 		capsule_art(56, y - 3, 10, o[3])
 		pen.text(CAST[o[1]][0] if o[0] == "hero" else "%d 코인" % o[1], 76, y, 17, WHITE, "left")
-		pen.text(Capsule.GRADES[o[3]], 262, y, 15, Capsule.GRADE_INK[o[3]])
+		pen.text(Capsule.GRADES[o[3]], 218, y, 15, Capsule.GRADE_INK[o[3]])
+		if o[0] == "hero":
+			cap_icon("shard_%d" % (o[3] + 1), 276, y - 1, 18)
+			pen.text(str(Capsule.SHARDS[o[3]]), 288, y, 15, WHITE, "left")
 		pen.text("%s%%" % num(Capsule.percent(i)), 372, y, 17, GOLD, "right")
 	var sums := []
 	for g in Capsule.GRADES.size():
@@ -1940,9 +2033,10 @@ func _odds_panel() -> void:
 			sure.append("%s %s%%" % [CAST[Capsule.POOL[i][1]][0], num(Capsule.percent(i, true))])
 	fit("확정일 때  " + "  ".join(sure.slice(0, 2)), 210, 574, 14, 350, WHITE, "center")
 	fit("  ".join(sure.slice(2)), 210, 596, 14, 350, WHITE, "center")
-	pen.text("가진 영웅이 또 나오면 코인으로 바뀌어요", 210, 632, 15, CREAM)
-	pen.text("일반 %d   에픽 %d   전설 %d 코인" % [Capsule.DUPE_COINS[0], Capsule.DUPE_COINS[1], Capsule.DUPE_COINS[2]], 210, 656, 14, GOLD)
-	pen.text("캡슐 영웅은 더 세지 않아요. 노는 방법이 달라요", 210, 690, 14, ICE)
+	pen.text("처음 나온 영웅은 바로 함께해요", 210, 626, 15, CREAM)
+	pen.text("다시 나오면 그 영웅 조각을 받아요. 조각으로 Lv 업", 210, 648, 14, CREAM)
+	pen.text("Lv %d 영웅은 조각 1개당 %d 코인" % [LEVEL_MAX, SHARD_COIN], 210, 670, 14, GOLD)
+	pen.text("캡슐 영웅은 더 세지 않아요. 노는 방법이 달라요", 210, 694, 14, ICE)
 	pill(110, 712, 200, 52, "닫기", _capsule_panel.bind(""), false)
 
 
@@ -2069,7 +2163,11 @@ func _cap_one(show: Dictionary, t: float) -> void:
 		var tag := "%s 영웅" % Capsule.GRADES[g]
 		cap_icon("rank_%d" % (g + 1), 210 - pen.measure(tag, 17) / 2 - 18, 650, 22)
 		pen.text(tag, 210, 650, 17, ink)
-		pen.text("새 친구!" if lead.new else "이미 있어요  +%d 코인" % lead.coins, 210, 680, 16, ICE if lead.new else GOLD)
+		if lead.new or lead.coins:
+			pen.text("새 친구!" if lead.new else "최고 Lv이라 코인으로  +%d 코인" % lead.coins, 210, 680, 16, ICE if lead.new else GOLD)
+		else:
+			shard_gain(lead.hero, g, lead.shards, 210, 682, 20)
+			shard_meter(lead.hero, 110, 712, 200)
 		pen.alpha = 1
 		if lead.new:
 			cap_vfx("cap_new", -1, x, y - 222, (c - Capsule.NAME_AT) / Capsule.FPS, 1.1)
@@ -2098,6 +2196,7 @@ func _cap_ten(show: Dictionary, t: float) -> void:
 	var u := smooth(clampf((f - Capsule.TEN_POUR) / Capsule.TEN_GATHER, 0, 1))
 	var fresh := 0
 	var coins := 0
+	var bits_shards := 0
 	var all_named := true
 	for k in list.size():
 		var r: Dictionary = list[k]
@@ -2118,6 +2217,7 @@ func _cap_ten(show: Dictionary, t: float) -> void:
 		_bowl_light(r.grade, c, x, y, size)
 		fresh += 1 if r.new else 0
 		coins += r.coins
+		bits_shards += r.shards
 		if c >= Capsule.HERO_IN:
 			var p := clampf((c - Capsule.HERO_IN) / 6, 0, 1)
 			var q := p - 1
@@ -2135,7 +2235,10 @@ func _cap_ten(show: Dictionary, t: float) -> void:
 			cap_vfx("cap_dupe", -1, x, y - 26, (c - Capsule.NAME_AT + 6) / Capsule.FPS, .5)
 		if r.hero >= 0:
 			fit(CAST[r.hero][0], x, y + 62, 13, 80, WHITE, "center")
-			pen.text("새로" if r.new else "+%d" % r.coins, x, y + 78, 13, ICE if r.new else GOLD)
+			if r.new or r.coins:
+				pen.text("새로" if r.new else "+%d" % r.coins, x, y + 78, 13, ICE if r.new else GOLD)
+			else:
+				shard_gain(r.hero, r.grade, r.shards, x, y + 79, 13)
 		else:
 			pen.text("+%d" % r.coins, x, y + 62, 14, GOLD)
 			pen.text(Capsule.GRADES[r.grade], x, y + 78, 12, Capsule.GRADE_INK[r.grade])
@@ -2145,6 +2248,8 @@ func _cap_ten(show: Dictionary, t: float) -> void:
 	var bits := []
 	if fresh:
 		bits.append("새 친구 %d" % fresh)
+	if bits_shards:
+		bits.append("조각 +%d" % bits_shards)
 	if coins:
 		bits.append("코인 +%d" % coins)
 	pen.text("     ".join(bits), 210, 742, 17, GOLD)
@@ -2622,25 +2727,25 @@ func _aug_stats(k: int) -> Array:
 	var l: int = levels[k]
 	var pct := func(v: float) -> String: return "%d%%" % roundi(v * 100)
 	match k:
-		0: return [["반사 후 속도", pct.call(.82 + .035 * l), pct.call(.855 + .035 * l)]]
+		0: return [["범위", "%d" % WALL_R[l] if l else "", "%d" % WALL_R[l + 1]], ["피해", str((l + 1) / 2) if l else "", str((l + 2) / 2)]]
 		1: return [["범위", str(62 + 18 * l) if l else "", str(80 + 18 * l)], ["피해", str((l + 1) / 2) if l else "", str((l + 2) / 2)]]
 		2: return [["공격 폭", str(26 + 8 * l), str(34 + 8 * l)]]
 		3: return [["유도탄", "%d발" % l if l else "", "%d발" % (l + 1)], ["돌진당 최대", "%d발" % (2 * l) if l else "", "%d발" % (2 * l + 2)]]
-		5: return [["피해", "+%d" % l, "+%d" % (l + 1)], ["거리", pct.call(1 - STRIKE_REACH * l), pct.call(1 - STRIKE_REACH * (l + 1))]]
-		7: return [["돌진", "%d회" % slots_now(l), "%d회" % slots_now(l + 1)], ["한 칸 충전", "%.2f초" % delay_now(l), "%.2f초" % delay_now(l + 1)]].filter(func(s: Array) -> bool: return s[1] != s[2])
+		5: return [["범위", "%d" % HAMMER_R[l] if l else "", "%d" % HAMMER_R[l + 1]], ["피해", str(l) if l else "", str(l + 1)]]
+		7: return [["범위", "%d" % GUST_R[l] if l else "", "%d" % GUST_R[l + 1]], ["피해", ("2" if l >= LIMIT[7] else "1") if l else "", "2" if l + 1 >= LIMIT[7] else "1"]]
 		8: return [["분신 피해", "", "1"]]
 		9: return [["반사탄 피해", str(1 + l) if l else "", str(2 + l)]]
 		10: return [["무적", "%.2f초" % (.2 + .15 * l) if l else "", "%.2f초" % (.35 + .15 * l)]]
 		11: return [["충돌 피해", "", "1"]]
 		12: return [["등 뒤 피해", "", "+1"]]
-		13: return [["충전 보너스", "18%", "35%"]]
+		13: return [["유도탄", "", "%d발" % PERFECT_STARS], ["피해", "", str(base_damage())]]
 		14: return [["불길", "", "2.2초"], ["피해", "", "1"], ["같은 적", "", "%.1f초마다" % FIRE_GAP]]
 		15: return [["번개", "%d번" % l if l else "", "%d번" % (l + 1)], ["피해", "", str(base_damage())]]
 		16: return [["범위", "%d" % POP_R[l] if l else "", "%d" % POP_R[l + 1]], ["피해", str(l + rank / 12) if l else "", str(l + 1 + rank / 12)]]
 		17: return [["조각", "%d개" % (2 * l) if l else "", "%d개" % (2 * l + 2)], ["피해", "", str(mirror_damage())]]
 		18: return [["코인", pct.call(1 + GREED_GOLD * l) if l else "", pct.call(1 + GREED_GOLD * (l + 1))], ["점수", pct.call(1 + GREED_SCORE * l) if l else "", pct.call(1 + GREED_SCORE * (l + 1))], ["하트", "", "-1"]]
 		19: return [["방패 피해", str(l) if l else "", str(l + 1)]]
-		20: return [["최대 피해", "+%d" % (2 * l) if l else "", "+%d" % (2 * l + 2)]]
+		20: return [["유도탄", "%d발" % (l + 1) if l else "", "%d발" % (l + 2)], ["피해", "", str(base_damage())]]
 		21: return [["처치 수", "%d명" % REAP_KILLS[l] if l else "", "%d명" % REAP_KILLS[l + 1]], ["회복", "", "♥ 1"]]
 	return []
 
@@ -2664,7 +2769,7 @@ func _evo_stats(i: int) -> Array:
 		2: return [["불길", "", "%.1f초" % BLAZE_LIFE], ["피해", "", "2"]]
 		3: return [["번개", "", "%d번" % levels[15]], ["피해", "", str(base_damage())]]
 		4: return [["연쇄", "", "%d번" % POP_CHAIN], ["피해", "", str(pop_damage())]]
-		5: return [["콤보", "", "%d마다" % EVO_COMBO_STEP], ["최대 피해", "", "+%d" % (2 * levels[20] + 2)]]
+		5: return [["콤보", "", "%d마다" % EVO_COMBO_STEP], ["유도탄", "", "%d발" % (levels[20] + 2)]]
 	return []
 
 
