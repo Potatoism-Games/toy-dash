@@ -120,7 +120,7 @@ func _read_events() -> void:
 			# Records made before signing in: the best one under this device's name goes to the all-time list.
 			var best: Dictionary = game.board_best()
 			if best.size():
-				_js.call("submitScore", JSON.stringify(game.board_payload(best)), false)
+				_js.call("submitScore", JSON.stringify(_versioned(game.board_payload(best))), false)
 	for e in s.get("events", []):
 		if e is Dictionary and e.get("kind") == "board":
 			take_board(e)
@@ -153,14 +153,17 @@ func _apply_cloud() -> void:
 	var cloud_at: float = _cloud.get("at", 0.0) / 1000.0
 	_cloud = {}
 	_synced = true
-	var first_link := _linked != _uid
+	var was := _linked
 	_link()
 	if not cloud is Dictionary:
 		game.save()
 		return
 	var mine: Variant = _read(game.save_path)
 	var local_at := float(FileAccess.get_modified_time(game.save_path)) if mine is Dictionary else 0.0
-	var merged := merge(mine if mine is Dictionary else {}, cloud, cloud_at > local_at, first_link)
+	# This device's save belongs to another account: it is kept aside, not merged (see combine).
+	if was and was != _uid and mine is Dictionary:
+		game.write_json("user://save_%s.json" % was.sha256_text().left(8), mine)
+	var merged := combine(mine if mine is Dictionary else {}, cloud, cloud_at > local_at, was, _uid)
 	game.write_json(game.save_path, merged)
 	game.load_save()
 	game.save()
@@ -170,6 +173,16 @@ func _link() -> void:
 	if _linked != _uid:
 		_linked = _uid
 		_store()
+
+
+## The save this device keeps when account uid's cloud copy arrives. linked: the account this device's save was last
+## joined with ("" when it never was). The same account merges as usual; a guest save joins an account once, with
+## money taking the larger side. A save that belongs to another account gives way to the cloud copy whole: merging
+## it, money taking the larger side, let two accounts on one phone copy diamonds and coins back and forth forever.
+static func combine(mine: Dictionary, cloud: Dictionary, cloud_newer: bool, linked: String, uid: String) -> Dictionary:
+	if linked and linked != uid and cloud.size():
+		return cloud.duplicate(true)
+	return merge(mine, cloud, cloud_newer, linked != uid)
 
 
 ## Two saves become one. The newer one decides settings, the chosen hero, today's missions and money;
@@ -326,7 +339,14 @@ func load_cloud() -> void:
 ## A finished run (board.gd board_payload) goes to the all-time and this week's lists while signed in.
 func submit_score(payload: Dictionary) -> void:
 	if _js and ready and signed_in:
-		_js.call("submitScore", JSON.stringify(payload), true)
+		_js.call("submitScore", JSON.stringify(_versioned(payload)), true)
+
+
+## The game version goes with a run's stats, so tools/review_board.cjs can tell builds apart.
+static func _versioned(payload: Dictionary) -> Dictionary:
+	if payload.get("run") is Dictionary:
+		payload.run.ver = VERSION
+	return payload
 
 
 ## The player's new name, on their records already on the lists.

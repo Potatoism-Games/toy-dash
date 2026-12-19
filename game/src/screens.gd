@@ -37,8 +37,9 @@ var board_day := 0
 var board_net := "all"
 ## 0 characters, 1 trail looks.
 var shop_tab := 0
+## The grade page the hero tab shows: 레어, 에픽 or 전설. Opening the shop turns to the chosen hero's page.
+var shop_grade := 0
 var trail_buying := -1
-const Capsule := preload("res://src/capsule.gd")
 const DIA_INK := "#9fe6ff"
 ## The capsule's own random source. The fight's rnd is never used for a draw.
 var capsule_rng := RandomNumberGenerator.new()
@@ -545,7 +546,7 @@ func more_or_wait(run: Callable) -> bool:
 ## The fight's pictures are there, and the chosen hero's sheet (on the web only the duck is in the first download,
 ## the others come in heroes.pck right after more.pck).
 func fight_ready() -> bool:
-	return more_ready and ResourceLoader.exists("res://art/toys/%s.webp" % CAST[hero][1])
+	return more_ready and ResourceLoader.exists("res://art/toys/%s.webp" % toy_art(CAST[hero][1]))
 
 
 func more_arrived() -> void:
@@ -1074,6 +1075,14 @@ func mastery_held(who: int) -> String:
 	return "   ".join(bits)
 
 
+## What a hero's grade adds, as one line, or "" for 레어.
+func grade_bonus(who: int) -> String:
+	var g := Capsule.grade_of_hero(who)
+	if g == 0:
+		return ""
+	return "%s 하트 +%d  충전 %d%%  스킬 %d%% 빨라요" % [Capsule.GRADES[g], GRADE_HEARTS[g], roundi(100 * GRADE_QUICK[g]), roundi(100 * GRADE_SKILL[g])]
+
+
 ## A hero's skill as one line: its name in gold, then what it does. Shrinks to fit w.
 func skill_line(who: int, x: float, y: float, n: float, w: float, align := "left") -> void:
 	var name: String = SKILLS[who][0]
@@ -1151,17 +1160,24 @@ func tap_level(who: int) -> void:
 ## and the level-up button.
 func _mastery_panel(y: float) -> void:
 	var held := mastery_held(hero)
+	var bonus := grade_bonus(hero)
+	# The grade's line is a row of its own; the panel grows up into the space the 에픽 and 전설 pages leave free.
+	var rows := (22 if held else 0) + (22 if bonus else 0)
+	y -= 22 if bonus else 0
 	var lv := mastery_level()
 	var top := lv >= LEVEL_MAX
-	pen.box(17, y, 386, 170 if held else 148, 14, "#1c3933")
+	pen.box(17, y, 386, 148 + rows, 14, "#1c3933")
 	var name: String = CAST[hero][0]
 	pen.text(name, 33, y + 22, 16, ICE, "left")
 	mastery_badge(33 + pen.measure(name, 16) + 10, y + 22, lv, 13)
 	skill_line(hero, 33, y + 48, 16, 354)
 	fit(CAST[hero][3], 33, y + 72, 14, 354, "#b0d4c4")
 	var by := y + 90
+	if bonus:
+		fit(bonus, 33, by + 6, 15, 354, Capsule.GRADE_INK[Capsule.grade_of_hero(hero)])
+		by += 22
 	if held:
-		fit(held, 33, y + 96, 15, 354, GOLD)
+		fit(held, 33, by + 6, 15, 354, GOLD)
 		by += 22
 	if top:
 		mastery_bar(33, by, 354, 10, 1.0)
@@ -1213,6 +1229,7 @@ func _mastery_up(m: Dictionary) -> void:
 
 func open_shop() -> void:
 	sample("bookFlip1", .15)
+	shop_grade = Capsule.grade_of_hero(hero)
 	shop_from = mode
 	buying = -1
 	trail_buying = -1
@@ -1255,9 +1272,64 @@ func select(i: int, confirm := false) -> void:
 	save()
 	buying = -1
 	toast = title + " 선택 완료"
-	var y := 177.0 + i * 107
-	ripple = {"mode": "shop", "x": 66.0, "y": y + 49, "t": ui_time, "x0": 17.0, "y0": y}
+	var at := shop_card(i)
+	ripple = {"mode": "shop", "x": at.x + 49, "y": at.y + 48, "t": ui_time, "x0": at.x, "y0": at.y}
 	chime([523, 659, 784, 1046] if purchase else [659, 880], .061, .034)
+
+
+## The hero cards: two across, four rows a page, one page a grade.
+const HERO_CARD_H := 96.0
+const HERO_CARD_TOP := 206.0
+const HERO_CARD_STEP := 103.0
+
+
+## The heroes of the open grade page, in capsule order (the coin heroes of 레어 among them).
+func shop_page() -> Array:
+	var out := []
+	for o: Array in Capsule.POOL:
+		if o[0] == "hero" and o[3] == shop_grade and not out.has(o[1]):
+			out.append(o[1])
+	# A hero in no capsule entry (none today) shows on the 레어 page.
+	if shop_grade == 0:
+		for i in CAST.size():
+			if not Capsule.POOL.any(func(o: Array) -> bool: return o[0] == "hero" and o[1] == i):
+				out.append(i)
+	return out
+
+
+## Where hero i's card is on its page.
+func shop_card(i: int) -> Vector2:
+	var k := maxi(0, shop_page().find(i))
+	@warning_ignore("integer_division")
+	return Vector2(17.0 + k % 2 * 197, HERO_CARD_TOP + k / 2 * HERO_CARD_STEP)
+
+
+## The three grade pages: name, how many heroes, in the grade's colour. A dot on a page with a hero to level.
+func _grade_tabs() -> void:
+	for g in Capsule.GRADES.size():
+		var x := 17.0 + g * 130
+		var on := g == shop_grade
+		var held := down(x, 155, 126, 44)
+		var ink: String = Capsule.GRADE_INK[g]
+		panel_box(x, 162, 126, 32, 11, fade(ink, .42) if on else "#41675b" if held else "#0d1f2399", ink if on else "#ffffff22", 2 if on else 1)
+		var t := "%s %d" % [Capsule.GRADES[g], Capsule.grade_count(g)]
+		var tw := pen.measure(t, 15) + 24
+		cap_icon("rank_%d" % (g + 1), x + 63 - tw / 2 + 9, 177, 18)
+		pen.text(t, x + 63 - tw / 2 + 24, 178, 15, WHITE if on else ink, "left")
+		if not on and range(CAST.size()).any(func(i: int) -> bool: return Capsule.grade_of_hero(i) == g and can_level(i)):
+			new_dot(x + 120, 163)
+		pen.restore()
+		button(x, 155, 126, 44, _shop_grade.bind(g))
+
+
+func _shop_grade(g: int) -> void:
+	if g == shop_grade:
+		return
+	shop_grade = g
+	buying = -1
+	ripple = {}
+	toast = ""
+	sample("click_001", .1)
 
 
 func _cancel_buy() -> void:
@@ -1266,7 +1338,7 @@ func _cancel_buy() -> void:
 
 
 func shop_ui() -> void:
-	curtain()
+	room_back("shop")
 	pen.text("탐험대 상점", 26, 83, 34, WHITE, "left")
 	back_button(close_shop)
 	coin_text(74, 39)
@@ -1281,26 +1353,27 @@ func shop_ui() -> void:
 	if shop_tab == 1:
 		_trail_shop()
 		return
-	for i in CAST.size():
-		@warning_ignore("integer_division")
-		var y := 168.0 + i / 2 * 112
-		var x := 17.0 + i % 2 * 197
+	_grade_tabs()
+	for i: int in shop_page():
+		var at := shop_card(i)
+		var x := at.x
+		var y := at.y
 		var on := i == hero
 		var have := owned.has(i)
-		var held := down(x, y, 189, 103)
-		pen.box(x, y, 189, 103, 14, "#3d6759" if held else "#315b49" if on else "#1c3933", ICE if on else null, 2)
+		var held := down(x, y, 189, HERO_CARD_H)
+		pen.box(x, y, 189, HERO_CARD_H, 14, "#3d6759" if held else "#315b49" if on else "#1c3933", ICE if on else null, 2)
 		# The toy stands a little low, so the level badge above it stays clear of its head.
-		pedestal(CAST[i][1], x + 44, y + 64, held or on)
+		pedestal(CAST[i][1], x + 44, y + 60, held or on)
 		if have:
-			mastery_badge(x + 9, y + 17, mastery_level(i), 12)
+			mastery_badge(x + 9, y + 15, mastery_level(i), 12)
 			# A dot once its shards and the coins pay for the next level; the counts are in the panel below.
 			if can_level(i):
 				new_dot(x + 181, y + 9)
-		fit(CAST[i][0], x + 88, y + 22, 19, 94, WHITE)
-		pen.text("돌진 %d회" % BASE_SLOTS[i], x + 88, y + 43, 14, "#d0e3d8", "left")
+		fit(CAST[i][0], x + 88, y + 19, 19, 94, WHITE)
+		pen.text("돌진 %d회" % BASE_SLOTS[i], x + 88, y + 39, 14, "#d0e3d8", "left")
 		if hero_best[i]:
-			pen.text("W%d" % hero_best[i], x + 178, y + 43, 14, GOLD, "right")
-		pen.text("충전 %s초" % num(BASE_COOLDOWN[i]), x + 88, y + 61, 14, "#d0e3d8", "left")
+			pen.text("W%d" % hero_best[i], x + 178, y + 39, 14, GOLD, "right")
+		pen.text("충전 %s초" % num(snappedf(base_delay(i), .01)), x + 88, y + 56, 14, "#d0e3d8", "left")
 		# What a tap does, as a chip: chosen, choose, the price, or the capsule that gives it.
 		var chip := "선택 중" if on else "선택" if have else "%d 코인" % CAST[i][2]
 		var fill: Variant = ICE if on else "#41675b" if have else "#ffcb70"
@@ -1312,10 +1385,10 @@ func shop_ui() -> void:
 			fill = fade(Capsule.GRADE_INK[g], .3)
 			rim = Capsule.GRADE_INK[g]
 			ink = WHITE
-		pen.box(x + 84, y + 73, 96, 24, 12, fill, rim, 1.5)
-		fit(chip, x + 132, y + 85, 15, 86, ink, "center")
+		pen.box(x + 84, y + 67, 96, 24, 12, fill, rim, 1.5)
+		fit(chip, x + 132, y + 79, 15, 86, ink, "center")
 		pen.restore()
-		button(x, y, 189, 103, select.bind(i), "hero", i)
+		button(x, y, 189, HERO_CARD_H, select.bind(i), "hero", i)
 	# The chosen hero's skill stays on screen under the cards, with its real numbers.
 	pen.text(toast, 210, 619, 15, GOLD)
 	_mastery_panel(630)
@@ -1520,12 +1593,13 @@ func draw_capsules(n: int) -> Array:
 	dia -= cost
 	var out := []
 	for k in n:
-		var i := Capsule.roll(capsule_rng, pity)
+		var i := Capsule.roll(capsule_rng, pity, legend_pity)
 		var o: Array = Capsule.POOL[i]
 		var r := {"slot": i, "grade": o[3], "hero": -1, "coins": 0, "new": false, "shards": 0}
 		draws += 1
 		# Pity counts draws since the last 에픽 or better.
 		pity = 0 if o[3] >= 1 else pity + 1
+		legend_pity = 0 if o[3] >= 2 else legend_pity + 1
 		if o[0] == "hero":
 			r.hero = o[1]
 			# The first draw of a hero brings the hero; after that its shards, or coins once it is at the top.
@@ -1556,7 +1630,6 @@ func draw_capsules(n: int) -> Array:
 		_rv("pop_%d" % (a.grade + 1))
 		if a.hero >= 0:
 			_rv("hero_%s%s" % [CAST[a.hero][1], "_s" if ten else ""])
-		_rv("fx_shine_%d" % (a.grade + 1))
 	for fx: String in ["fx_floor", "fx_dupe", "fx_new"]:
 		_rv(fx)
 	if not ten and out[0].grade > 0:
@@ -1716,9 +1789,10 @@ func cap_icon(id: String, x: float, y: float, size: float) -> void:
 ## False once a one-off effect is over.
 func cap_vfx(base: String, tier: int, x: float, y: float, t: float, k := 1.0) -> bool:
 	# The capsule effects of ToyStudio/Extras, packed with the reveal. k 1 is their own size (two sheet px a game px).
+	if base == "cap_shine":
+		soft_shine(x, y, 150 * k, tier, t)
+		return true
 	var fx: String = CAP_FX.get(base, "")
-	if fx and base == "cap_shine":
-		fx += "_%d" % (tier + 1)
 	if fx and Reveal.SHEETS.has(fx):
 		var m: Dictionary = Reveal.SHEETS[fx]
 		var n: int = m.frames
@@ -1737,9 +1811,6 @@ func cap_vfx(base: String, tier: int, x: float, y: float, t: float, k := 1.0) ->
 	match base:
 		"cap_pop":
 			return vfx("pop", x, y, t, 0, k * [200.0, 240.0, 280.0, 320.0][tier] / 302)
-		"cap_shine":
-			shine_art(x, y, 150 * k, Capsule.GRADE_INK[tier], 1.0, 6 if tier < 2 else 8)
-			return true
 		"cap_floor":
 			return vfx("land", x, y, t, 0, k * 160 / 125)
 		"cap_rise":
@@ -1781,7 +1852,7 @@ func cap_vfx(base: String, tier: int, x: float, y: float, t: float, k := 1.0) ->
 	return false
 
 
-## A small two-tone capsule for icons and lists: 일반 plain blue, 에픽 purple with a star, 전설 gold with three stars and a red band.
+## A small two-tone capsule for icons and lists: 레어 plain blue, 에픽 purple with a star, 전설 gold with three stars and a red band.
 ## open 0 to 1 flings the top away, squash presses the bottom.
 func capsule_art(x: float, y: float, r: float, grade: int, tilt := 0.0, open := 0.0, squash := 1.0) -> void:
 	grade = clampi(grade, 0, 2)
@@ -1867,7 +1938,17 @@ func rv_hero(hero: int, c: float, x: float, y: float, g: float, small: bool) -> 
 	var id: String = CAST[hero][1]
 	var a: Array = Reveal.ANCHORS.get(id, [288.0, 500.0, 400.0])
 	var fit_k := minf(286.0 / a[2], .688 if small else .89)
-	rv_frame("hero_" + id + ("_s" if small else ""), Capsule.hero_frame(c), a[0], a[1], x, y, g * fit_k)
+	if rv_frame("hero_" + id + ("_s" if small else ""), Capsule.hero_frame(c), a[0], a[1], x, y, g * fit_k):
+		return
+	# A hero with no capsule move yet (a new one, or before the web's second file is in) stands in its menu pose.
+	var s := 250.0 * g * fit_k
+	if small:
+		# Ten at once: only one big menu sheet stays in memory (toy_sheet), and two stand-ins on different sheets
+		# would throw each other out mid-frame and draw as blank squares. The face picture is always there.
+		var w := s * 1.3
+		face_picture(id, x - w / 2, y - w * .98, w, w)
+		return
+	toy(id, menu_cell(), x, y - s * FOOT_LINE, s, false, true)
 
 
 ## The burst of confetti and stars as the lid comes off, centred on the capsule.
@@ -1887,25 +1968,25 @@ func rv_light(x: float, y: float, r: float, color: Color) -> void:
 	pen.shader(RID())
 
 
-## Broad, round-ended rays turning slowly behind a prize, in its tier colour.
-func shine_art(x: float, y: float, r: float, ink: String, k: float, rays := 8) -> void:
+## The light behind a prize: a soft glow in its tier colour that breathes, and for 에픽 and 전설 a few glints drifting
+## round it. It replaced the petal rays of fx_shine, which looked cheap behind the heroes.
+func soft_shine(x: float, y: float, r: float, tier: int, t: float) -> void:
+	var c := Color.html(Capsule.GRADE_INK[tier])
+	var k := clampf(t / .3, 0, 1)
 	if k <= 0:
 		return
-	var c := Color.html(ink)
-	pen.glow(x, y, r * .9, Color(c, .55 * k))
-	pen.save()
-	pen.translate(x, y)
-	pen.rotate(ui_time * .5)
-	# Each ray is one shape, a wedge with a round end, so see-through rays never double up.
-	var far := r * .86
-	var round_r := far * tan(.15)
-	for j in rays:
-		var a := j * TAU / rays
-		var ray := PackedVector2Array([Vector2.ZERO])
-		for i in 9:
-			ray.append(Vector2.from_angle(a) * far + Vector2.from_angle(a - PI / 2 + PI * i / 8) * round_r)
-		pen.convex(ray, Color(c.lightened(.3), .3 * k))
-	pen.restore()
+	var breathe := .9 + .1 * sin(ui_time * 2.4)
+	rv_light(x, y, r * breathe, Color(c, .42 * k))
+	rv_light(x, y, r * .5, Color(c.lightened(.55), .3 * k))
+	var n: int = [0, 3, 5][clampi(tier, 0, 2)]
+	for j in n:
+		var a := ui_time * .6 + j * TAU / n
+		var d := r * (.6 + .07 * sin(ui_time * 1.7 + j * 2.1))
+		var tw := .5 + .5 * sin(ui_time * 3.6 + j * 1.9)
+		pen.save()
+		pen.alpha = k * (.45 + .55 * tw)
+		glint(x + cos(a) * d, y + sin(a) * d * .75, r * (.035 + .025 * tw), c.lightened(.6))
+		pen.restore()
 
 
 ## The diamond: a round candy gem, pink and sky blue, wide on top and pointed below, so it never reads as the mint XP crystal.
@@ -1954,7 +2035,9 @@ func _draw_pill(x: float, y: float, w: float, h: float, title: String, cost: int
 
 
 func capsule_ui() -> void:
-	curtain()
+	room_back("capsule")
+	# The shop's awning is bright: a dark band keeps the title and the coins readable.
+	pen.fade_rect(0, 0, W, 150, "#0b2420e6", "#0b242000")
 	# The machine stands where the reveal art has it, so the text sits above it and the lineup below.
 	pen.text("캡슐 뽑기", 26, 100, 28, WHITE, "left")
 	coin_text(74, 39)
@@ -1964,21 +2047,30 @@ func capsule_ui() -> void:
 	back_button(close_capsule)
 	icon_button(276, 15, "odds", _capsule_panel.bind("odds"), "확률 정보", 130)
 	machine_sprite(0)
+	# The shop floor is pale and a toy sits in its corner: the odds stand on a dark panel of their own.
+	pen.box(12, 494, W - 24, 154, 16, "#0e2622e6")
 	# Every hero in the capsule with its own chance, a lock on those not met yet, then each grade's chance.
+	# Two rows: the 레어 heroes, then the 에픽 and 전설 ones.
+	var rows := [[], []]
 	for i in Capsule.POOL.size():
-		var o: Array = Capsule.POOL[i]
-		if o[0] != "hero":
-			continue
-		var h: int = o[1]
-		var x := 36.0 + i * 49.7
-		pen.save()
-		pen.translate(x, 551)
-		pen.scale(.6, .6)
-		pedestal(CAST[h][1], 0, 0, false)
-		pen.restore()
-		if not owned.has(h):
-			cap_icon("lock", x + 15, 556, 15)
-		pen.text("%s%%" % num(Capsule.percent(i)), x, 584, 14, Capsule.GRADE_INK[o[3]])
+		if Capsule.POOL[i][0] == "hero":
+			rows[0 if Capsule.POOL[i][3] == 0 else 1].append(i)
+	for r in 2:
+		var row: Array = rows[r]
+		for k in row.size():
+			var i: int = row[k]
+			var o: Array = Capsule.POOL[i]
+			var h: int = o[1]
+			var x := 210.0 + (k - (row.size() - 1) / 2.0) * 47
+			var y := 520.0 + r * 46
+			pen.save()
+			pen.translate(x, y)
+			pen.scale(.5, .5)
+			pedestal(CAST[h][1], 0, 0, false)
+			pen.restore()
+			if not owned.has(h):
+				cap_icon("lock", x + 13, y + 4, 13)
+			pen.text("%s%%" % num(Capsule.percent(i)), x, y + 24, 12, Capsule.GRADE_INK[o[3]])
 	var tags := []
 	var gw := -22.0
 	for g in Capsule.GRADES.size():
@@ -1990,9 +2082,14 @@ func capsule_ui() -> void:
 		cap_icon("rank_%d" % (g + 1), gx + 9, 609, 18)
 		pen.text(t, gx + 22, 610, 14, Capsule.GRADE_INK[g], "left")
 		gx += 22 + pen.measure(t, 14) + 22
-	cap_icon("pity", 128, 634, 22)
-	pen.text("에픽 확정까지 %d번" % (Capsule.PITY - pity), 222, 635, 15, CREAM)
-	cap_vfx("pity_tick", -1, 128, 634, ui_time - pity_tick_at, 1.0)
+	var t1 := "에픽 확정까지 %d번" % (Capsule.PITY - pity)
+	var t2 := "전설 확정까지 %d번" % (Capsule.PITY_LEGEND - legend_pity)
+	var pw := 26 + pen.measure(t1, 14) + 24 + pen.measure(t2, 14)
+	var px := 210 - pw / 2
+	cap_icon("pity", px + 10, 634, 20)
+	cap_vfx("pity_tick", -1, px + 10, 634, ui_time - pity_tick_at, 1.0)
+	pen.text(t1, px + 26, 635, 14, CREAM, "left")
+	pen.text(t2, px + 50 + pen.measure(t1, 14), 635, 14, GOLD, "left")
 	_draw_pill(24, 650, 180, 64, "1번 뽑기", Capsule.COST_ONE, 1)
 	_draw_pill(216, 650, 180, 64, "10번 뽑기", Capsule.COST_TEN, 10)
 	if toast:
@@ -2013,37 +2110,35 @@ func _odds_panel() -> void:
 	cap_icon("odds", 132, 100, 30)
 	pen.text("확률 정보", 222, 100, 28, WHITE)
 	pen.text("한 번 뽑을 때마다 같은 확률이에요", 210, 134, 14, CREAM)
-	pen.text("영웅", 50, 168, 14, "#b9cfc6", "left")
-	pen.text("등급", 218, 168, 14, "#b9cfc6")
-	pen.text("조각", 290, 168, 14, "#b9cfc6")
-	pen.text("확률", 372, 168, 14, "#b9cfc6", "right")
+	pen.text("영웅", 50, 160, 13, "#b9cfc6", "left")
+	pen.text("등급", 218, 160, 13, "#b9cfc6")
+	pen.text("조각", 290, 160, 13, "#b9cfc6")
+	pen.text("확률", 372, 160, 13, "#b9cfc6", "right")
 	for i in Capsule.POOL.size():
 		var o: Array = Capsule.POOL[i]
-		var y := 200.0 + i * 31
-		capsule_art(56, y - 3, 10, o[3])
-		pen.text(CAST[o[1]][0] if o[0] == "hero" else "%d 코인" % o[1], 76, y, 17, WHITE, "left")
-		pen.text(Capsule.GRADES[o[3]], 218, y, 15, Capsule.GRADE_INK[o[3]])
+		var y := 184.0 + i * 24
+		capsule_art(56, y - 2, 8, o[3])
+		pen.text(CAST[o[1]][0] if o[0] == "hero" else "%d 코인" % o[1], 74, y, 15, WHITE, "left")
+		pen.text(Capsule.GRADES[o[3]], 218, y, 14, Capsule.GRADE_INK[o[3]])
 		if o[0] == "hero":
-			cap_icon("shard_%d" % (o[3] + 1), 276, y - 1, 18)
-			pen.text(str(Capsule.SHARDS[o[3]]), 288, y, 15, WHITE, "left")
-		pen.text("%s%%" % num(Capsule.percent(i)), 372, y, 17, GOLD, "right")
+			cap_icon("shard_%d" % (o[3] + 1), 276, y - 1, 16)
+			pen.text(str(Capsule.SHARDS[o[3]]), 288, y, 14, WHITE, "left")
+		pen.text("%s%%" % num(Capsule.percent(i)), 372, y, 15, GOLD, "right")
 	var sums := []
 	for g in Capsule.GRADES.size():
 		sums.append("%s %s%%" % [Capsule.GRADES[g], num(Capsule.grade_percent(g))])
-	fit("   ".join(sums), 210, 486, 15, 340, CREAM, "center")
-	pen.text("%d번 안에 에픽 이상이 없으면" % Capsule.PITY, 210, 522, 15, GOLD)
-	pen.text("%d번째는 에픽 이상 확정" % Capsule.PITY, 210, 544, 15, GOLD)
-	var sure := []
-	for i in Capsule.POOL.size():
-		if Capsule.POOL[i][3] >= 1:
-			sure.append("%s %s%%" % [CAST[Capsule.POOL[i][1]][0], num(Capsule.percent(i, true))])
-	fit("확정일 때  " + "  ".join(sure.slice(0, 2)), 210, 574, 14, 350, WHITE, "center")
-	fit("  ".join(sure.slice(2)), 210, 596, 14, 350, WHITE, "center")
-	pen.text("처음 나온 영웅은 바로 함께해요", 210, 626, 15, CREAM)
-	pen.text("다시 나오면 그 영웅 조각을 받아요. 조각으로 Lv 업", 210, 648, 14, CREAM)
-	pen.text("Lv %d 영웅은 조각 1개당 %d 코인" % [LEVEL_MAX, SHARD_COIN], 210, 670, 14, GOLD)
-	pen.text("캡슐 영웅은 더 세지 않아요. 노는 방법이 달라요", 210, 694, 14, ICE)
-	pill(110, 712, 200, 52, "닫기", _capsule_panel.bind(""), false)
+	fit("   ".join(sums), 210, 550, 15, 340, CREAM, "center")
+	# On a pity draw every hero of a grade still has the same chance as the others of it.
+	var epic := Capsule.POOL.find(Capsule.POOL.filter(func(o: Array) -> bool: return o[3] == 1)[0])
+	var legend := Capsule.POOL.find(Capsule.POOL.filter(func(o: Array) -> bool: return o[3] == 2)[0])
+	fit("%d번 안에 에픽 이상이 없으면 %d번째는 에픽 이상 확정" % [Capsule.PITY - 1, Capsule.PITY], 210, 576, 14, 350, GOLD, "center")
+	fit("그때 에픽 영웅 각 %s%%, 전설 영웅 각 %s%%" % [num(Capsule.percent(epic, true)), num(Capsule.percent(legend, true))], 210, 598, 14, 350, WHITE, "center")
+	fit("%d번 안에 전설이 없으면 %d번째는 전설 확정" % [Capsule.PITY_LEGEND - 1, Capsule.PITY_LEGEND], 210, 622, 14, 350, GOLD, "center")
+	fit("그때 전설 영웅 각 %s%%" % num(Capsule.percent(legend, false, true)), 210, 644, 14, 350, WHITE, "center")
+	pen.text("처음 나온 영웅은 바로 함께해요. 다시 나오면 조각", 210, 668, 14, CREAM)
+	pen.text("Lv %d 영웅은 조각 1개당 %d 코인" % [LEVEL_MAX, SHARD_COIN], 210, 690, 14, GOLD)
+	pen.text("에픽은 하트 +%d, 전설은 하트 +%d. 충전과 스킬도 빨라요" % [GRADE_HEARTS[1], GRADE_HEARTS[2]], 210, 712, 14, ICE)
+	pill(110, 724, 200, 52, "닫기", _capsule_panel.bind(""), false)
 
 
 ## Diamonds will be sold here later. For now this only says so.
@@ -2666,7 +2761,7 @@ func _tre_odds_panel() -> void:
 	pen.text("%d번 안에 전설이 없으면" % Treasure.PITY, 210, 614, 15, GOLD)
 	pen.text("%d번째는 전설 확정, 전설 넷 각 %s%%" % [Treasure.PITY, num(Treasure.percent(Treasure.HAMMER, true))], 210, 636, 15, GOLD)
 	pen.text("최고 레벨 보물이 또 나오면 코인", 210, 668, 15, CREAM)
-	pen.text("일반 %d   에픽 %d   전설 %d 코인" % [Treasure.SPARE_COINS[0], Treasure.SPARE_COINS[1], Treasure.SPARE_COINS[2]], 210, 690, 14, GOLD)
+	pen.text("%s %d   %s %d   %s %d 코인" % [Treasure.GRADES[0], Treasure.SPARE_COINS[0], Treasure.GRADES[1], Treasure.SPARE_COINS[1], Treasure.GRADES[2], Treasure.SPARE_COINS[2]], 210, 690, 14, GOLD)
 	pill(110, 718, 200, 52, "닫기", _tre_panel.bind("draw"), false)
 
 
@@ -2782,6 +2877,13 @@ func edit_name() -> void:
 		if clean_name(input.text).is_empty():
 			input.grab_focus()
 			return
+		# A bad word or an official-looking name (board.gd name_bad): the box stays open and says so.
+		if name_bad(clean_name(input.text)):
+			tip.text = "쓸 수 없는 이름이에요"
+			tip.add_theme_color_override("font_color", Color.html("#ff9a8a"))
+			input.grab_focus()
+			input.select_all()
+			return
 		board_rename(input.text)
 		close.call()
 	for o in [["취소", "#294940", WHITE, close], ["저장", "#ffcb70", "#26221c", done]]:
@@ -2829,8 +2931,8 @@ func _board_row(r: Dictionary, place: int, y: float) -> void:
 	var uvs := PackedVector2Array()
 	for q in points:
 		uvs.append(Vector2((q.x - 66) / 48, (q.y - y) / 48))
-	toon("toys/" + CAST[r.hero][1] + "_face")
-	pen.textured(points, uvs, toy_face(CAST[r.hero][1]), Color.WHITE)
+	toon("toys/" + toy_art(CAST[r.hero][1]) + "_face")
+	pen.textured(points, uvs, toy_face(CAST[r.hero][1]), toy_tint(CAST[r.hero][1]))
 	pen.shader(RID())
 	if r.get("lv", 0):
 		var n := 10.0
@@ -2948,7 +3050,7 @@ func _board_tab(x: float, label: String, on: bool, go: Callable, y := 78.0, w :=
 
 
 func board_ui() -> void:
-	menu_back(true)
+	room_back("board")
 	back_button(close_board)
 	pen.text("랭킹", 210, 54, 36, WHITE)
 	var today: int = day_now.call()
@@ -3320,8 +3422,8 @@ func _aug_stats(k: int) -> Array:
 		11: return [["충돌 피해", "", "1"]]
 		12: return [["등 뒤 피해", "", "+1"]]
 		13: return [["유도탄", "", "%d발" % PERFECT_STARS], ["피해", "", str(base_damage())]]
-		14: return [["불길", "", "2.2초"], ["피해", "", "1"], ["같은 적", "", "%.1f초마다" % FIRE_GAP]]
-		15: return [["번개", "%d번" % l if l else "", "%d번" % (l + 1)], ["피해", "", str(base_damage())]]
+		14: return [["불길", "", "%.1f초" % FIRE_LIFE], ["불길 폭", "", "%d" % roundi(FIRE_EDGE * 2)], ["피해", "", "1"]]
+		15: return [["번개", "%d번" % l if l else "", "%d번" % (l + 1)], ["거리", "", "%d" % roundi(BOLT_REACH)], ["피해", "", str(base_damage())]]
 		16: return [["범위", "%d" % POP_R[l] if l else "", "%d" % POP_R[l + 1]], ["피해", str(l + rank / 12) if l else "", str(l + 1 + rank / 12)]]
 		17: return [["조각", "%d개" % (2 * l) if l else "", "%d개" % (2 * l + 2)], ["피해", "", str(mirror_damage())]]
 		18: return [["코인", pct.call(1 + GREED_GOLD * l) if l else "", pct.call(1 + GREED_GOLD * (l + 1))], ["점수", pct.call(1 + GREED_SCORE * l) if l else "", pct.call(1 + GREED_SCORE * (l + 1))], ["하트", "", "-1"]]
@@ -3347,8 +3449,8 @@ func _evo_stats(i: int) -> Array:
 	match i:
 		0: return [["범위", "", str(roundi((62 + 18 * levels[1]) * NOVA_AREA))], ["피해", "", str((levels[1] + 1) / 2 + NOVA_DAMAGE)]]
 		1: return [["반사", "", "%d발" % (ceili(levels[3] / 2.0) * 2)], ["최대", "", "%d발" % (4 * levels[3])]]
-		2: return [["불길", "", "%.1f초" % BLAZE_LIFE], ["피해", "", "2"]]
-		3: return [["번개", "", "%d번" % levels[15]], ["피해", "", str(base_damage())]]
+		2: return [["불길", "", "%.1f초" % BLAZE_LIFE], ["불길 폭", "", "%d" % roundi(FIRE_EDGE * 2)], ["피해", "", "2"]]
+		3: return [["번개", "", "%d번" % levels[15]], ["거리", "", "%d" % roundi(BOLT_REACH)], ["피해", "", str(base_damage())]]
 		4: return [["연쇄", "", "%d번" % POP_CHAIN], ["피해", "", str(pop_damage())]]
 		5: return [["콤보", "", "%d마다" % EVO_COMBO_STEP], ["유도탄", "", "%d발" % (levels[20] + 2)]]
 	return []

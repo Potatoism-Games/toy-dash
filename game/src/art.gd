@@ -280,9 +280,7 @@ func footing(x: float, y: float, r: float, big := false) -> void:
 func pedestal(id: String, x: float, y: float, on: bool) -> void:
 	pen.oval(x, y + 21, 23, 6, "#0d231f80")
 	var s := 70.0
-	toon("toys/" + id + "_face")
-	pen.picture(toy_face(id), x - s / 2, y + 22 - s * .87 + (2 * sin(ui_time * 5) if on else 0.0), s, s)
-	pen.shader(RID())
+	face_picture(id, x - s / 2, y + 22 - s * .87 + (2 * sin(ui_time * 5) if on else 0.0), s, s)
 
 
 func chest(x: float, y: float) -> void:
@@ -626,11 +624,13 @@ func extra_cell(id: String, t: float, first: int, last: int, loop: bool) -> int:
 	return first + (posmod(f, last - first + 1) if loop else clampi(f, 0, last - first))
 
 
-## Track the big train lays from x, y to bx, by, in cell f of its sheets. Seen from above, the sheet's top runs along
-## the track. A closed end piece 16 long sits past each end, so the pieces reach 15 past both ends like the hurt does;
-## 48 long pieces fill the middle and the last one is cut to fit.
-func track_art(x: float, y: float, bx: float, by: float, f: int) -> void:
-	var d := hypot(bx - x, by - y) * 2
+## Track the big train lays from x, y to bx, by, in cell f of its sheets, w either side of the line (the hurt reach,
+## core.gd TRACK_W). Seen from above, the sheet's top runs along the track. The sheet is 28 game pixels wide at its
+## own size, so it is scaled up to 2 w, sleepers and all. A closed end piece sits past each end, so the pieces reach
+## about w past both ends like the hurt does; full pieces fill the middle and the last one is cut to fit.
+func track_art(x: float, y: float, bx: float, by: float, f: int, w := 14.0) -> void:
+	var u := w / 14.0
+	var d := hypot(bx - x, by - y) * 2 / u
 	var tex := extra_sheet("track")
 	var ends := extra_sheet("track_end")
 	var o: Dictionary = EXTRA.track
@@ -640,7 +640,7 @@ func track_art(x: float, y: float, bx: float, by: float, f: int) -> void:
 	pen.translate(x, y)
 	pen.rotate(atan2(bx - x, y - by))
 	# From here on one unit is one sheet texel and up is along the track.
-	pen.scale(.5, .5)
+	pen.scale(.5 * u, .5 * u)
 	var s := 2.0
 	while s < d - 2:
 		var piece := minf(o.h, d - 2 - s)

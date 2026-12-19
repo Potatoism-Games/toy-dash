@@ -8,8 +8,11 @@ const COST_ONE := 30
 const COST_TEN := 270
 ## With nothing 에픽 or better in this many draws, this draw is 에픽 or better.
 const PITY := 10
-## 일반 blue and plain, 에픽 purple with one star, 전설 gold with three stars and a red band.
-const GRADES := ["일반", "에픽", "전설"]
+## With no 전설 in this many draws, this draw is 전설. Saved as capsule.legend; a save from before has none counted.
+const PITY_LEGEND := 50
+## 레어 blue and plain, 에픽 purple with one star, 전설 gold with three stars and a red band. Grades were 일반, 에픽, 전설;
+## only the first name changed. A grade is the POOL entry's, by hero index, so a save never holds one.
+const GRADES := ["레어", "에픽", "전설"]
 ## The tier's colour: the capsule's top, its light and its badge.
 const GRADE_INK := ["#5fb4ff", "#b07cff", "#ffc94a"]
 ## The art's sheet name for each tier.
@@ -19,22 +22,30 @@ const CREAM := "#fff4d6"
 ## What a repeat turned into before shards. No longer paid; a hero at the top level turns shards into coins instead.
 const DUPE_COINS := [50, 80, 120]
 ## Shards a draw gives once its hero is owned, by grade. The first draw of a hero brings the hero itself.
-## Rarer heroes give more, so each hero gets about the same shards from the capsule over time.
-const SHARDS := [10, 20, 40]
+## Rarer heroes give more, so each hero gets about the same shards from the capsule over time:
+## a 레어 hero 11% x 10, an 에픽 3.7% x 30, a 전설 1.5% x 70, each about 1.1 shards a draw.
+const SHARDS := [10, 30, 70]
 ## kind, hero index, weight out of 1000, grade. Weights out of 1000 keep every shown percent exact.
-## Every draw is a hero. 일반 holds the duck and the heroes sold for coins, so every hero can level from the capsule.
-## A "coin" kind (coins in place of the hero) still works if one is added back.
+## Every draw is a hero. 레어 holds the duck and the heroes sold for coins, so every hero can level from the capsule.
+## 7 레어 77%, 5 에픽 18.5%, 3 전설 4.5%. A "coin" kind (coins in place of the hero) still works if one is added back.
 const POOL := [
-	["hero", 0, 190, 0],
-	["hero", 1, 190, 0],
-	["hero", 5, 190, 0],
-	["hero", 7, 190, 0],
-	["hero", 2, 70, 1],
-	["hero", 6, 70, 1],
-	["hero", 4, 60, 1],
-	["hero", 3, 40, 2]]
-## Heroes found only in the capsule. The rest are bought with coins.
-const HEROES := [2, 6, 4, 3]
+	["hero", 0, 110, 0],
+	["hero", 1, 110, 0],
+	["hero", 5, 110, 0],
+	["hero", 7, 110, 0],
+	["hero", 8, 110, 0],
+	["hero", 9, 110, 0],
+	["hero", 10, 110, 0],
+	["hero", 2, 37, 1],
+	["hero", 6, 37, 1],
+	["hero", 4, 37, 1],
+	["hero", 11, 37, 1],
+	["hero", 12, 37, 1],
+	["hero", 3, 15, 2],
+	["hero", 13, 15, 2],
+	["hero", 14, 15, 2]]
+## Heroes found only in the capsule (every 에픽 and 전설). The 레어 ones are bought with coins too.
+const HEROES := [2, 6, 4, 11, 12, 3, 13, 14]
 
 # Reveal timing. The machine and the capsule run at 24 frames a second, the heroes at 20.
 const FPS := 24.0
@@ -64,19 +75,29 @@ const LEGEND_HOLD_AT := 37
 const LEGEND_HOLD := 7
 
 
-static func weight_sum(sure: bool) -> int:
+## The lowest grade a draw can give: 0, 1 on the 에픽 pity draw, 2 on the 전설 pity draw.
+static func floor_of(sure: bool, legend := false) -> int:
+	return 2 if legend else 1 if sure else 0
+
+
+static func weight_sum(sure: bool, legend := false) -> int:
 	var n := 0
 	for o in POOL:
-		if not sure or o[3] >= 1:
+		if o[3] >= floor_of(sure, legend):
 			n += o[2]
 	return n
 
 
-## Percent of one entry, as a player reads it. sure: the pity draw, 에픽 or better only.
-static func percent(i: int, sure := false) -> float:
-	if sure and POOL[i][3] < 1:
+## Percent of one entry, as a player reads it. sure: the pity draw, 에픽 or better only. legend: 전설 only.
+static func percent(i: int, sure := false, legend := false) -> float:
+	if POOL[i][3] < floor_of(sure, legend):
 		return 0.0
-	return 100.0 * POOL[i][2] / weight_sum(sure)
+	return 100.0 * POOL[i][2] / weight_sum(sure, legend)
+
+
+## How many heroes a grade holds.
+static func grade_count(g: int) -> int:
+	return POOL.filter(func(o: Array) -> bool: return o[3] == g).size()
 
 
 static func grade_percent(g: int) -> float:
@@ -87,12 +108,14 @@ static func grade_percent(g: int) -> float:
 	return 100.0 * n / weight_sum(false)
 
 
-## One draw. pity is how many draws in a row gave nothing 에픽 or better before this one.
-static func roll(rng: RandomNumberGenerator, pity: int) -> int:
+## One draw. pity is how many draws in a row gave nothing 에픽 or better before this one, legend_pity how many gave
+## no 전설.
+static func roll(rng: RandomNumberGenerator, pity: int, legend_pity := 0) -> int:
 	var sure := pity + 1 >= PITY
-	var at := rng.randi_range(0, weight_sum(sure) - 1)
+	var legend := legend_pity + 1 >= PITY_LEGEND
+	var at := rng.randi_range(0, weight_sum(sure, legend) - 1)
 	for i in POOL.size():
-		if sure and POOL[i][3] < 1:
+		if POOL[i][3] < floor_of(sure, legend):
 			continue
 		at -= POOL[i][2]
 		if at < 0:

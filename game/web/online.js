@@ -12,13 +12,27 @@
 	// from the server's clock, so a write with a wrong week is refused.
 	const WEEK_MS = 604800000, WEEK_FROM = 313200000
 	const week = (ms) => String(Math.floor((ms - WEEK_FROM) / WEEK_MS))
-	// Only the fields a board row shows; the time and anything else stay on the server.
+	// The fields a record holds: the row and the run's stats. The server time stays on the server.
 	const row = (d) => {
 		const out = { name: d.name, score: d.score, wave: d.wave, hero: d.hero }
+		if (d.run && typeof d.run === 'object') out.run = d.run
 		if (d.lv !== undefined) out.lv = d.lv
 		if (Array.isArray(d.tre)) out.tre = d.tre
 		return out
 	}
+	// A run's check sum: SHA-256 of "score|wave|hero|time|kills|dashes|hits|skills|coins|uid|SUM_SALT" in lower-case
+	// hex, kept in run.sum. tools/review_board.cjs works it out again and lists a record whose numbers were edited by
+	// hand. The salt is public (this file ships with the game): it shows casual edits, not a rewritten client.
+	const SUM_SALT = 'toy-dash-board-1'
+	const sum = async (r, uid) => {
+		const x = r.run
+		const text = [r.score, r.wave, r.hero, x.time, x.kills, x.dashes, x.hits, x.skills, x.coins, uid, SUM_SALT].map(String).join('|')
+		const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+		return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+	}
+	// Finished runs are written one after another, so two quick ones never race on the same record.
+	let line = Promise.resolve()
+	const queue = (work) => { line = line.then(work, work); return line }
 	const quiet = (p) => p.catch((e) => { tell('error', { code: String((e && e.code) || e) }) })
 
 	async function firestore() {
@@ -40,8 +54,18 @@
 			consent = !!wantConsent
 			quiet((async () => {
 				const config = JSON.parse(configText)
+				// online.json "appCheck": {"provider": "v3" or "enterprise", "key": site key}. Missing or empty: off.
+				const check = config.appCheck
+				delete config.appCheck
 				const core = await import(SDK + 'firebase-app.js')
 				app = core.initializeApp(config)
+				// App Check goes first, so every request after it carries a token (Firebase console > App Check).
+				if (check && check.key) {
+					const ac = await import(SDK + 'firebase-app-check.js')
+					const Provider = check.provider === 'enterprise' ? ac.ReCaptchaEnterpriseProvider : ac.ReCaptchaV3Provider
+					ac.initializeAppCheck(app, { provider: new Provider(check.key), isTokenAutoRefreshEnabled: true })
+					tell('appcheck')
+				}
 				authApi = await import(SDK + 'firebase-auth.js')
 				auth = authApi.getAuth(app)
 				auth.languageCode = 'ko'
@@ -118,8 +142,9 @@
 		submitScore(text, weekly) {
 			const u = auth && auth.currentUser
 			if (!u) return
-			quiet((async () => {
+			quiet(queue(async () => {
 				const r = JSON.parse(text)
+				if (r.run) r.run.sum = await sum(r, u.uid)
 				await firestore()
 				const refs = [dbApi.doc(db, 'scores', u.uid)]
 				if (weekly) refs.push(dbApi.doc(db, 'weeks', week(Date.now()), 'scores', u.uid))
@@ -130,7 +155,7 @@
 					else if (old.name !== r.name) await dbApi.updateDoc(ref, { name: r.name, at: dbApi.serverTimestamp() })
 				}
 				tell('scored')
-			})())
+			}))
 		},
 
 		// A new name for this account's records already on the boards.
@@ -174,10 +199,13 @@
 				const f = JSON.parse(text)
 				const u = auth && auth.currentUser
 				await firestore()
-				await dbApi.addDoc(dbApi.collection(db, 'feedback'), {
+				const data = {
 					stars: f.stars, text: f.text, version: f.version, hero: f.hero, wave: f.wave,
 					uid: u ? u.uid : '', at: dbApi.serverTimestamp(),
-				})
+				}
+				// A signed-in player's rating replaces their last one (one per account); a guest's is added.
+				if (u) await dbApi.setDoc(dbApi.doc(db, 'feedback', u.uid), data)
+				else await dbApi.addDoc(dbApi.collection(db, 'feedback'), data)
 				tell('feedback')
 			})())
 		},

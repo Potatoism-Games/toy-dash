@@ -22,8 +22,9 @@ const BASE_REACH := 900.0
 const SKIP_RANK := 4
 ## Dash trail looks: name, price. Only the picture changes.
 const TRAILS := [["기본", 0], ["박하", 60], ["솜사탕", 80], ["불꽃", 100], ["별가루", 120], ["무지개", 150], ["비눗방울", 170], ["스프링클", 200], ["하트", 220], ["나뭇잎", 240]]
-const BASE_COOLDOWN := [1.45, 1.25, 1.35, 1.55, 1.55, 1.25, 1.35, 1.35]
-const BASE_SLOTS := [2, 2, 2, 3, 3, 2, 2, 2]
+## By hero, in CAST order. The rocking horse has one dash on a short charge: a rhythm, not more dashes.
+const BASE_COOLDOWN := [1.45, 1.25, 1.35, 1.55, 1.55, 1.25, 1.35, 1.35, 1.35, 1.55, 1.55, 1.35, 1.45, 1.25, 1.45]
+const BASE_SLOTS := [2, 2, 2, 3, 3, 2, 2, 2, 2, 3, 2, 2, 2, 1, 2]
 
 ## Levels each augment can reach. 4 and 6 are retired and stay at 0 so saved numbers keep their meaning.
 ## New ones go on the end, so a saved augment number never changes meaning.
@@ -34,8 +35,18 @@ const AUGMENTS := ["도탄", "별의 폭발", "거대화", "별똥별", "", "강
 	"연쇄 번개", "펑펑 폭죽", "갈래 돌진", "황금 욕심", "방패 깨기", "콤보 엔진", "생명 수확"]
 ## The burning path: one point a touch, and the same enemy burns again only after this long.
 const FIRE_GAP := .8
-## Chain lightning reaches this far from one enemy to the next.
+## How long a burning path lasts (불꽃 질풍: BLAZE_LIFE).
+const FIRE_LIFE := 2.2
+## A burning path burns an enemy whose circle comes within FIRE_EDGE of the dash's path: a band a little wider than
+## the hero's body (13 either side) that swept it, three times the old 5. effects.gd draws the burning floor exactly
+## this wide and stands its flames on it.
+const FIRE_EDGE := 15.0
+## The wave's first-strike thunder (treasure) reaches this far from the struck enemy, times 1.5.
 const ARC_REACH := 160.0
+## 연쇄 번개 jumps to the nearest enemy whose edge is within BOLT_REACH. The bolt is drawn BOLT_W wide and also hits
+## any other enemy it crosses (its circle within BOLT_W / 2 of the jump).
+const BOLT_REACH := 170.0
+const BOLT_W := 34.0
 ## 도탄: a wall bounce sends a shockwave. Radius by level; damage (level + 1) / 2.
 const WALL_R := [0.0, 64.0, 74.0, 84.0, 94.0]
 ## 강타: the first enemy a dash strikes quakes. Radius by level, damage = level, and a shove.
@@ -58,8 +69,12 @@ const REAP_KILLS := [0, 5, 4]
 
 ## name, sprite, price in coins, line, power. Powers: 0 refill, 1 heart, 2 bank shot, 3 lightning,
 ## 4 landing stomp that shoves, 5 six hearts and a shockwave when hit, 6 a homing volley after a dash that missed,
-## 7 more coins and a block pile on landing that stops shots. The line is what the shop shows, with the real numbers.
+## 7 more coins and a block pile on landing that stops shots, 8 a hit chills the foe, 9 a kick on landing,
+## 10 the shell takes one blow a wave, 11 a punch that throws (into a wall it hurts), 12 an ink burst on the third hit,
+## 13 one dash that comes back at once after a hit, 14 two hearts and each lost heart a dash more and a quicker charge.
+## The line is what the shop shows, with the real numbers. Grades are in src/capsule.gd (POOL).
 ## Price 0 past the duck means capsule only (src/capsule.gd HEROES): a new way to play, not more power.
+## New heroes go on the end, so a saved hero number never changes meaning.
 const CAST := [
 	["오리", "duck", 0, "벽에 튕길 때마다 다음 타격 +1 피해", 2],
 	["곰돌이", "bear", 60, "적 30명마다 하트를 떨어뜨려요", 1],
@@ -68,7 +83,40 @@ const CAST := [
 	["공룡", "dino", 0, "적을 맞히고 착지하면 쿵! 곁의 적 1 피해, 밀쳐요", 4],
 	["코끼리", "elephant", 60, "하트 4칸, 맞으면 충격파로 곁의 적 1 피해", 5],
 	["병정", "soldier", 0, "적을 못 맞힌 돌진이 끝나면 유도탄 1발", 6],
-	["덤프트럭", "truck", 100, "착지하면 탄환 3발 막는 블록, 코인 +25%", 7]]
+	["덤프트럭", "truck", 100, "착지하면 탄환 3발 막는 블록, 코인 +25%", 7],
+	["펭귄", "penguin", 80, "맞힌 적을 0.8초 얼려요", 8],
+	["토끼", "bunny", 120, "착지하면 곁의 적 1명을 걷어차 1 피해", 9],
+	["거북이", "turtle", 150, "웨이브마다 공격 1번을 등껍질이 막아요", 10],
+	["캥거루", "kangaroo", 0, "맞힌 적을 날려요, 벽에 꽝 1 피해", 11],
+	["문어", "octopus", 0, "한 돌진에 3명째 맞히면 먹물! 곁의 적 1 피해", 12],
+	["흔들목마", "horse", 0, "돌진 1회, 2명 맞히고 착지하면 바로 다시 차요", 13],
+	["마트료시카", "matryoshka", 0, "하트 2칸, 잃은 하트마다 돌진 +1, 충전 15% 빨라요", 14]]
+## The penguin's chill: how long a struck foe stands frozen (no steps, no attack). Bosses only wait.
+const CHILL := .8
+## The bunny's kick on landing: reach and damage.
+const KICK_R := 110.0
+const KICK_HIT := 1
+## The kangaroo's punch: how far a struck foe flies, and the damage if it would fly into a wall.
+const PUNCH_PUSH := 56.0
+const PUNCH_WALL := 1
+## The octopus's ink on the third hit of a dash: reach, damage, how much later the foes attack.
+const INK_AT := 3
+const INK_R := 90.0
+const INK_HIT := 1
+const INK_WAIT := .6
+## The rocking horse's dash comes back at once after a dash that struck this many. With 1 it was never caught
+## (1.3 deaths to wave 20 against 7 to 23 for the others, tests/balance.tscn seeds 1-4).
+const ROCK_HITS := 2
+## A higher grade (capsule.gd POOL: 레어, 에픽, 전설) is also stronger, by a measured step: this share off the charge
+## time and off the skill gauge. 레어 has none, so the duck and the rule logs keep their numbers.
+## Hearts on top: the one lever the replay bot shows clearly (charge and gauge alone moved nothing, night-heroes2.md).
+const GRADE_HEARTS := [0, 1, 2]
+const GRADE_QUICK := [0.0, .08, .15]
+const GRADE_SKILL := [0.0, .1, .2]
+## The nesting doll: hearts, and for each heart lost a dash more and this much off the charge, up to DOLL_LAYERS.
+const DOLL_HEARTS := 2
+const DOLL_LAYERS := 2
+const DOLL_QUICK := .15
 ## The bear drops a heart every this many kills. It was 20, which kept the bear alive through almost any run.
 const BEAR_EVERY := 30
 ## How many foes the golem's first-hit lightning jumps to. 2 left the golem behind the other heroes.
@@ -98,9 +146,17 @@ const SKILLS := [
 	["대지 쿵", "넓게 쿵! 곁의 적 2 피해, 밀쳐요", 14],
 	["물줄기", "물줄기로 한 줄 2 피해, 탄환도 지워요", 14],
 	["일제 사격", "유도탄 12발, 적 6명에게 2발", 12],
-	["와르르", "곁의 적에게 블록 2 피해, 큰 블록 더미", 14]]
+	["와르르", "곁의 적에게 블록 2 피해, 큰 블록 더미", 14],
+	["눈보라", "곁의 적 2 피해, 2.5초 얼려요", 14],
+	["깡충깡충", "다음 돌진에 맞힌 적마다 돌진 +1", 12],
+	["등껍질", "5초 동안 탄환을 막고 끝나면 곁의 적 2 피해", 14],
+	["원투 펀치", "앞쪽 부채꼴 3 피해, 멀리 날려요", 14],
+	["먹물 대포", "먹물 8방향, 맞은 적 2 피해", 12],
+	["회전목마", "6초 동안 목마 3마리가 돌며 1 피해", 16],
+	["인형 셋", "가장 튼튼한 적 3명에게 3 피해", 16]]
 ## Each skill's colour on the field and on its button.
-const SKILL_INK := ["#7fd0ff", "#ffb35c", "#ff8f7e", "#8fb8ff", "#9fe36b", "#5fc4ff", "#ff7a6b", "#ffd45c"]
+const SKILL_INK := ["#7fd0ff", "#ffb35c", "#ff8f7e", "#8fb8ff", "#9fe36b", "#5fc4ff", "#ff7a6b", "#ffd45c",
+	"#bfeaff", "#ffb8d0", "#8ed98a", "#ffa25c", "#c99cff", "#ffd88a", "#ff9a8a"]
 ## Skill numbers. Splash: reach and damage per wall bounce.
 const SPLASH_R := 90.0
 const SPLASH_HIT := 2
@@ -138,6 +194,35 @@ const RAIN_FOES := 8
 const RAIN_HIT := 2
 const RAIN_PILE := 4
 const RAIN_STAY := 8.0
+## The penguin's blizzard: reach, damage, how long the foes stay frozen.
+const SNOW_R := 150.0
+const SNOW_HIT := 2
+const SNOW_CHILL := 2.5
+## The turtle's shell: seconds it holds, reach that stops shots, the burst at its end.
+const SHELL_TIME := 5.0
+const SHELL_R := 64.0
+const SHELL_BURST_R := 120.0
+const SHELL_HIT := 2
+## The kangaroo's punch: reach, half the fan's opening, damage, throw.
+const FAN_LONG := 200.0
+const FAN_HALF := .62
+const FAN_HIT := 3
+const FAN_PUSH := 95.0
+## The octopus's ink shots: how many, each one's damage, speed.
+const INK_SHOTS := 8
+const INK_SHOT_HIT := 2
+const INK_SPEED := 330.0
+## The carousel: seconds, ponies, how far out, how fast they turn, damage, and how soon the same foe is hit again.
+const RIDE_TIME := 6.0
+const RIDE_PONIES := 3
+const RIDE_R := 74.0
+const RIDE_TURN := 4.2
+const RIDE_HIT := 1
+const RIDE_GAP := .5
+## The nesting doll's three dolls: how many, damage, flight time.
+const DOLLS := 3
+const DOLL_HIT := 3
+const DOLL_FLY := .4
 ## The golden teeth: how long it stays, how fast it runs, what it pays.
 const GOLD_STAY := 7.0
 const GOLD_SPEED := 92.0
@@ -182,7 +267,8 @@ const KING_RING_FROM := 25
 ## The big train's track: legs of a run, how long the track stays, and how near counts as standing on it.
 const LOOP_LEGS := 3
 const TRACK_LIFE := 3.2
-const TRACK_W := 15.0
+## The hero's middle within TRACK_W of the laid line hurts. art.gd track_art draws the rails 2 x TRACK_W wide.
+const TRACK_W := 24.0
 ## Traps on the floor: each counts down in the open, then goes off once.
 const SPIT_R := 34.0
 const RING_R := 30.0
@@ -252,8 +338,10 @@ class Bomb extends Pt:
 	var fuse := 0.0
 	var r := 0.0
 	var n := 0
-	## A lightning link runs from here to this point.
+	## A lightning link runs from here to this point. A nesting doll flies from this point.
 	var to: Pt
+	## The foe a nesting doll flies at: it lands on that foe wherever it went.
+	var foe: Foe
 
 
 class Timed extends Pt:
@@ -281,7 +369,7 @@ class Track extends Pt:
 	var bx := 0.0
 	var by := 0.0
 	var t := 3.2
-	var w := 15.0
+	var w := 24.0
 	var arm := 0.0
 	var why := ""
 	var ember := false
@@ -319,6 +407,8 @@ class Foe extends Pt:
 	var rush: Aim
 	var rounds := 0
 	var dazed := 0.0
+	## Frozen by the penguin for this many more seconds: no steps and no attack.
+	var chill := 0.0
 	## A hero skill throws it back: speed now, and how long the slide lasts.
 	var slide: Pt
 	var slide_t := 0.0
@@ -382,6 +472,8 @@ class Shot extends Pt:
 	var magic := false
 	## A homing star's damage.
 	var power := 1
+	## The octopus's ink: flies straight and costs power.
+	var ink := false
 	var dead := false
 	## The tin can's lid: how far it still flies out, then it turns for home.
 	var back := 0.0
@@ -531,6 +623,8 @@ class Clone extends Pt:
 class Fire:
 	var segs: Array[Seg] = []
 	var t := 2.2
+	## The whole time it burns, so the flames know how far along they are.
+	var life := 2.2
 	var hit := {}
 	var flames: Array = []
 	var planted := false
@@ -635,6 +729,8 @@ var show_title := true
 ## Capsule draws in a row with no hero, all draws ever, the last day attendance paid,
 ## the highest boss wave whose first clear paid diamonds, and diamonds this run.
 var pity := 0
+## Capsule draws in a row with no 전설 (capsule.legend in the save).
+var legend_pity := 0
 var draws := 0
 var attend_day := 0
 var boss_paid := 0
@@ -663,6 +759,7 @@ const TALENT_REACH := 3.5
 var talents: Array = [0, 0, 0, 0, 0, 0, 0]
 ## Treasures (src/treasure.gd): copies held by index, the ones worn, the draw's pity and count, and star gifts taken.
 const Treasure := preload("res://src/treasure.gd")
+const Capsule := preload("res://src/capsule.gd")
 var tre_have: Array = []
 var tre_on: Array = []
 var tre_pity := 0
@@ -706,7 +803,7 @@ var life_chests := 0
 ## The most augment pairs held at once in any run.
 var best_pairs := 0
 ## The furthest wave each hero has reached.
-var hero_best: Array = [0, 0, 0, 0, 0, 0, 0, 0]
+var hero_best: Array = per_hero(0)
 const HERO_GOAL := 10
 const HERO_PRIZE := 30
 ## Hero mastery: each hero's own XP from its finished runs, levels 1 to 10. Saved as "mastery", keyed by the
@@ -745,11 +842,26 @@ const MASTERY_SKILL := [["벽에 튕기면 타격 +1 피해 더", "벽에 튕기
 	["쿵 범위 +15%", "쿵 범위 +30%"],
 	["충격파 범위 +15%", "충격파 피해 +1"],
 	["유도탄 2발", "유도탄 3발"],
-	["블록 4개", "블록이 8초 남아요"]]
-var mastery: Array = [0, 0, 0, 0, 0, 0, 0, 0]
+	["블록 4개", "블록이 8초 남아요"],
+	["얼림 +0.3초", "얼림 +0.6초"],
+	["발차기 범위 +15%", "발차기 2명"],
+	["막으면 곁의 적 1 피해", "웨이브마다 2번 막아요"],
+	["날리기 +20%", "벽에 꽝 2 피해"],
+	["먹물 범위 +15%", "먹물 피해 +1"],
+	["충전 0.05초 빨라요", "충전 0.1초 빨라요"],
+	["인형마다 충전 18% 빨라요", "인형마다 충전 21% 빨라요"]]
+var mastery: Array = per_hero(0)
 ## Each hero's level (1 to LEVEL_MAX) and the shards it holds. Saved as "hero_lv" and "shards", keyed by sprite id.
-var hero_lv: Array = [1, 1, 1, 1, 1, 1, 1, 1]
-var hero_shards: Array = [0, 0, 0, 0, 0, 0, 0, 0]
+var hero_lv: Array = per_hero(1)
+var hero_shards: Array = per_hero(0)
+
+
+## One value for each hero, in CAST order.
+static func per_hero(v: Variant) -> Array:
+	var out := []
+	out.resize(CAST.size())
+	out.fill(v)
+	return out
 ## The last level-up in the shop: hero, the level reached, diamonds it gave, when.
 var level_pop: Dictionary = {}
 ## This run's shards once it ended: hero, shards gained, shards before and after, coins from shards past the top
@@ -878,6 +990,14 @@ var armed := false
 var bombs: Array[Bomb] = []
 var skill_uses := 0
 var skill_lit := -9.0
+## Blows the turtle's shell can still take this wave, and how long its skill shell still holds.
+var shell_left := 0
+var shell_t := 0.0
+## The rocking horse's carousel: how long it still turns, and when each foe may be hit by it again.
+var ride_t := 0.0
+var ride_next := {}
+## The kangaroo's last punch fan, for the picture: angle, start and when.
+var fan_fx := {}
 ## How far the armed plane has flown since its last bomb.
 var bomb_run := 0.0
 ## The elephant's last jet, for the picture: angle, start and when.
@@ -999,7 +1119,7 @@ func slots_at(lv: int, who: int) -> int:
 
 
 func slots() -> int:
-	return slots_now(talent("dash"))
+	return slots_now(talent("dash")) + layers()
 
 
 ## The dashes this run would have at workshop dash level lv.
@@ -1009,11 +1129,21 @@ func slots_now(lv: int) -> int:
 
 ## lv is the workshop's charge level.
 func delay_at(lv: int, who: int) -> float:
-	return BASE_COOLDOWN[who] * (1 - TALENT_CHARGE * lv) * (RELIC_SLOW if relic(RELIC_HEART) else 1.0)
+	return base_delay(who) * (1 - TALENT_CHARGE * lv) * (RELIC_SLOW if relic(RELIC_HEART) else 1.0)
+
+
+## A hero's own charge time: its grade takes a share off, the rocking horse's mastery boosts a little more.
+func base_delay(who: int) -> float:
+	return (BASE_COOLDOWN[who] - (.05 * skill_boost(who) if CAST[who][4] == 13 else 0.0)) * (1 - GRADE_QUICK[Capsule.grade_of_hero(who)])
+
+
+## The skill gauge a hero fills, its grade's share off, in whole hits.
+func skill_need_of(who: int) -> int:
+	return roundi(SKILLS[who][2] * (1 - GRADE_SKILL[Capsule.grade_of_hero(who)]))
 
 
 func delay() -> float:
-	return delay_now(talent("charge"))
+	return delay_now(talent("charge")) * (1 - doll_quick() * layers())
 
 
 ## The charge time this run would have at workshop charge level lv, with the day and the twist.
@@ -1180,6 +1310,58 @@ func refill_hit(n: int) -> bool:
 ## Extra damage on the duck's hit after a wall.
 func bank_bonus() -> int:
 	return skill_boost()
+
+
+## The penguin's chill on a struck foe: 0.3 s longer at each boost.
+func chill_time() -> float:
+	return CHILL + .3 * skill_boost()
+
+
+## The bunny's landing kick: reach, and how many foes at mastery 10.
+func kick_r() -> float:
+	return KICK_R * (1.15 if skill_boost() else 1.0)
+
+
+func kick_count() -> int:
+	return 2 if skill_boost() > 1 else 1
+
+
+## Blows the turtle's shell takes each wave.
+func shell_blocks() -> int:
+	return 2 if skill_boost() > 1 else 1
+
+
+## The kangaroo's punch: how far, and the damage into a wall.
+func punch_push() -> float:
+	return PUNCH_PUSH * (1.2 if skill_boost() else 1.0)
+
+
+func punch_wall() -> int:
+	return PUNCH_WALL + (1 if skill_boost() > 1 else 0)
+
+
+## The octopus's ink burst.
+func ink_r() -> float:
+	return INK_R * (1.15 if skill_boost() else 1.0)
+
+
+func ink_hit() -> int:
+	return INK_HIT + (1 if skill_boost() > 1 else 0)
+
+
+## The nesting doll's lost hearts that count: each one is a dash more and a quicker charge. 0 for other heroes.
+func layers() -> int:
+	return clampi(cap - hp, 0, DOLL_LAYERS) if power() == 14 else 0
+
+
+func doll_quick() -> float:
+	return DOLL_QUICK + .03 * skill_boost()
+
+
+## Where the carousel's pony k is now.
+func ride_spot(k: int) -> Pt:
+	var a := time * RIDE_TURN + k * TAU / RIDE_PONIES
+	return Pt.new(p.x + cos(a) * RIDE_R, p.y + sin(a) * RIDE_R)
 
 
 ## Mastery XP this run earns: waves reached in it, kills and star goals.
@@ -1716,6 +1898,7 @@ func load_save() -> void:
 	read_treasure(v.get("treasure"))
 	if v.get("capsule") is Dictionary:
 		pity = mini(whole(v.capsule.get("pity")), 9)
+		legend_pity = mini(whole(v.capsule.get("legend")), 49)
 		draws = whole(v.capsule.get("draws"))
 	best = whole(v.get("best"))
 	high = whole(v.get("high"))
@@ -1895,7 +2078,7 @@ func save() -> void:
 	if account:
 		data.login = account
 	data.plays = plays
-	data.capsule = {"pity": pity, "draws": draws}
+	data.capsule = {"pity": pity, "draws": draws, "legend": legend_pity}
 	data.talents = {}
 	for i in TALENTS.size():
 		data.talents[TALENTS[i][0]] = talents[i]

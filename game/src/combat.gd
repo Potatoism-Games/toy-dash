@@ -50,16 +50,22 @@ func start(kit := {}) -> void:
 	jet = {}
 	cast_t = -9.0
 	skill_uses = 0
+	shell_left = 0
+	shell_t = 0.0
+	ride_t = 0.0
+	ride_next = {}
+	fan_fx = {}
 	traps = []
 	tracks = []
 	items = []
 	hp_time = 0
 	# Three hearts to start, so every hit counts. Workshop hearts and run picks add more.
-	cap = (4 if power() == 5 else 3) + talent("heart")
+	cap = (4 if power() == 5 else DOLL_HEARTS if power() == 14 else 3) + GRADE_HEARTS[Capsule.grade_of_hero(hero)] + talent("heart")
 	hp = cap
 	score = 0
 	room = 0
 	swipes = 0
+	run_hits = 0
 	kills = 0
 	dodges = 0
 	dodge_at = -9.0
@@ -186,6 +192,9 @@ func next_wave() -> void:
 	room += 1
 	wave_hurt = false
 	tre_wave()
+	# The turtle's shell is ready again each wave.
+	if power() == 10:
+		shell_left = shell_blocks()
 	if room % CHAPTER_WAVES == 1:
 		chapter_from = run_time
 		# The dash count of a new chapter's twist counts from its first wave.
@@ -542,6 +551,9 @@ func rest_now() -> void:
 	pools = []
 	quakes = []
 	piles = []
+	shell_t = 0.0
+	ride_t = 0.0
+	ride_next = {}
 	traps = []
 	tracks = []
 	shots = []
@@ -705,6 +717,25 @@ func tre_pop(e: Foe) -> void:
 
 
 ## A blow about to cost a heart. The bubble takes it instead and pops. True when it was taken.
+## The turtle's shell takes the blow, once a wave (twice at mastery 10). At mastery 5 it knocks the close foes.
+func _shell_block() -> bool:
+	if power() != 10 or shell_left <= 0:
+		return false
+	shell_left -= 1
+	inv = .85
+	hp_time = 2
+	act("ring", p.x, p.y, {"col": SKILL_INK[10], "r": 58.0})
+	act("ring", p.x, p.y, {"col": "#fffbe6", "r": 38.0, "delay": .05})
+	act("dust", p.x, p.y)
+	note("등껍질이 막았어요", SKILL_INK[10])
+	beep(240, 120, .12, .05)
+	if skill_boost():
+		for e in foes:
+			if e.h > 0 and span(p, e) < 90 + e.r:
+				harm(e, 1, p)
+	return true
+
+
 func tre_block() -> bool:
 	if not tre_bubble:
 		return false
@@ -1425,9 +1456,10 @@ func hurt(moving: bool, why := "알 수 없는 공격", src: Pt = null, poison :
 		chime([880, 1175], .04, .025)
 	if moving or phase > 0 or inv > 0 or hp <= 0:
 		return
-	if tre_block():
+	if tre_block() or _shell_block():
 		return
 	hp -= 1
+	run_hits += 1
 	buzz(70)
 	wave_hurt = true
 	hp_time = 2
@@ -1698,6 +1730,20 @@ func hero_hit(e: Foe) -> void:
 		for o: Foe in close.slice(0, zap_count()):
 			add_fx("bolt", e.x, e.y).to = Pt.new(o.x, o.y)
 			harm(o, 1, e)
+	if power() == 8:
+		freeze(e, chill_time())
+	if power() == 11:
+		_punch(e, p, punch_push(), punch_wall())
+	if power() == 12 and dash.contacts == INK_AT:
+		_ink(e)
+	# The armed bunny: every foe the dash strikes gives a dash back.
+	if armed and hero == 9 and charges < slots():
+		charges += 1
+		charge_pulse = .16
+		if charges == slots():
+			refill = 0
+		act("ring", p.x, p.y, {"col": SKILL_INK[9], "r": 44.0})
+		chime([784, 1175], .04, .03)
 
 
 func finish_dash() -> void:
@@ -1728,8 +1774,8 @@ func finish_dash() -> void:
 		o.segs = d.history
 		# What this dash already struck does not burn on the same pass.
 		o.hit = d.hit.duplicate()
-		if evo(2):
-			o.t = BLAZE_LIFE
+		o.t = BLAZE_LIFE if evo(2) else FIRE_LIFE
+		o.life = o.t
 		fires.append(o)
 
 
@@ -1749,21 +1795,9 @@ func _dash_kill(e: Foe) -> void:
 		if evo(4):
 			_pop_again(fell, 1)
 	if levels[15]:
-		var from: Foe = e
-		var done := {e: true}
-		for j in levels[15]:
-			var next: Foe = null
-			for o in foes:
-				if o.h > 0 and not done.has(o) and span(o, from) < ARC_REACH and (not next or span(o, from) < span(next, from)):
-					next = o
-			if not next:
-				break
-			done[next] = true
-			add_fx("bolt", from.x, from.y).to = Pt.new(next.x, next.y)
-			harm(next, base_damage(), from)
-			from = next
+		var done := _arc(e)
 		if done.size() > 1:
-			chime([1319, 1760, 2093].slice(0, done.size() - 1), .03, .03)
+			chime([1319, 1760, 2093].slice(0, mini(3, done.size() - 1)), .03, .03)
 
 
 ## The fireworks twist: any toy that falls bursts and knocks 1 off those next to it. What that knocks out bursts
@@ -1798,21 +1832,34 @@ func _pop_again(fell: Array, depth: int) -> void:
 		_pop_again(more, depth + 1)
 
 
-## The lightning evolution: a hit that does not kill still sends the chain on.
-func _arc(e: Foe) -> void:
+## 연쇄 번개, from a dash kill and (the evolution) from any hit: levels[15] jumps, each to the nearest enemy whose
+## edge is within BOLT_REACH. The bolt is BOLT_W wide and hits what it crosses on the way too, once a chain.
+## Returns every enemy the chain reached, e first.
+func _arc(e: Foe) -> Dictionary:
 	var from: Foe = e
 	var done := {e: true}
 	for j in levels[15]:
 		var next: Foe = null
 		for o in foes:
-			if o.h > 0 and not done.has(o) and span(o, from) < ARC_REACH and (not next or span(o, from) < span(next, from)):
+			if o.h > 0 and not done.has(o) and span(o, from) < BOLT_REACH + o.r and (not next or span(o, from) < span(next, from)):
 				next = o
 		if not next:
 			break
 		done[next] = true
-		add_fx("bolt", from.x, from.y).to = Pt.new(next.x, next.y)
+		var bolt := add_fx("bolt", from.x, from.y)
+		bolt.to = Pt.new(next.x, next.y)
+		bolt.size = BOLT_W
+		var d := span(from, next)
+		var crossed := []
+		for o in foes:
+			if o.h > 0 and not done.has(o) and d > .5 and near(o, from, next, d) < BOLT_W / 2 + o.r:
+				crossed.append(o)
 		harm(next, base_damage(), from)
+		for o: Foe in crossed:
+			done[o] = true
+			harm(o, base_damage(), from)
 		from = next
+	return done
 
 
 func pop_damage() -> int:
@@ -3132,7 +3179,7 @@ func _step_puzzles(dt: float) -> void:
 			if e.h <= 0 or trail.hit.has(e) or time - e.burnt < FIRE_GAP:
 				continue
 			for s in trail.segs:
-				if s.foe == e and s.kind == "enemy" or near(e, s.a, s.b, s.d) < e.r + 5:
+				if s.foe == e and s.kind == "enemy" or near(e, s.a, s.b, s.d) < e.r + FIRE_EDGE:
 					trail.hit[e] = true
 					e.burnt = time
 					harm(e, 2 if evo(2) else 1, s.a)
@@ -3406,6 +3453,15 @@ func _land() -> void:
 	# A soldier's dash that struck no one ends in a homing volley. The dump truck tips its blocks where it stops.
 	if power() == 6 and not dash.contacts:
 		shoot(volley())
+	# The bunny kicks the closest foes where it lands. The rocking horse rocks straight back after a dash that struck ROCK_HITS.
+	if power() == 9:
+		_kick()
+	if power() == 13 and dash.contacts >= ROCK_HITS and charges < slots():
+		charges = slots()
+		refill = 0
+		charge_pulse = .16
+		act("ring", p.x, p.y, {"col": SKILL_INK[13], "r": 40.0})
+		chime([659, 988], .04, .03)
 	if power() == 7:
 		var pile := Pile.new(p.x, p.y)
 		pile.n = pile_blocks()
@@ -3479,6 +3535,10 @@ func _step_foe(e: Foe, dt: float, moving: bool) -> void:
 		e.pop -= dt
 	if e.enter > 0:
 		e.enter -= dt
+	# Frozen by the penguin: it neither steps nor counts down to its attack.
+	if e.chill > 0:
+		e.chill -= dt
+		return
 	if e.form:
 		_form_step(e, dt, moving)
 		return
@@ -3555,11 +3615,11 @@ func _step_shots(dt: float, moving: bool) -> void:
 			for e in foes:
 				if e.h > 0 and span(o, e) < e.r + 8:
 					o.dead = true
-					harm(e, o.power if o.magic else mirror_damage(), Pt.new(o.x - o.vx * dt, o.y - o.vy * dt))
+					harm(e, o.power if o.magic or o.ink else mirror_damage(), Pt.new(o.x - o.vx * dt, o.y - o.vy * dt))
 					impact(o.x, o.y, 2, GOLD)
 					break
 			continue
-		if piles.size() and _stopped(o):
+		if (piles.size() or shell_t > 0) and _stopped(o):
 			continue
 		if span(o, p) >= 18:
 			continue
@@ -3603,6 +3663,11 @@ func throw(e: Foe, from: Pt, d: float, wait: float) -> void:
 
 ## A dump truck block takes the shot.
 func _stopped(o: Shot) -> bool:
+	if shell_t > 0 and span(o, p) < SHELL_R:
+		o.dead = true
+		act("ring", o.x, o.y, {"col": SKILL_INK[10], "r": 16.0})
+		beep(620, 300, .04, .02)
+		return true
 	for b in piles:
 		if b.n > 0 and span(o, b) < PILE_R:
 			b.n -= 1
@@ -3618,6 +3683,8 @@ func _stopped(o: Shot) -> bool:
 ## After the enemies and shots have moved: block piles age, and the elephant stamps back once it was hurt.
 func _hero_step(dt: float) -> void:
 	_skill_step(dt)
+	_shell_step(dt)
+	_ride_step(dt)
 	for b in piles:
 		b.t -= dt
 		b.age += dt
@@ -3640,7 +3707,7 @@ func _hero_step(dt: float) -> void:
 
 ## The gauge points the chosen hero's skill needs.
 func skill_need() -> float:
-	return float(SKILLS[hero][2])
+	return float(skill_need_of(hero))
 
 
 func skill_ready() -> bool:
@@ -3690,6 +3757,21 @@ func use_skill() -> void:
 			beep(300, 900, .2, .05)
 		7:
 			_rain()
+		8:
+			_snow()
+		9:
+			armed = true
+			note(SKILLS[9][0] + "  다음 돌진에", SKILL_INK[9])
+		10:
+			_shell()
+		11:
+			_fan()
+		12:
+			_ink_cannon()
+		13:
+			_ride()
+		14:
+			_dolls()
 	# The hero's own pose and burst (effects.gd), or the old ring until its art is there.
 	cast_begin()
 
@@ -3838,6 +3920,158 @@ func _rain() -> void:
 	beep(160, 80, .3, .06)
 
 
+## Frozen in place for t seconds: no steps and no attack. A boss or a big foe only puts its attack off by half that.
+func freeze(e: Foe, t: float) -> void:
+	if e.h <= 0:
+		return
+	if e.type == 4 or e.guard or e.form or e.gold:
+		e.t += t * .5
+		return
+	e.chill = maxf(e.chill, t)
+
+
+## The kangaroo's punch: the foe flies d px away from the blow. If a wall stops it short it takes wall_hit.
+func _punch(e: Foe, from: Pt, d: float, wall_hit: int) -> void:
+	if e.h <= 0 or e.type == 4 or e.guard or e.form:
+		return
+	var far := maxf(1.0, span(e, from))
+	var free := Pt.new(e.x + (e.x - from.x) / far * d, e.y + (e.y - from.y) / far * d)
+	var q := Pt.new(free.x, free.y)
+	keep(q, body_pad(e, 6))
+	throw(e, from, d, 0.0)
+	if wall_hit > 0 and span(q, free) > d * .3:
+		_bomb("wall", q.x, q.y, .16, e.r + 10, wall_hit)
+
+
+## The octopus's ink where its third hit of a dash lands: the close foes are hurt and attack later.
+func _ink(e: Foe) -> void:
+	var at := Pt.new(e.x, e.y)
+	for o in foes:
+		if o.h > 0 and span(at, o) < ink_r() + o.r:
+			if o != e:
+				harm(o, ink_hit(), at)
+			o.t += INK_WAIT
+	act("ring", at.x, at.y, {"col": SKILL_INK[12], "r": ink_r()})
+	act("splash", at.x, at.y)
+	beep(260, 90, .14, .04)
+
+
+## The bunny kicks the closest foe (two at mastery 10) where it lands.
+func _kick() -> void:
+	var close := foes.filter(func(o: Foe) -> bool: return o.h > 0 and span(o, p) < kick_r() + o.r)
+	if close.is_empty():
+		return
+	close.sort_custom(func(a: Foe, b: Foe) -> bool: return span(a, p) < span(b, p))
+	for o: Foe in close.slice(0, kick_count()):
+		harm(o, KICK_HIT, p)
+		throw(o, p, 30, 0)
+		act("ring", o.x, o.y, {"col": SKILL_INK[9], "r": o.r * 1.8})
+	act("dust", p.x, p.y)
+	beep(380, 160, .1, .04)
+
+
+## The penguin's blizzard: the close foes are hurt and frozen.
+func _snow() -> void:
+	var at := Pt.new(p.x, p.y)
+	for e in foes:
+		if e.h > 0 and span(at, e) < SNOW_R + e.r:
+			harm(e, SNOW_HIT, at)
+			freeze(e, SNOW_CHILL)
+	act("ring", at.x, at.y, {"col": SKILL_INK[8], "r": SNOW_R})
+	act("ring", at.x, at.y, {"col": "#ffffff", "r": SNOW_R * .7, "delay": .06})
+	act("ring", at.x, at.y, {"col": SKILL_INK[8], "r": SNOW_R * 1.1, "delay": .12})
+	for k in 6:
+		var a := k * TAU / 6
+		act("splash", at.x + cos(a) * SNOW_R * .6, at.y + sin(a) * SNOW_R * .6, {"delay": k * .03})
+	beep(1200, 500, .3, .04)
+	_skill_thud(1.2)
+
+
+## The turtle's shell: for SHELL_TIME it stops every enemy shot that comes close, then bursts.
+func _shell() -> void:
+	shell_t = SHELL_TIME
+	act("ring", p.x, p.y, {"col": SKILL_INK[10], "r": SHELL_R})
+	act("ring", p.x, p.y, {"col": "#fffbe6", "r": SHELL_R * .7, "delay": .05})
+	beep(300, 600, .2, .05)
+	_skill_thud(.8)
+
+
+func _shell_step(dt: float) -> void:
+	if shell_t <= 0:
+		return
+	shell_t -= dt
+	if shell_t <= 0:
+		_bomb("shell", p.x, p.y, .01, SHELL_BURST_R, SHELL_HIT)
+
+
+## The kangaroo's one-two: a fan of punches towards the nearest foe. Each foe in it is hurt and flies.
+func _fan() -> void:
+	var a := jet_angle()
+	var at := Pt.new(p.x, p.y)
+	for e in foes:
+		if e.h <= 0:
+			continue
+		var d := span(at, e)
+		var off := absf(angle_difference(a, atan2(e.y - at.y, e.x - at.x)))
+		if d < FAN_LONG + e.r and (off < FAN_HALF or d < e.r + 24):
+			harm(e, FAN_HIT, at)
+			_punch(e, at, FAN_PUSH, punch_wall())
+	fan_fx = {"a": a, "x": at.x, "y": at.y, "t": time}
+	for i in 4:
+		var d := 50.0 + i * 45
+		act("ring", at.x + cos(a) * d, at.y + sin(a) * d, {"col": SKILL_INK[11], "r": 26.0 + i * 8, "delay": i * .04})
+	beep(180, 90, .2, .06)
+	_skill_thud(1.6)
+
+
+## The octopus's ink cannon: eight blobs straight out, round the hero.
+func _ink_cannon() -> void:
+	for j in INK_SHOTS:
+		var o := _shot(p, TAU * j / INK_SHOTS - PI / 2, INK_SPEED)
+		o.own = true
+		o.ink = true
+		o.power = INK_SHOT_HIT
+	act("splash", p.x, p.y)
+	act("ring", p.x, p.y, {"col": SKILL_INK[12], "r": 70.0})
+	beep(220, 120, .2, .05)
+	_skill_thud(.8)
+
+
+## The rocking horse's carousel: RIDE_PONIES ponies turn round it for RIDE_TIME. Each hurts a foe it meets,
+## the same foe again only after RIDE_GAP.
+func _ride() -> void:
+	ride_t = RIDE_TIME
+	ride_next = {}
+	beep(523, 784, .25, .04)
+
+
+func _ride_step(dt: float) -> void:
+	if ride_t <= 0:
+		return
+	ride_t -= dt
+	for k in RIDE_PONIES:
+		var q := ride_spot(k)
+		for e in foes:
+			if e.h > 0 and span(q, e) < 18 + e.r and time >= float(ride_next.get(e, -1.0)):
+				ride_next[e] = time + RIDE_GAP
+				harm(e, RIDE_HIT, q)
+				act("ring", e.x, e.y, {"col": SKILL_INK[13], "r": e.r * 1.6})
+				beep(880, 660, .05, .025)
+
+
+## The nesting doll sends its three smaller dolls at the toughest foes.
+func _dolls() -> void:
+	var targets := foes.filter(func(e: Foe) -> bool: return e.h > 0)
+	targets.sort_custom(func(a: Foe, b: Foe) -> bool: return a.h > b.h or a.h == b.h and span(a, p) < span(b, p))
+	var k := 0
+	for e: Foe in targets.slice(0, DOLLS):
+		_bomb("doll", e.x, e.y, DOLL_FLY + k * .08, 0, DOLL_HIT)
+		bombs[-1].to = Pt.new(p.x, p.y)
+		bombs[-1].foe = e
+		k += 1
+	beep(440, 880, .2, .04)
+
+
 ## The armed plane drops a bomb every BOMB_GAP of its dash.
 func _skill_trail(d: float) -> void:
 	if not armed or hero != 2:
@@ -3853,6 +4087,8 @@ func _skill_land() -> void:
 	if not armed:
 		return
 	armed = false
+	if hero == 9:
+		act("ring", p.x, p.y, {"col": SKILL_INK[9], "r": 50.0})
 	if hero == 0:
 		_splash(Pt.new(p.x, p.y))
 	elif hero == 2:
@@ -3868,8 +4104,14 @@ func _skill_step(dt: float) -> void:
 	var due := bombs.filter(func(b: Bomb) -> bool: return b.t <= 0)
 	bombs = bombs.filter(func(b: Bomb) -> bool: return b.t > 0)
 	for b: Bomb in due:
+		# A nesting doll lands on its own foe wherever that foe went.
+		if b.foe:
+			if b.foe.h > 0:
+				b.x = b.foe.x
+				b.y = b.foe.y
+				harm(b.foe, b.n, b.to)
 		for e in foes:
-			if b.n > 0 and e.h > 0 and span(b, e) < b.r + e.r:
+			if b.n > 0 and not b.foe and e.h > 0 and span(b, e) < b.r + e.r:
 				harm(e, b.n, b)
 				if b.kind == "slam":
 					throw(e, b, 30, .5)
@@ -3883,6 +4125,22 @@ func _skill_step(dt: float) -> void:
 				act("ring", b.x, b.y, {"col": SKILL_INK[7], "r": b.r * 1.6})
 				beep(260, 120, .08, .04)
 				_skill_thud(.4)
+			"shell":
+				act("ring", b.x, b.y, {"col": SKILL_INK[10], "r": b.r})
+				act("ring", b.x, b.y, {"col": "#fffbe6", "r": b.r * .65, "delay": .06})
+				act("dust", b.x, b.y)
+				beep(200, 70, .25, .07)
+				_skill_thud(1.4)
+			"doll":
+				act("ring", b.x, b.y, {"col": SKILL_INK[14], "r": 46.0})
+				act("dust", b.x, b.y)
+				beep(330, 140, .12, .05)
+				_skill_thud(.8)
+			"wall":
+				act("ring", b.x, b.y, {"col": SKILL_INK[11], "r": b.r * 1.8})
+				act("dust", b.x, b.y)
+				beep(150, 70, .1, .05)
+				_skill_thud(.5)
 			"slam":
 				act("ring", b.x, b.y, {"col": SKILL_INK[1], "r": b.r * 1.2})
 				act("dust", b.x, b.y)

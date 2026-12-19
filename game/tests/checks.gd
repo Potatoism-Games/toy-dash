@@ -686,9 +686,11 @@ func _ready() -> void:
 	_treasure()
 	_board_kit()
 	_board_online()
+	_board_guard()
 	_heroes()
 	_mastery()
 	_skills()
+	_heroes2()
 	_builds()
 	_chapters()
 	_bosses()
@@ -846,6 +848,82 @@ func _board_online() -> void:
 	clear()
 
 
+## The online board's guards: the name filter (src/names.gd), the run bounds (board.gd run_ok), both kept in step with
+## the rules file next to the project (../firestore.rules), and the cloud save when accounts switch on one device.
+func _board_guard() -> void:
+	clear()
+	var g := fresh()
+	var bad := ["시발", "시1발", "시 발", "씨.발", "ㅅㅂ", "ㅅ발", "ㅆㅂ", "ㅂㅅ", "ㅄ", "병1신", "븅신", "개새끼", "좆밥", "존나", "지랄", "섹스",
+		"FUCK", "f u c k", "fu_ck", "sh1t", "$hit", "ｓｈｉｔ", "ѕhit", "Bitch", "ass", "a55", "nigga", "운영자", "운 영 자", "관리자", "공식",
+		"Admin", "ADMIN1", "official", "GM", "GM감자", "gm_1", "dev", "넷마블", "ㅗㅗ", "ㅁㅊ"]
+	var good := ["감자", "탐험가", "수박", "사비", "시바견", "서버", "class", "grape", "title", "Ashton", "gmon", "devil", "model", "1004", "a1b2",
+		"하늘", "새벽", "Dino", "고양이", "바람돌이", "kkkk ㅋㅋ"]
+	var caught := bad.filter(func(n: String) -> bool: return g.name_bad(n))
+	var passed := good.filter(func(n: String) -> bool: return not g.name_bad(n))
+	expect("bad words, spaced, marked, digit, look-alike and jamo tricks, and official names are refused (%d/%d)" % [caught.size(), bad.size()], caught.size() == bad.size())
+	expect("clean names pass, 수박 and 사비 included (%d/%d)" % [passed.size(), good.size()], passed.size() == good.size())
+	put(BOARD, "{\"name\":\"감자\",\"runs\":[{\"name\":\"시1발\",\"score\":900,\"wave\":4,\"hero\":0}]}")
+	g.board_data = {}
+	expect("a bad name already on a board shows as the default name", g.board_open().runs[0].name == g.NOBODY and g.board_clean({"name": "ㅅㅂ", "score": 5.0, "hero": 0.0}).name == g.NOBODY)
+	g.board_rename("병 신")
+	expect("renaming to a bad name changes nothing", g.board_open().name == "감자")
+	var pay: Dictionary = g.board_payload({"name": "f.u.c.k", "score": 900, "wave": 4, "hero": 0,
+		"run": {"time": 50.0, "kills": 20, "dashes": 14, "hits": 2, "skills": 1, "coins": 80, "extra": 5}})
+	expect("a run goes up with its stats only, a bad old name as the default", pay.name == g.NOBODY and pay.run.time == 50 and pay.run.kills == 20
+		and pay.run.keys() == ["time", "kills", "dashes", "hits", "skills", "coins"] and not g.board_payload({"name": "a", "score": 1, "wave": 1, "hero": 0}).has("run"))
+	var Online := preload("res://src/online.gd")
+	expect("the game version goes with the stats", Online._versioned(pay).run.ver == Online.VERSION and not Online._versioned({"score": 1}).has("run"))
+	# A real run: its stats come from the fight.
+	g.begin_run()
+	g.score = 1234
+	g.room = 3
+	g.kills = 17
+	g.swipes = 9
+	g.run_hits = 2
+	g.skill_uses = 1
+	g.earned = 60
+	g.run_time = 41.7
+	g.board_submit()
+	expect("a finished run keeps its stats", g.board_run.run == {"time": 41, "kills": 17, "dashes": 9, "hits": 2, "skills": 1, "coins": 60})
+	g.start({})
+	expect("a new run counts hits from zero", g.run_hits == 0)
+	g.board_run = {}
+	g.score = 0
+	drop(g)
+	# The rules file says the same.
+	var rules_path := ProjectSettings.globalize_path("res://").path_join("../firestore.rules")
+	var rules := FileAccess.get_file_as_string(rules_path)
+	if rules.is_empty():
+		print("note  no rules file at ", rules_path, ": rule checks skipped")
+		return
+	var B := preload("res://src/board.gd")
+	var grab := func(pattern: String) -> PackedStringArray:
+		var m := RegEx.create_from_string(pattern).search(rules)
+		return m.strings.slice(1) if m else PackedStringArray()
+	var words: PackedStringArray = grab.call("\\.matches\\('\\.\\*\\(([^)]+)\\)\\.\\*'\\)")
+	var missed := Array(words[0].split("|") if words.size() else PackedStringArray()).filter(func(w: String) -> bool: return not B.name_bad(w))
+	expect("every word the rules refuse in a name, the game refuses first", words.size() == 1 and words[0].split("|").size() > 20 and missed.is_empty())
+	expect("the rules check only types and sizes, nothing from the score formula", not rules.contains("d.score <=") and not rules.contains("runs/") and rules.contains("d.score < 1000000000"))
+	var tool := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../tools/review_board.cjs"))
+	var salt := RegEx.create_from_string("const SUM_SALT = '([^']+)'").search(FileAccess.get_file_as_string("res://web/online.js"))
+	expect("the review tool and web/online.js use the same check sum and know this version", salt != null and tool.contains("const SUM_SALT = '%s'" % salt.strings[1])
+		and tool.contains("'%s'" % Online.VERSION))
+	# Two accounts on one phone: switching back and forth must not copy money from one to the other.
+	var phone := {"bank": 0.0, "dia": 0.0, "owned": [0.0]}
+	var acc_a := {"bank": 0.0, "dia": 0.0, "owned": [0.0]}
+	var acc_b := {"bank": 900.0, "dia": 5000.0, "owned": [0.0, 3.0]}
+	var on_b: Dictionary = Online.combine(phone, acc_b, true, "A", "B")
+	var on_a: Dictionary = Online.combine(on_b, acc_a, true, "B", "A")
+	expect("switching accounts on one phone gives each account its own save, nothing copied", on_b == acc_b and on_a.dia == 0.0 and on_a.bank == 0.0 and on_a.owned == [0.0])
+	var guest := {"bank": 300.0, "dia": 40.0, "owned": [0.0, 2.0]}
+	var joined: Dictionary = Online.combine(guest, {"bank": 100.0, "dia": 60.0, "owned": [0.0]}, true, "", "A")
+	expect("a guest save still joins an account once with nothing lost", joined.bank == 300.0 and joined.dia == 60.0 and joined.owned.has(2.0))
+	var same_acc: Dictionary = Online.combine({"bank": 10.0, "best": 9.0}, {"bank": 50.0, "best": 3.0}, true, "A", "A")
+	expect("the same account merges as before", same_acc.bank == 50.0 and same_acc.best == 9.0)
+	expect("a new account with an empty cloud gets this device's save", Online.combine(guest, {}, true, "B", "A") == guest)
+	clear()
+
+
 ## Treasures (src/treasure.gd): the save, the draw and its odds, slots and star gifts, and what each one does in a run.
 func _treasure() -> void:
 	clear()
@@ -946,31 +1024,31 @@ func _treasure() -> void:
 	# What each one does in a run.
 	g = _tre_run([[Tre.BIRD, 1]])
 	var e: Core.Foe = _foe(g, 210, 300, 5)
-	g.tre_step(3.9)
+	g.tre_step(Tre.LIST[Tre.BIRD][4][0] - .1)
 	var before: int = g.shots.size()
 	g.tre_step(.2)
 	expect("the bird fires a homing star on its clock", g.shots.size() == before + 1 and g.shots[-1].own and g.shots[-1].target == e and g.tre_tick == 0.0)
 	drop(g)
 	g = _tre_run([[Tre.BOMB, 1]])
 	g.tre_dash()
-	expect("the bomb is left where the dash begins", g.bombs.size() == 1 and g.bombs[0].x == g.p.x and g.bombs[0].r == 44.0 and g.bombs[0].n == 1)
+	expect("the bomb is left where the dash begins", g.bombs.size() == 1 and g.bombs[0].x == g.p.x and g.bombs[0].r == float(Tre.LIST[Tre.BOMB][4][0]) and g.bombs[0].n == Tre.LIST[Tre.BOMB][5][0])
 	drop(g)
 	g = _tre_run([[Tre.HAMMER, 3]])
 	e = _foe(g, g.p.x + 80, g.p.y, 5)
 	g.dash = Core.Dash.new()
-	g.dash.contacts = 2
+	g.dash.contacts = Tre.HAMMER_HITS - 1
 	g.tre_land()
-	expect("the hammer waits for three in one dash", e.h == 5)
-	g.dash.contacts = 3
+	expect("the hammer waits for %d in one dash" % Tre.HAMMER_HITS, e.h == 5)
+	g.dash.contacts = Tre.HAMMER_HITS
 	g.tre_land()
-	expect("three or more shake the floor", e.h == 3)
+	expect("that many or more shake the floor", e.h == 5 - Tre.LIST[Tre.HAMMER][5][2])
 	g.dash = null
 	drop(g)
 	g = _tre_run([[Tre.ROCKET, 1]])
 	var crown: Core.Foe = _foe(g, 210, 300, 0)
 	var near: Core.Foe = _foe(g, 260, 300, 5)
 	g.tre_pop(crown)
-	expect("the crown rocket bursts round a fallen crown", near.h == 3)
+	expect("the crown rocket bursts round a fallen crown", near.h == 5 - Tre.LIST[Tre.ROCKET][5][0])
 	drop(g)
 	g = _tre_run([[Tre.THUNDER, 1]])
 	var hit: Core.Foe = _foe(g, 210, 300, 5)
@@ -980,10 +1058,11 @@ func _treasure() -> void:
 	var d: Core.Foe = _foe(g, 210, 200, 5)
 	g.tre_hit(hit)
 	g.tre_hit(hit)
-	expect("the wave's first hit sends thunder to the three closest, once", a.h == 4 and b.h == 4 and c.h == 4 and d.h == 5)
+	var zap: int = Tre.LIST[Tre.THUNDER][5][0]
+	expect("the wave's first hit sends thunder to the three closest, once", a.h == 5 - zap and b.h == 5 - zap and c.h == 5 - zap and d.h == 5)
 	g.tre_wave()
 	g.tre_hit(hit)
-	expect("the next wave's first hit sends it again", a.h == 3 and d.h == 5)
+	expect("the next wave's first hit sends it again", a.h == 5 - 2 * zap and d.h == 5)
 	drop(g)
 	g = _tre_run([[Tre.BUBBLE, 1]])
 	g.room = 1
@@ -1229,6 +1308,19 @@ func _variety() -> void:
 	g.inv = 0
 	g._step_traps(.016, true)
 	expect("standing on the track hurts, dashing over it does not", hurt_on and g.hp == hp0 - 1)
+	# The hurt band is TRACK_W either side of the line, which is how wide track_art draws the rails.
+	var dx: float = bit.by - bit.y
+	var dy: float = bit.x - bit.bx
+	var dl := Core.hypot(dx, dy)
+	var mid := Core.Pt.new((bit.x + bit.bx) / 2, (bit.y + bit.by) / 2)
+	g.p = Core.Pt.new(mid.x + dx / dl * (g.TRACK_W - 1), mid.y + dy / dl * (g.TRACK_W - 1))
+	g.inv = 0
+	g._step_traps(.016, false)
+	var edge_in: bool = g.hp == hp0 - 2
+	g.p = Core.Pt.new(mid.x - dx / dl * (g.TRACK_W + 1), mid.y - dy / dl * (g.TRACK_W + 1))
+	g.inv = 0
+	g._step_traps(.016, false)
+	expect("the track hurts within its drawn %d either side, not past it" % g.TRACK_W, edge_in and g.hp == hp0 - 2 and bit.w == g.TRACK_W)
 	for i in 260:
 		g._step_traps(.016, false)
 	expect("the track fades", g.tracks.is_empty())
@@ -1367,7 +1459,7 @@ func _balance() -> void:
 		for l in g.LIMIT[k]:
 			g.levels[k] = l
 			var stats: Array = g._aug_stats(k)
-			cards = cards and stats.size() > 0 and stats.all(func(s: Array) -> bool: return s[2] != "" and (l == 0 or s[1] != "" or s[0] in ["불길", "피해", "같은 적", "하트", "회복"]))
+			cards = cards and stats.size() > 0 and stats.all(func(s: Array) -> bool: return s[2] != "" and (l == 0 or s[1] != "" or s[0] in ["불길", "불길 폭", "거리", "피해", "하트", "회복"]))
 			cards = cards and g.AUG_LINES.has(k) and g.ICON_CELLS.has(k) and g.aug_ink(k).begins_with("#") and g.AUGMENTS[k] != ""
 		g.levels[k] = 0
 	expect("every augment has a name, a line, an icon and real numbers on its card", cards)
@@ -1413,6 +1505,20 @@ func _balance() -> void:
 	g.time += 2
 	g._step_puzzles(.016)
 	expect("a dash's own fire skips what the dash struck", e.h == 8)
+	# The burning band is FIRE_EDGE either side of the path, measured to the enemy's edge, as drawn and as the card says.
+	g.foes.clear()
+	var inside := _foe(g, 210, 300, 10)
+	inside.y = 300 + inside.r + g.FIRE_EDGE - 1
+	var outside := _foe(g, 260, 300, 10)
+	outside.y = 300 - outside.r - g.FIRE_EDGE - 1
+	var f4 := Core.Fire.new()
+	f4.segs = [_seg(100, 300, 320, 300)]
+	g.fires.clear()
+	g.fires.append(f4)
+	g.time += 2
+	g._step_puzzles(.016)
+	expect("fire burns within its band and not past it", inside.h == 9 and outside.h == 10)
+	expect("the fire card shows the band and life it burns with", g._aug_stats(14)[0][2] == "%.1f초" % g.FIRE_LIFE and g._aug_stats(14)[1][2] == str(roundi(g.FIRE_EDGE * 2)) and g.FIRE_EDGE >= 10)
 	g.fires.clear()
 	g.levels[14] = 0
 	# Stars: the start and wall bounces share one cap
@@ -1442,6 +1548,24 @@ func _balance() -> void:
 	g.bash(a, _seg(150, 300, 210, 300, "enemy", a))
 	var bolts: int = g.fx.filter(func(o) -> bool: return o.kind == "bolt").size()
 	expect("chain lightning jumps from a dash kill", a.h <= 0 and b.h == 10 - g.base_damage() and c.h == 10 - g.base_damage() and far.h == 10 and bolts == 2)
+	# Its reach runs to the next enemy's edge, the bolt is drawn BOLT_W wide, and what it crosses is hit too.
+	g.foes.clear()
+	g.levels[15] = 1
+	a = _foe(g, 100, 300, 1)
+	b = _foe(g, 100, 300, 10)
+	b.x = 100 + g.BOLT_REACH + b.r - 2
+	c = _foe(g, 100, 300, 10)
+	# Beside the target, a little farther than it, still under the drawn bolt's end.
+	c.x = b.x
+	c.y = 300 + g.BOLT_W / 2 + c.r - 3
+	far = _foe(g, 100, 300, 10)
+	far.y = 300 - g.BOLT_REACH - far.r - 2
+	g.dash = Core.Dash.new()
+	g.fx.clear()
+	g.bash(a, _seg(40, 300, 100, 300, "enemy", a))
+	var wide: Array = g.fx.filter(func(o) -> bool: return o.kind == "bolt")
+	expect("chain lightning reaches an edge %d away and hits what its bolt crosses" % g.BOLT_REACH, a.h <= 0 and b.h == 10 - g.base_damage() and c.h == 10 - g.base_damage() and far.h == 10 and wide.size() == 1 and wide[0].size == g.BOLT_W)
+	expect("the lightning card shows its reach", g._aug_stats(15)[1][2] == str(roundi(g.BOLT_REACH)))
 	g.levels[15] = 0
 	# Fireworks
 	g.foes.clear()
@@ -1545,21 +1669,29 @@ func _money() -> void:
 	drop(g)
 	g = fresh()
 	expect("diamonds, pity and boss clears survive a restart", g.dia == 77 and g.pity == 4 and g.draws == 13 and g.boss_paid == 15 and g.bank == 345)
+	expect("an old save without the 전설 count starts it at 0", g.legend_pity == 0)
 	var saved: Variant = g.read_json(SAVE)
 	expect("coins keep the old save name", saved is Dictionary and saved.bank == 345 and saved.dia == 77)
 	drop(g)
-	put(SAVE, "{\"dia\":-3,\"capsule\":{\"pity\":44,\"draws\":\"x\"},\"attend\":null,\"boss_dia\":2.5}")
+	put(SAVE, "{\"dia\":-3,\"capsule\":{\"pity\":44,\"draws\":\"x\",\"legend\":999},\"attend\":null,\"boss_dia\":2.5}")
 	g = fresh()
-	expect("broken diamond fields read as safe values", g.dia == 0 and g.pity == Cap.PITY - 1 and g.draws == 0 and g.attend_day == 0 and g.boss_paid == 0)
+	expect("broken diamond fields read as safe values", g.dia == 0 and g.pity == Cap.PITY - 1 and g.legend_pity == Cap.PITY_LEGEND - 1 and g.draws == 0 and g.attend_day == 0 and g.boss_paid == 0)
+	g.legend_pity = 12
+	g.save()
 	drop(g)
-	# The split: the duck is free, four heroes for coins, four from the capsule only.
+	g = fresh()
+	expect("the 전설 count survives a restart", g.legend_pity == 12 and g.read_json(SAVE).capsule.legend == 12)
+	g.legend_pity = 0
+	drop(g)
+	# The split: the duck is free, the other 레어 heroes for coins, every 에픽 and 전설 from the capsule only.
 	clear()
 	g = fresh()
 	var coin_heroes := []
 	for i in g.CAST.size():
 		if g.CAST[i][2] > 0:
 			coin_heroes.append(i)
-	expect("coin heroes and capsule heroes split the cast", coin_heroes == [1, 5, 7] and Cap.HEROES == [2, 6, 4, 3] and g.CAST[0][2] == 0)
+	expect("coin heroes and capsule heroes split the cast", coin_heroes == [1, 5, 7, 8, 9, 10] and Cap.HEROES == [2, 6, 4, 11, 12, 3, 13, 14] and g.CAST[0][2] == 0)
+	expect("the coin heroes are the 레어 ones, the capsule ones 에픽 and 전설", coin_heroes.all(func(h: int) -> bool: return Cap.grade_of_hero(h) == 0) and Cap.HEROES.all(func(h: int) -> bool: return Cap.grade_of_hero(h) >= 1))
 	var every := true
 	for h in Cap.HEROES:
 		every = every and g.CAST[h][2] == 0 and Cap.POOL.any(func(o: Array) -> bool: return o[0] == "hero" and o[1] == h)
@@ -1573,28 +1705,41 @@ func _money() -> void:
 	# Odds.
 	var total := 0.0
 	var sure := 0.0
+	var legend := 0.0
 	var grades := 0.0
 	for i in Cap.POOL.size():
 		total += Cap.percent(i)
 		sure += Cap.percent(i, true)
+		legend += Cap.percent(i, false, true)
 	for k in Cap.GRADES.size():
 		grades += Cap.grade_percent(k)
-	expect("the odds add to 100%", Cap.weight_sum(false) == 1000 and is_equal_approx(total, 100) and is_equal_approx(sure, 100) and is_equal_approx(grades, 100))
-	expect("the shown odds", Cap.percent(0) == 19 and Cap.percent(4) == 7 and Cap.percent(6) == 6 and Cap.percent(7) == 4 and is_equal_approx(Cap.percent(7, true), 400.0 / 24)
-		and Cap.grade_percent(0) == 76 and Cap.grade_percent(1) == 20 and Cap.grade_percent(2) == 4)
-	expect("every draw is a hero, every hero once, shards by grade", Cap.POOL.all(func(o: Array) -> bool: return o[0] == "hero") and Cap.POOL.map(func(o: Array) -> int: return o[1]).size() == 8
-		and range(8).all(func(h: int) -> bool: return Cap.POOL.filter(func(o: Array) -> bool: return o[1] == h).size() == 1) and Cap.SHARDS == [10, 20, 40])
-	expect("three tiers, blue, purple and gold", Cap.GRADES == ["일반", "에픽", "전설"] and Cap.SHEET == ["blue", "purple", "gold"] and Cap.GRADE_INK.size() == 3 and Cap.DUPE_COINS.size() == 3)
+	expect("the odds add to 100%, on a plain draw, the 에픽 pity draw and the 전설 pity draw", Cap.weight_sum(false) == 1000 and is_equal_approx(total, 100) and is_equal_approx(sure, 100) and is_equal_approx(legend, 100) and is_equal_approx(grades, 100))
+	var shown := {}
+	for i in Cap.POOL.size():
+		shown[g.CAST[Cap.POOL[i][1]][1]] = Cap.percent(i)
+	expect("the shown odds: 레어 11% each, 에픽 3.7%, 전설 1.5%", shown.duck == 11 and shown.penguin == 11 and shown.turtle == 11 and is_equal_approx(shown.plane, 3.7) and is_equal_approx(shown.octopus, 3.7)
+		and is_equal_approx(shown.robot, 1.5) and is_equal_approx(shown.matryoshka, 1.5) and Cap.grade_percent(0) == 77 and is_equal_approx(Cap.grade_percent(1), 18.5) and is_equal_approx(Cap.grade_percent(2), 4.5))
+	expect("on the 에픽 pity draw each 에픽 is 37 in 230 and each 전설 15 in 230; on the 전설 pity draw each 전설 is a third",
+		is_equal_approx(Cap.percent(7, true), 3700.0 / 230) and is_equal_approx(Cap.percent(12, true), 1500.0 / 230) and Cap.percent(0, true) == 0 and is_equal_approx(Cap.percent(12, false, true), 100.0 / 3) and Cap.percent(7, false, true) == 0)
+	expect("every draw is a hero, every hero once, shards by grade", Cap.POOL.all(func(o: Array) -> bool: return o[0] == "hero") and Cap.POOL.size() == g.CAST.size()
+		and range(g.CAST.size()).all(func(h: int) -> bool: return Cap.POOL.filter(func(o: Array) -> bool: return o[1] == h).size() == 1) and Cap.SHARDS == [10, 30, 70])
+	expect("7 레어, 5 에픽, 3 전설", Cap.grade_count(0) == 7 and Cap.grade_count(1) == 5 and Cap.grade_count(2) == 3)
+	expect("three tiers, blue, purple and gold", Cap.GRADES == ["레어", "에픽", "전설"] and Cap.SHEET == ["blue", "purple", "gold"] and Cap.GRADE_INK.size() == 3 and Cap.DUPE_COINS.size() == 3)
+	var per_hero := []
+	for i in Cap.POOL.size():
+		per_hero.append(Cap.percent(i) / 100 * Cap.SHARDS[Cap.POOL[i][3]])
+	expect("each hero gets about the same shards a draw, 1 to 1.2", per_hero.min() >= 1.0 and per_hero.max() <= 1.2)
 	var Rv := preload("res://art/ui/capsule/reveal/list.gd")
 	var art_ok: bool = Rv.SHEETS.has("machine") and Rv.SHEETS.has("machine_ten_a") and Rv.SHEETS.has("machine_ten_b")
 	for k in 3:
 		for name in ["cap_" + Cap.SHEET[k], "cap_%s_s" % Cap.SHEET[k], "pop_%d" % (k + 1)]:
 			art_ok = art_ok and Rv.SHEETS.has(name) and ResourceLoader.exists("res://art/ui/capsule/reveal/%s.webp" % name)
 	for o in Cap.POOL:
-		if o[0] == "hero":
+		if o[0] == "hero" and o[1] < 8:
 			var id: String = g.CAST[o[1]][1]
 			art_ok = art_ok and Rv.ANCHORS.has(id) and Rv.SHEETS.get("hero_" + id, {}).get("frames", 0) == 32 and Rv.SHEETS.has("hero_%s_s" % id)
-	expect("every tier and every hero in the capsule has its reveal art", art_ok)
+	expect("every tier and the first eight heroes have their reveal art", art_ok)
+	expect("the new heroes stand in their menu pose until they have one", range(8, g.CAST.size()).all(func(h: int) -> bool: return g.STAND_INS.has(g.CAST[h][1]) or Rv.SHEETS.has("hero_" + g.CAST[h][1])))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var heroes := 0
@@ -1603,13 +1748,17 @@ func _money() -> void:
 		var i: int = Cap.roll(rng, 0)
 		if Cap.POOL[i][3] == 0:
 			heroes += 1
-		if i == 7:
+		if Cap.POOL[i][3] == 2:
 			gold += 1
-	expect("20000 draws land near the odds", absf(heroes / 200.0 - 76) < 1.2 and absf(gold / 200.0 - 4) < .6)
+	expect("20000 draws land near the odds", absf(heroes / 200.0 - 77) < 1.2 and absf(gold / 200.0 - 4.5) < .6)
 	var pity_ok := true
 	for n in 2000:
 		pity_ok = pity_ok and Cap.POOL[Cap.roll(rng, Cap.PITY - 1)][3] >= 1
 	expect("the tenth draw with nothing 에픽 is always 에픽 or better", pity_ok)
+	pity_ok = true
+	for n in 2000:
+		pity_ok = pity_ok and Cap.POOL[Cap.roll(rng, 0, Cap.PITY_LEGEND - 1)][3] == 2
+	expect("the fiftieth draw with no 전설 is always 전설", pity_ok)
 	# Drawing.
 	g.dia = 29
 	var none: Array = g.draw_capsules(1)
@@ -1651,17 +1800,17 @@ func _money() -> void:
 	g = fresh()
 	expect("a draw is saved before its show ends", g.dia == 5 and g.draws == 10 and g.owned.size() == 1 + fresh_heroes)
 	# Pity and duplicates.
-	g.owned = [0, 1, 2, 3, 4, 5, 6, 7]
+	g.owned = range(g.CAST.size())
 	g.pity = Cap.PITY - 1
-	g.hero_shards = [0, 0, 0, 0, 0, 0, 0, 0]
+	g.hero_shards = g.per_hero(0)
 	g.dia = Cap.COST_ONE
 	g.bank = 0
 	var one: Array = g.draw_capsules(1)
 	expect("pity gives 에픽 or better on the tenth draw", one.size() == 1 and one[0].grade >= 1 and one[0].hero >= 0 and g.pity == 0)
-	expect("a hero already owned gives its shards", not one[0].new and one[0].coins == 0 and one[0].shards == Cap.SHARDS[one[0].grade] and g.hero_shards[one[0].hero] == one[0].shards and g.bank == 0 and g.owned.size() == 8)
+	expect("a hero already owned gives its shards", not one[0].new and one[0].coins == 0 and one[0].shards == Cap.SHARDS[one[0].grade] and g.hero_shards[one[0].hero] == one[0].shards and g.bank == 0 and g.owned.size() == g.CAST.size())
 	g.cap_show = {}
-	g.hero_lv = [20, 20, 20, 20, 20, 20, 20, 20]
-	g.hero_shards = [0, 0, 0, 0, 0, 0, 0, 0]
+	g.hero_lv = g.per_hero(20)
+	g.hero_shards = g.per_hero(0)
 	g.dia = Cap.COST_ONE
 	one = g.draw_capsules(1)
 	expect("a hero at the top level gives coins for its shards", one[0].shards == 0 and one[0].coins == Cap.SHARDS[one[0].grade] * g.SHARD_COIN and g.bank == one[0].coins and g.hero_shards.max() == 0)
@@ -2063,7 +2212,7 @@ func _mastery() -> void:
 	clear()
 	put(SAVE, "{\"bank\":100,\"owned\":[0,4,5],\"hero\":4,\"heroes\":[3,0,0,0,5]}")
 	var g := fresh()
-	expect("an old save starts every hero at level 1 with no shards and no boost", g.hero_lv == [1, 1, 1, 1, 1, 1, 1, 1] and g.hero_shards == [0, 0, 0, 0, 0, 0, 0, 0] and g.mastery_level() == 1 and g.skill_boost() == 0)
+	expect("an old save starts every hero at level 1 with no shards and no boost", g.hero_lv == g.per_hero(1) and g.hero_shards == g.per_hero(0) and g.hero_lv.size() == 15 and g.mastery_level() == 1 and g.skill_boost() == 0)
 	expect("so every skill keeps its plain numbers", g.stomp_r() == g.STOMP_R and g.trunk_r() == g.TRUNK_R and g.trunk_hit() == g.TRUNK_HIT and g.volley() == g.VOLLEY
 		and g.pile_blocks() == g.PILE_BLOCKS and g.pile_stay() == g.PILE_STAY and g.bear_every() == g.BEAR_EVERY and g.zap_reach() == 170.0 and g.zap_count() == g.ZAP_COUNT
 		and g.refill_hit(4) and not g.refill_hit(8) and not g.refill_hit(3) and g.bank_bonus() == 0)
@@ -2159,19 +2308,19 @@ func _mastery() -> void:
 	# A save from before shards keeps each level; XP past it becomes shards.
 	put(SAVE, "{\"owned\":[0,4,5,7],\"mastery\":{\"duck\":100,\"dino\":500,\"elephant\":2250,\"truck\":59}}")
 	g = fresh()
-	expect("old mastery keeps its level and turns the XP past it into shards", g.hero_lv == [2, 1, 1, 1, 5, 10, 1, 1] and g.hero_shards == [3, 0, 0, 0, 4, 0, 0, 4])
+	expect("old mastery keeps its level and turns the XP past it into shards", g.hero_lv.slice(0, 8) == [2, 1, 1, 1, 5, 10, 1, 1] and g.hero_shards.slice(0, 8) == [3, 0, 0, 0, 4, 0, 0, 4])
 	drop(g)
 	put(SAVE, "{\"mastery\":{\"duck\":-5,\"bear\":\"x\",\"plane\":1.5,\"robot\":1e30,\"dino\":99999,\"truck\":70,\"zzz\":3}}")
 	g = fresh()
-	expect("broken mastery values read safely", g.mastery == [0, 0, 0, 0, 2250, 0, 0, 70] and g.hero_lv == [1, 1, 1, 1, 10, 1, 1, 2])
+	expect("broken mastery values read safely", g.mastery.slice(0, 8) == [0, 0, 0, 0, 2250, 0, 0, 70] and g.hero_lv.slice(0, 8) == [1, 1, 1, 1, 10, 1, 1, 2])
 	drop(g)
 	put(SAVE, "{\"hero_lv\":{\"duck\":-2,\"bear\":\"x\",\"dino\":99,\"truck\":3.5,\"plane\":4},\"shards\":{\"duck\":-1,\"plane\":7.5,\"truck\":12,\"dino\":40},\"mastery\":{\"robot\":450}}")
 	g = fresh()
-	expect("broken levels and shards read safely, never below old mastery", g.hero_lv == [1, 1, 4, 5, 20, 1, 1, 1] and g.hero_shards == [0, 0, 0, 0, 0, 0, 0, 12])
+	expect("broken levels and shards read safely, never below old mastery", g.hero_lv.slice(0, 8) == [1, 1, 4, 5, 20, 1, 1, 1] and g.hero_shards.slice(0, 8) == [0, 0, 0, 0, 0, 0, 0, 12])
 	drop(g)
 	put(SAVE, "{\"bank\":5,\"mastery\":[1,2],\"hero_lv\":[3],\"shards\":7}")
 	g = fresh()
-	expect("fields that are not tables read as none", g.mastery == [0, 0, 0, 0, 0, 0, 0, 0] and g.hero_lv == [1, 1, 1, 1, 1, 1, 1, 1] and g.hero_shards == [0, 0, 0, 0, 0, 0, 0, 0] and g.bank == 5)
+	expect("fields that are not tables read as none", g.mastery == g.per_hero(0) and g.hero_lv == g.per_hero(1) and g.hero_shards == g.per_hero(0) and g.bank == 5)
 	drop(g)
 	# The cloud keeps the larger XP and level of each hero; shards follow the newer side.
 	var online: Script = load("res://src/online.gd")
@@ -2390,7 +2539,7 @@ func _builds() -> void:
 	for i in g.EVOLVE.size():
 		var e: Array = g.EVOLVE[i]
 		evo_cards = evo_cards and g.PAIRS.any(func(p: Array) -> bool: return p.has(e[0]) and p.has(e[1])) and g.LIMIT[e[0]] > 0
-		evo_cards = evo_cards and g.EVO_LINES[i] != "" and g._evo_stats(i).size() == 2 and g._evo_stats(i).all(func(st: Array) -> bool: return st[2] != "")
+		evo_cards = evo_cards and g.EVO_LINES[i] != "" and g._evo_stats(i).size() in [2, 3] and g._evo_stats(i).all(func(st: Array) -> bool: return st[2] != "")
 	expect("six evolutions, each from a real pair, with a line and numbers", g.EVOLVE.size() == 6 and evo_cards)
 	# Meteor shower doubles the stars, overdrive the combo engine.
 	g.levels[3] = 5
@@ -4523,4 +4672,249 @@ func _skills() -> void:
 	expect("each block costs %d" % g.RAIN_HIT, hit.h == 5 - g.RAIN_HIT and away.h == 5)
 	g.start({})
 	expect("a new run empties the gauge and the skill state", g.gauge == 0 and not g.armed and g.bombs.is_empty() and g.skill_uses == 0)
+	drop(g)
+
+
+## A dash contact with foe e, as a dash makes it.
+func _touch(g: Node2D, e: Core.Foe) -> void:
+	if not g.dash:
+		g.dash = Core.Dash.new()
+	var seg := Core.Seg.new()
+	seg.a = Core.Pt.new(g.p.x, g.p.y)
+	seg.b = Core.Pt.new(e.x, e.y)
+	seg.d = maxf(1, Core.span(seg.a, seg.b))
+	seg.nx = (e.x - g.p.x) / seg.d
+	seg.ny = (e.y - g.p.y) / seg.d
+	seg.foe = e
+	seg.kind = "enemy"
+	g._contact(seg)
+
+
+## The seven later heroes (8-14): grades, passives, skills and the stand-in pictures.
+func _heroes2() -> void:
+	var Cap := preload("res://src/capsule.gd")
+	var n: int = Core.CAST.size()
+	expect("15 heroes, every table has one entry each", n == 15 and Core.BASE_SLOTS.size() == n and Core.BASE_COOLDOWN.size() == n and Core.SKILLS.size() == n
+		and Core.SKILL_INK.size() == n and Core.MASTERY_SKILL.size() == n and Core.MASTERY_SKILL.all(func(m: Array) -> bool: return m.size() == 2))
+	expect("the first eight keep their numbers", Core.BASE_SLOTS.slice(0, 8) == [2, 2, 2, 3, 3, 2, 2, 2] and Core.BASE_COOLDOWN.slice(0, 8) == [1.45, 1.25, 1.35, 1.55, 1.55, 1.25, 1.35, 1.35]
+		and Core.CAST.slice(0, 8).map(func(c: Array) -> String: return c[1]) == ["duck", "bear", "plane", "robot", "dino", "elephant", "soldier", "truck"])
+	expect("every new hero has its own power number", range(8, n).all(func(i: int) -> bool: return Core.CAST[i][4] == i))
+	_grades()
+	var g := fresh()
+	g.open_shop()
+	var seen := []
+	var pages_ok := true
+	for k in 3:
+		g.shop_grade = k
+		var page: Array = g.shop_page()
+		pages_ok = pages_ok and page.size() <= 8 and page.all(func(i: int) -> bool: return Cap.grade_of_hero(i) == k)
+		seen += page
+	seen.sort()
+	expect("the shop's three grade pages hold every hero once, eight at most a page", pages_ok and seen == range(n))
+	expect("hero cards are tall enough to tap", g.HERO_CARD_H >= 44 and g.HERO_CARD_TOP + 3 * g.HERO_CARD_STEP + g.HERO_CARD_H <= 616)
+	g.hero = 13
+	g.owned = [0, 13]
+	g.open_shop()
+	expect("the shop opens on the chosen hero's page", g.shop_grade == 2)
+	var all_own := range(8).all(func(i: int) -> bool: return g.toy_art(Core.CAST[i][1]) == Core.CAST[i][1] and g.toy_tint(Core.CAST[i][1]) == Color.WHITE)
+	var stands := true
+	for i in range(8, n):
+		var id: String = Core.CAST[i][1]
+		stands = stands and g.toy_art(id) != id and g.TOYS.has(id) and g.toy_tint(id) != Color.WHITE and ResourceLoader.exists("res://art/toys/%s.webp" % g.toy_art(id))
+	expect("the first eight draw their own sheets, the new ones a tinted stand-in until their sheets are in", all_own and stands)
+	drop(g)
+	# Penguin: a struck foe freezes, neither stepping nor counting down; the blizzard hurts and freezes what is in reach.
+	g = _hero_at(8)
+	var e := _foe(g, 270, 600, 5)
+	_touch(g, e)
+	expect("펭귄: a hit freezes the foe for %s s" % g.CHILL, is_equal_approx(e.chill, g.CHILL))
+	var t0 := e.t
+	var x0 := e.x
+	g._step_foe(e, .1, false)
+	expect("a frozen foe does not step or count down to its attack", e.t == t0 and e.x == x0 and is_equal_approx(e.chill, g.CHILL - .1))
+	var king := _foe(g, 120, 300, 40, 4)
+	var kt := king.t
+	g.freeze(king, 2.0)
+	expect("a boss is not frozen, its attack only waits", king.chill == 0 and is_equal_approx(king.t, kt + 1.0))
+	drop(g)
+	g = _hero_at(8)
+	var near := _foe(g, 300, 600, 5)
+	var far := _foe(g, 210, 380, 5)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("눈보라: %d damage and %s s frozen in reach %d, the far foe untouched" % [g.SNOW_HIT, g.SNOW_CHILL, g.SNOW_R], near.h == 5 - g.SNOW_HIT and is_equal_approx(near.chill, g.SNOW_CHILL) and far.h == 5 and far.chill == 0 and g.skill_uses == 1)
+	drop(g)
+	# Bunny: a kick on landing; armed, each foe struck gives a dash back.
+	g = _hero_at(9)
+	near = _foe(g, 290, 600, 4)
+	far = _foe(g, 210, 380, 4)
+	g.dash = Core.Dash.new()
+	g._land()
+	expect("토끼: landing kicks the closest foe for %d and leaves the far one" % g.KICK_HIT, near.h == 4 - g.KICK_HIT and far.h == 4 and near.slide.x > 0)
+	g.dash = null
+	g.skill_gain(99)
+	g.use_skill()
+	g.charges = 0
+	var a := _foe(g, 250, 560, 5)
+	var b := _foe(g, 170, 560, 5)
+	_touch(g, a)
+	_touch(g, b)
+	expect("깡충깡충: each foe the armed dash strikes gives a dash back", g.armed and g.charges == 2)
+	g._skill_land()
+	g.charges = 0
+	g.dash = Core.Dash.new()
+	_touch(g, a)
+	expect("and not once the dash has landed", not g.armed and g.charges == 0)
+	drop(g)
+	# Turtle: the shell takes the first blow of each wave; its skill stops shots and bursts at the end.
+	g = _hero_at(10)
+	expect("거북이: the shell is ready in the first wave", g.shell_left == g.shell_blocks())
+	g.shell_left = 0
+	g.next_wave()
+	expect("and again in each new wave", g.shell_left == g.shell_blocks())
+	g.foes.clear()
+	g.portals.clear()
+	g.spawn_left = 0
+	g.shots.clear()
+	near = _foe(g, 290, 600, 5)
+	var hp0: int = g.hp
+	g.inv = 0
+	g.hurt(false, "x", near)
+	expect("the shell takes the first blow of the wave", g.hp == hp0 and g.shell_left == 0)
+	g.inv = 0
+	g.hurt(false, "x", near)
+	expect("the next one costs a heart", g.hp == hp0 - 1)
+	g.skill_gain(99)
+	g.use_skill()
+	var bullet: Core.Shot = g._shot(Core.Pt.new(210, 600 - g.SHELL_R + 12), PI / 2, 60, near)
+	var wide: Core.Shot = g._shot(Core.Pt.new(60, 300), PI / 2, 60, near)
+	g._step_shots(.016, false)
+	expect("등껍질 stops an enemy shot that comes close and leaves the rest", not g.shots.has(bullet) and g.shots.has(wide))
+	for i in int(g.SHELL_TIME / .1) + 3:
+		g._hero_step(.1)
+	expect("and bursts for %d when it ends" % g.SHELL_HIT, g.shell_t <= 0 and near.h == 5 - g.SHELL_HIT)
+	drop(g)
+	# Kangaroo: a struck foe flies; into a wall it takes more. The punch fan hurts the foes in front.
+	g = _hero_at(11)
+	e = _foe(g, 270, 600, 5)
+	_touch(g, e)
+	expect("캥거루: a hit throws the foe away", e.slide.x > 0)
+	g.p = Core.Pt.new(345, 600)
+	var walled := _foe(g, 380, 600, 9)
+	g.dash = Core.Dash.new()
+	_touch(g, walled)
+	var h1 := walled.h
+	for i in 20:
+		g._skill_step(.016)
+	expect("and if a wall stops it, %d more" % g.PUNCH_WALL, walled.h == h1 - g.PUNCH_WALL)
+	drop(g)
+	g = _hero_at(11)
+	var front := _foe(g, 210, 560, 5)
+	var behind := _foe(g, 210, 655, 5)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("원투 펀치 hurts the foe in front for %d and leaves the one behind" % g.FAN_HIT, front.h == 5 - g.FAN_HIT and behind.h == 5 and g.fan_fx.size() > 0)
+	drop(g)
+	# Octopus: the third hit of a dash splashes ink; the cannon fires eight straight blobs.
+	g = _hero_at(12)
+	var hit3 := _foe(g, 270, 600, 9)
+	var side := _foe(g, 270, 660, 5)
+	g.dash = Core.Dash.new()
+	g.dash.contacts = 1
+	_touch(g, hit3)
+	expect("문어: no ink on the second hit", side.h == 5)
+	_touch(g, hit3)
+	expect("ink on the third: %d to the close foes" % g.INK_HIT, side.h == 5 - g.INK_HIT)
+	drop(g)
+	g = _hero_at(12)
+	var up := _foe(g, 210, 470, 5)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("먹물 대포 fires %d ink blobs" % g.INK_SHOTS, g.shots.filter(func(o: Core.Shot) -> bool: return o.own and o.ink and not o.magic).size() == g.INK_SHOTS)
+	for i in 30:
+		g._step_shots(.016, false)
+	expect("a blob costs %d" % g.INK_SHOT_HIT, up.h == 5 - g.INK_SHOT_HIT)
+	drop(g)
+	# Rocking horse: one dash, back at once after a dash that struck two; the carousel's ponies hurt what they meet.
+	g = _hero_at(13)
+	expect("흔들목마: one dash on a %s s charge" % g.base_delay(13), g.slots() == 1 and is_equal_approx(g.delay(), g.base_delay(13)))
+	g.charges = 0
+	g.dash = Core.Dash.new()
+	g._land()
+	expect("a dash that struck nothing does not come back", g.charges == 0)
+	g.dash = Core.Dash.new()
+	g.dash.contacts = g.ROCK_HITS - 1
+	g._land()
+	expect("a dash that struck too few does not come back", g.charges == 0)
+	g.dash = Core.Dash.new()
+	g.dash.contacts = g.ROCK_HITS
+	g._land()
+	expect("a dash that struck %d comes back at once" % g.ROCK_HITS, g.charges == 1)
+	g.dash = null
+	g.skill_gain(99)
+	g.use_skill()
+	var q: Core.Pt = g.ride_spot(0)
+	var pony := _foe(g, q.x, q.y, 5)
+	pony.x = q.x
+	pony.y = q.y
+	g._hero_step(.016)
+	g._hero_step(.016)
+	expect("회전목마: a pony hurts the foe it meets for %d, once in %s s" % [g.RIDE_HIT, g.RIDE_GAP], pony.h == 5 - g.RIDE_HIT)
+	g.time += g.RIDE_GAP
+	q = g.ride_spot(0)
+	pony.x = q.x
+	pony.y = q.y
+	g._hero_step(.016)
+	expect("and again after the gap", pony.h == 5 - 2 * g.RIDE_HIT)
+	for i in int(g.RIDE_TIME / .1) + 1:
+		g._hero_step(.1)
+	expect("the carousel stops after %d s" % g.RIDE_TIME, g.ride_t <= 0)
+	drop(g)
+	# Nesting doll: two hearts; each lost heart a dash more and a quicker charge. Its dolls go for the toughest foes.
+	g = _hero_at(14)
+	var s0: int = g.slots()
+	var d0: float = g.delay()
+	expect("마트료시카: %d hearts and the 전설 hearts" % g.DOLL_HEARTS, g.cap == g.DOLL_HEARTS + g.GRADE_HEARTS[2] and g.hp == g.cap)
+	g.hp -= 1
+	expect("a lost heart is a dash more and a charge %d%% quicker" % roundi(g.DOLL_QUICK * 100), g.slots() == s0 + 1 and is_equal_approx(g.delay(), d0 * (1 - g.DOLL_QUICK)))
+	g.hp = g.cap
+	expect("healed, it is as before", g.slots() == s0 and is_equal_approx(g.delay(), d0))
+	var tough := [_foe(g, 120, 300, 9), _foe(g, 300, 300, 7), _foe(g, 210, 250, 6), _foe(g, 260, 560, 3)]
+	g.skill_gain(99)
+	g.use_skill()
+	for i in 40:
+		g._skill_step(.016)
+	expect("인형 셋: %d dolls, %d damage each, on the three toughest" % [g.DOLLS, g.DOLL_HIT], tough.map(func(o: Core.Foe) -> int: return o.h) == [9 - g.DOLL_HIT, 7 - g.DOLL_HIT, 6 - g.DOLL_HIT, 3] and g.bombs.is_empty())
+	drop(g)
+	g = _hero_at(0)
+	expect("the duck keeps three hearts, its dashes and charge", g.cap == 3 and g.slots() == 2 and is_equal_approx(g.delay(), 1.45) and g.layers() == 0)
+	drop(g)
+
+
+## Grades are stronger by a measured step: charge and skill gauge. 레어 keeps its numbers. Treasures share the names.
+func _grades() -> void:
+	var Cap := preload("res://src/capsule.gd")
+	var Tre := preload("res://src/treasure.gd")
+	expect("grade names are 레어, 에픽, 전설 for heroes and treasures alike", Cap.GRADES == ["레어", "에픽", "전설"] and Tre.GRADES == Cap.GRADES)
+	expect("the bonus grows with the grade, none for 레어", Core.GRADE_QUICK[0] == 0.0 and Core.GRADE_SKILL[0] == 0.0
+		and Core.GRADE_QUICK[0] < Core.GRADE_QUICK[1] and Core.GRADE_QUICK[1] < Core.GRADE_QUICK[2]
+		and Core.GRADE_SKILL[0] < Core.GRADE_SKILL[1] and Core.GRADE_SKILL[1] < Core.GRADE_SKILL[2] and Core.GRADE_QUICK[2] <= .25 and Core.GRADE_SKILL[2] <= .3 and Core.GRADE_HEARTS == [0, 1, 2])
+	var g := fresh()
+	var plain := true
+	var faster := true
+	for i in Core.CAST.size():
+		var gr: int = Cap.grade_of_hero(i)
+		if gr == 0:
+			plain = plain and is_equal_approx(g.base_delay(i), Core.BASE_COOLDOWN[i]) and g.skill_need_of(i) == Core.SKILLS[i][2]
+		else:
+			faster = faster and g.base_delay(i) < Core.BASE_COOLDOWN[i] - .05 and g.skill_need_of(i) < Core.SKILLS[i][2]
+	expect("레어 heroes charge and fill as before", plain)
+	expect("에픽 and 전설 heroes charge and fill sooner", faster)
+	g.hero = 3
+	g.start({})
+	g.first = false
+	expect("the fight reads the grade: 블록 골렘 (전설) needs %d hits for its skill, not %d" % [g.skill_need_of(3), Core.SKILLS[3][2]], g.skill_need() == g.skill_need_of(3) and is_equal_approx(g.delay(), g.base_delay(3)))
+	g.skill_gain(g.skill_need_of(3))
+	expect("and its skill is ready then", g.skill_ready())
+	expect("and it starts with %d hearts more" % Core.GRADE_HEARTS[2], g.cap == 3 + Core.GRADE_HEARTS[2] and g.hp == g.cap)
 	drop(g)

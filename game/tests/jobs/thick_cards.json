@@ -1,0 +1,3 @@
+{"seed":5,"steps":[{"frames":3},
+{"gd":"g.hero=1\ng.start({})\ng.first=false\ng.room=6\ng.next_wave()\ng.foes.clear()\ng.portals.clear()\ng.spawn_left=0\ng.rest_now()\ng.msg={}\ng.levels[15]=1\ng.perks=[15]\ng.rank=4\ng.stock=1\ng.choose()\ng.choices=[14, 15, 3]","frames":30,"shot":"cards_a"},
+{"gd":"g.levels[14]=1\ng.levels[7]=3\ng.levels[11]=1\ng.levels[15]=3\ng.choices=[g.EVO + 2, g.EVO + 3, 16]\ng.reveal=g.ui_time\ng.buttons.clear()","frames":30,"shot":"cards_b"}]}

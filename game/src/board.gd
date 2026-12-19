@@ -54,6 +54,70 @@ var board_data: Dictionary = {}
 var feats_known := {}
 var board_run: Dictionary = {}
 var board_note := ""
+## Words a name may not hold (data only).
+const Names := preload("res://src/names.gd")
+## Look-alike digits and marks read as Latin letters, and Cyrillic or Greek letters that look Latin.
+const LEET := {"0": "o", "1": "i", "!": "i", "|": "i", "3": "e", "4": "a", "@": "a", "5": "s", "$": "s", "7": "t", "+": "t",
+	"8": "b", "9": "g", "6": "g", "2": "z"}
+const LOOKS := {"а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "к": "k", "м": "m", "т": "t", "н": "h",
+	"в": "b", "і": "i", "ѕ": "s", "ο": "o", "α": "a", "ν": "v", "τ": "t", "ι": "i", "κ": "k"}
+## A Hangul syllable's initial consonant, in Unicode order.
+const LEADS := "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+
+## Hits taken in this run (combat.gd hurt), sent with the run's stats.
+var run_hits := 0
+
+## A name that holds a bad word or looks official (src/names.gd). Spacing, digits, marks, look-alike letters
+## and full-width letters do not hide a word; bare jamo shorthand (ㅅㅂ, ㅅ발) counts, clean syllables (수박) do not.
+static func name_bad(v: Variant) -> bool:
+	var ko := ""
+	var heads := ""
+	var bare := false
+	var en := ""
+	var plain := ""
+	var flat := ""
+	for one in str(v if v != null else "").to_lower():
+		var ch: String = one
+		var c := ch.unicode_at(0)
+		if c >= 0xff01 and c <= 0xff5e:
+			ch = String.chr(c - 0xfee0).to_lower()
+		ch = LOOKS.get(ch, ch)
+		c = ch.unicode_at(0)
+		if c >= 0xac00 and c <= 0xd7a3:
+			ko += ch
+			@warning_ignore("integer_division")
+			heads += LEADS[(c - 0xac00) / 588]
+		elif c >= 0x3131 and c <= 0x318e:
+			ko += ch
+			heads += ch
+			bare = true
+		elif c >= 97 and c <= 122:
+			en += ch
+			plain += ch
+		elif LEET.has(ch):
+			en += LEET[ch]
+		if c > 32 and ch != "　":
+			flat += ch
+	for w in Names.KO:
+		if ko.contains(w):
+			return true
+	if bare:
+		for w in Names.JAMO:
+			if heads.contains(w):
+				return true
+	for w in Names.EN:
+		if en.contains(w) or plain.contains(w):
+			return true
+	if en in Names.EN_WHOLE or plain in Names.EN_WHOLE:
+		return true
+	for w in Names.RESERVED:
+		if ko.contains(w) or en.contains(w) or plain.contains(w):
+			return true
+	for w in Names.RESERVED_START:
+		var rest := flat.substr(w.length(), 1)
+		if flat.begins_with(w) and not (rest >= "a" and rest <= "z" and rest.length() == 1):
+			return true
+	return false
 
 
 static func clean_name(v: Variant) -> String:
@@ -253,7 +317,7 @@ static func board_clean(r: Variant) -> Dictionary:
 	if not r is Dictionary or whole(r.get("score")) <= 0 or whole(r.get("hero")) >= CAST.size():
 		return {}
 	var title := clean_name(r.get("name"))
-	return {"name": title if title else NOBODY, "score": whole(r.score), "wave": whole(r.get("wave")), "hero": whole(r.get("hero")),
+	return {"name": title if title and not name_bad(title) else NOBODY, "score": whole(r.score), "wave": whole(r.get("wave")), "hero": whole(r.get("hero")),
 		"lv": board_lv(r.get("lv")), "tre": board_tre(r.get("tre"))}
 
 
@@ -290,8 +354,17 @@ static func board_worn(r: Dictionary) -> Array:
 
 ## What one finished run sends to the online board: small, and only what the rules allow (release/firestore.rules
 ## scores). The server stamps the time; the account is the document's id. Daily runs are not sent.
+## run: the run's stats for tools/review_board.cjs (fight seconds, kills, dashes, hits taken, skill uses, coins);
+## online.gd adds the game version and web/online.js the check sum. Records from before the stats go up without one.
+## A name the filter refuses goes up as the default name, so the run is not refused for it.
 static func board_payload(r: Dictionary) -> Dictionary:
-	var out := {"name": str(r.name).left(NAME_MAX), "score": int(r.score), "wave": int(r.wave), "hero": int(r.hero)}
+	var title := clean_name(r.get("name"))
+	var out := {"name": title if title and not name_bad(title) else NOBODY, "score": int(r.score), "wave": int(r.wave), "hero": int(r.hero)}
+	if r.get("run") is Dictionary:
+		var run := {}
+		for k in ["time", "kills", "dashes", "hits", "skills", "coins"]:
+			run[k] = whole(r.run.get(k))
+		out.run = run
 	if r.get("lv", 0):
 		out.lv = int(r.lv)
 	if r.get("tre", []).size():
@@ -341,7 +414,8 @@ func board_submit() -> void:
 	for i in tre_lv:
 		worn.append("%s:%d" % [Treasure.LIST[i][0], tre_lv[i]])
 	board_run = {"name": board_me(), "score": score, "wave": room, "hero": hero, "at": Time.get_datetime_string_from_system(true) + "Z", "daily": day,
-		"lv": board_lv(hero_lv[hero]), "tre": board_tre(worn)}
+		"lv": board_lv(hero_lv[hero]), "tre": board_tre(worn),
+		"run": {"time": floori(run_time), "kills": kills, "dashes": swipes, "hits": run_hits, "skills": skill_uses, "coins": earned}}
 	if day and day == daily_day:
 		daily_best = maxi(daily_best, score)
 		save()
@@ -362,7 +436,7 @@ func board_place() -> Dictionary:
 
 func board_rename(v: String) -> void:
 	var title := clean_name(v)
-	if title.is_empty():
+	if title.is_empty() or name_bad(title):
 		return
 	var d := board_open()
 	# The first name claims the nameless runs. Later changes only touch the run just played.

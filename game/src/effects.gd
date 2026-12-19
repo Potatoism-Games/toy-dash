@@ -2,7 +2,6 @@ extends "res://src/art.gd"
 ## Feedback: burning paths, bounce bursts, attack poses, hits and the defeat sequence.
 ## Bursts run on field time, so aiming and hit stop freeze them.
 
-const FIRE_LIFE := 2.2
 const BUMPS := {
 	"wall": {"life": .17, "cols": ["#f7ead0", "#e2cfa8", "#b89c76"], "chips": 3, "spread": 2.3, "reach": 20.0, "flat": .2},
 	"enemy": {"life": .22, "cols": ["#fff7dc", "#ffdc83", "#f0a040"], "chips": 5, "spread": 1.9, "reach": 30.0, "flat": .27},
@@ -100,39 +99,60 @@ func impact(x: float, y: float, n: int, color: String) -> void:
 
 # Burning path
 
-## combat.gd burns an enemy whose circle touches the strip FIRE_EDGE either side of the path, for as long as the
-## trail lives. The floor draws exactly that strip, and every flame stands on the middle of it, no wider than it.
-const FIRE_EDGE := 5.0
-## Width of each flame model at scale 1, from VFX_추가.md, so a flame can be scaled to fit the strip.
+## combat.gd burns an enemy whose circle comes within FIRE_EDGE (core.gd) of the path while the trail lives. The floor
+## draws exactly that band, and a crowd of flames stands across it: two rows, either side of the middle, each flame
+## about as wide as the band. The three flame sheets are the fire's stages: big while it is young, then middle, then
+## small as it dies down. Each flame is one glow and one body stamp, so a trail holds at most FLAME_MAX of them.
+## Width of each flame model at scale 1, from VFX_추가.md, so a flame can be scaled to fit the band.
 const FLAME_MESH := {"flame_s": 24.0, "flame_m": 36.0, "flame_l": 48.0}
 const FLAME_KINDS := ["flame_s", "flame_m", "flame_l"]
+## A flame's width, as a share of the band, for each stage.
+const FLAME_WIDE := {"flame_s": 1.15, "flame_m": 1.35, "flame_l": 1.5}
+const FLAME_STEP := 11.0
+const FLAME_MAX := 72
+const FIRE_FLOOR := ["#9a3a26", "#d9542f", "#ff9a3c"]
 
 
-## Flames are tall, so a vertical path needs wider gaps than a flat one.
+## Flames are tall, so a path going up and down gets wider gaps than a flat one. Placement is from spot(), never the
+## shared random numbers.
 func _plant_flames(trail: Fire) -> void:
 	trail.planted = true
 	var out := trail.flames
 	var total := 0.0
-	var k := 1 + trail.segs.size() * 7
 	for s in trail.segs:
 		total += s.d
+	var step := maxf(FLAME_STEP, total / FLAME_MAX)
+	var k := 1 + trail.segs.size() * 7
 	var run := 0.0
-	var left := 3.0
+	var left := 4.0
+	var side := 1.0
 	for s in trail.segs:
-		while left < s.d and out.size() < 160:
-			var u := left / s.d
-			var dy := (s.b.y - s.a.y) / s.d
-			var x := s.a.x + (s.b.x - s.a.x) * u
-			var y := s.a.y + (s.b.y - s.a.y) * u
-			var roll := spot(k + .31)
-			if not out.any(func(o: Dictionary) -> bool: return absf(o.x - x) < 4 and absf(o.y - y) < 4):
-				out.append({"x": x, "y": y, "kind": FLAME_KINDS[int(spot(k + .57) * 3)], "wide": FIRE_EDGE * 2 * (.8 + .2 * roll),
-					"phase": spot(k + .73) * 8, "wait": .08 * (run + left) / maxf(1.0, total)})
+		if s.d < .5:
+			continue
+		var ux := (s.b.x - s.a.x) / s.d
+		var uy := (s.b.y - s.a.y) / s.d
+		while left < s.d and out.size() < FLAME_MAX:
+			var across := side * FIRE_EDGE * (.3 + .25 * spot(k + .13))
+			var x := s.a.x + ux * left - uy * across
+			var y := s.a.y + uy * left + ux * across
+			out.append({"x": x, "y": y, "size": .85 + .3 * spot(k + .31), "phase": spot(k + .73) * 8,
+				"stage": spot(k + .57) * .2, "wait": .1 * (run + left) / maxf(1.0, total)})
+			side = -side
 			k += 1
-			left += 6 + spot(k + .17) * 3 + 3 * absf(dy)
+			left += step * (1 + .3 * absf(uy)) * (.8 + .4 * spot(k + .17))
 		left -= s.d
 		run += s.d
 	out.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.y < q.y)
+
+
+## Big, then middle, then small, as the trail burns down. stage shifts each flame a little so they do not all change
+## on the same frame.
+func _flame_kind(q: float, stage: float) -> String:
+	if q > .45 + stage:
+		return "flame_l"
+	if q > .15 + stage * .5:
+		return "flame_m"
+	return "flame_s"
 
 
 func draw_fire() -> void:
@@ -140,32 +160,68 @@ func draw_fire() -> void:
 		return
 	pen.save()
 	pen.alpha = .3 if drag else 1.0
-	# The burning floor first, for every trail, so flames of one trail never sit under the floor of another.
+	# The burning floor first, for every trail, so flames of one trail never sit under the floor of another. It
+	# narrows only in the trail's last moment.
 	for trail in fires:
 		if trail.t <= 0:
 			continue
+		var fade := clampf(trail.t / .25, 0, 1)
 		for pass_ in 3:
-			var r: float = [FIRE_EDGE, FIRE_EDGE - 1.2, FIRE_EDGE - 3.0][pass_]
-			var col: String = ["#d9542f", "#f58a3c", "#ffc857"][pass_]
+			var r: float = FIRE_EDGE * [1.0, .72, .38][pass_] * (.5 + .5 * fade)
 			for s in trail.segs:
 				if s.d > .5:
-					pen.line(s.a.x, s.a.y, s.b.x, s.b.y, col, r * 2)
+					pen.line(s.a.x, s.a.y, s.b.x, s.b.y, FIRE_FLOOR[pass_], r * 2)
 				else:
-					pen.disc(s.a.x, s.a.y, r, col)
+					pen.disc(s.a.x, s.a.y, r, FIRE_FLOOR[pass_])
 	for trail in fires:
 		if trail.t <= 0:
 			continue
 		if not trail.planted:
 			_plant_flames(trail)
-		var age := FIRE_LIFE - trail.t
+		var age := trail.life - trail.t
+		var q := trail.t / maxf(.01, trail.life)
 		for f in trail.flames:
 			# A flame pops up just after the floor and shrinks away in the trail's last moment, never after it.
-			var grow := clampf((age - f.wait) / .08, 0, 1) * clampf(trail.t / .12, 0, 1)
+			var grow := clampf((age - f.wait) / .1, 0, 1) * clampf(trail.t / .15, 0, 1)
 			if grow <= 0:
 				continue
-			var kind: String = f.kind
-			vfx(kind, f.x, f.y, time + f.phase / 12.0, 0, f.wide / FLAME_MESH[kind] * (.4 + .6 * grow))
+			var kind := _flame_kind(q, f.stage)
+			var wide: float = FIRE_EDGE * 2 * FLAME_WIDE[kind] * f.size
+			vfx(kind, f.x, f.y, time + f.phase / 12.0, 0, wide / FLAME_MESH[kind] * (.35 + .65 * grow))
 	pen.restore()
+
+
+# Lightning jumps
+
+## A lightning jump from o to o.to, o.size wide (연쇄 번개 sets BOLT_W, the width it hits; the treasure thunder and
+## the golem's first-hit zap hit only their target and draw BOLT_THIN). A chunky toy bolt: zigzag kinks about every
+## BOLT_KINK, a dark blue edge, a light body and a white core, together as wide as o.size. The kinks jump to new spots
+## every other frame (from spot(), never the shared random numbers) and the bolt thins out over its last moments.
+## The skill_bolt strip is a thin scribble inside a wide cell, so scaling it up only widens the zigzag; the golem's
+## skill keeps it.
+const BOLT_THIN := 24.0
+const BOLT_KINK := 19.0
+const BOLT_INK := [["#2f56b8", .5], ["#9fd0ff", .34], ["#ffffff", .15]]
+
+
+func bolt_art(o: Fx) -> void:
+	var d := hypot(o.to.x - o.x, o.to.y - o.y)
+	if d < 1:
+		return
+	var w := (o.size if o.size > 0 else BOLT_THIN) * lerpf(.45, 1, clampf(o.t / .15, 0, 1))
+	var ux := (o.to.x - o.x) / d
+	var uy := (o.to.y - o.y) / d
+	var n := maxi(2, roundi(d / BOLT_KINK))
+	var flick := floori((.4 - o.t) * 12)
+	var seed := o.x * .131 + o.y * .071 + flick * 7.7
+	var pts := [Vector2(o.x, o.y)]
+	for i in range(1, n):
+		var off := (1.0 if i % 2 else -1.0) * w * (.26 + .2 * spot(seed + i * 3.1))
+		pts.append(Vector2(o.x + ux * d * i / n - uy * off, o.y + uy * d * i / n + ux * off))
+	pts.append(Vector2(o.to.x, o.to.y))
+	for ink in BOLT_INK:
+		for i in pts.size() - 1:
+			pen.line(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, ink[0], w * ink[1])
 
 
 # Bounce bursts. The normal points from the surface to the player.
@@ -1152,6 +1208,52 @@ func hurt_art() -> void:
 		pen.restore()
 
 
+## The later heroes' skills on the field: frozen foes in ice, the punch fan, the turtle's shell, the carousel.
+func _draw_new_skills() -> void:
+	var dim := .35 if drag else 1.0
+	for e in foes:
+		if e.h > 0 and e.chill > 0:
+			pen.alpha = dim * minf(1, e.chill * 4)
+			var s := e.r * 1.2
+			pen.box(e.x - s, e.y - s * 1.45, s * 2, s * 2, 8, "#bfeaff55", "#e8f8ff", 2)
+			pen.line(e.x - s * .6, e.y - s * 1.05, e.x - s * .1, e.y - s * 1.3, "#ffffffcc", 3)
+			pen.line(e.x + s * .35, e.y + s * .2, e.x + s * .6, e.y + s * .05, "#ffffff99", 2)
+	if fan_fx.size() and time >= fan_fx.t and time - fan_fx.t < .35:
+		var k: float = (time - fan_fx.t) / .35
+		var x: float = fan_fx.x
+		var y: float = fan_fx.y
+		var long := FAN_LONG * minf(1, k * 3)
+		pen.alpha = dim * (1 - k * k)
+		var pts := PackedVector2Array([Vector2(x, y)])
+		for i in 9:
+			var a: float = fan_fx.a - FAN_HALF + 2 * FAN_HALF * i / 8.0
+			pts.append(Vector2(x + cos(a) * long, y + sin(a) * long))
+		pen.convex(pts, Color(SKILL_INK[11], .32))
+		for i in 3:
+			var a: float = fan_fx.a + (i - 1) * FAN_HALF * .6
+			pen.line(x + cos(a) * long * .3, y + sin(a) * long * .3, x + cos(a) * long, y + sin(a) * long, "#fff3e0", 5 * (1 - k) + 1)
+	if hp <= 0:
+		return
+	if shell_t > 0:
+		pen.alpha = dim * minf(1, shell_t * 2)
+		pen.ring(p.x, p.y, SHELL_R, Color(SKILL_INK[10], .2))
+		pen.ring(p.x, p.y, SHELL_R + sin(ui_time * 6) * 2, SKILL_INK[10], 4)
+		for j in 6:
+			var a := j * TAU / 6 + ui_time * .8
+			pen.ring(p.x + cos(a) * SHELL_R * .62, p.y + sin(a) * SHELL_R * .62, 10, "#e8ffe0aa", 2.5)
+		if shell_t < 1.2:
+			pen.ring(p.x, p.y, SHELL_BURST_R, Color(SKILL_INK[10], .5), 2, 1 - shell_t / 1.2)
+	if ride_t > 0:
+		pen.alpha = dim * minf(1, ride_t * 3)
+		pen.ring(p.x, p.y, RIDE_R, Color(SKILL_INK[13], .45), 3)
+		for k in RIDE_PONIES:
+			var q := ride_spot(k)
+			var bob := sin(time * 9 + k * 2.1) * 4
+			pen.oval(q.x, q.y + 12, 13, 4, "#10282366")
+			pen.line(q.x, q.y - 40, q.x, q.y + 8, "#f2d38a", 3)
+			face_picture(CAST[hero][1], q.x - 19, q.y - 30 + bob, 38, 38)
+
+
 ## Hero skills on the field: bombs on their fuse, blocks falling, the bear's closing pull, the golem's links and the
 ## elephant's jet. No shared random numbers.
 func draw_skill() -> void:
@@ -1191,6 +1293,13 @@ func draw_skill() -> void:
 						pen.line(m.x, m.y, b.to.x, b.to.y, "#70adff99" if w == 8 else WHITE, w)
 			"quake":
 				skill_piece("skill_quake", skill_cell("skill_quake", age, false), b.x, b.y, 0, b.r / 48.0)
+			"doll":
+				# A small doll hops from where the hero stood onto its foe.
+				var to := Vector2(b.foe.x, b.foe.y) if b.foe and b.foe.h > 0 else Vector2(b.x, b.y)
+				var at := Vector2(b.to.x, b.to.y).lerp(to, k)
+				var up := 70.0 * 4 * k * (1 - k)
+				pen.oval(at.x, at.y + 10, 10, 4, "#10282366")
+				face_picture(CAST[hero][1], at.x - 17, at.y - 30 - up, 34, 34)
 	if jet.size() and time >= jet.t and time - jet.t < .45:
 		var k: float = (time - jet.t) / .45
 		var a: float = jet.a
@@ -1201,4 +1310,5 @@ func draw_skill() -> void:
 		if not skill_strip("skill_jet", "skill_jet_end", x, y, x + cos(a) * long, y + sin(a) * long, skill_cell("skill_jet", time - jet.t, true), JET_HALF * 2, 28):
 			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, Color(SKILL_INK[5], .5), JET_HALF * 2 * (1 - .4 * k))
 			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, "#d9f4ff", 10 * (1 - k) + 2)
+	_draw_new_skills()
 	pen.restore()

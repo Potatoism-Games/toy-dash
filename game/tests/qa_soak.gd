@@ -3,7 +3,7 @@ extends Node
 ## QA soak: the replay bot (without its own heart top-up, tests/heroes_bot.gd) plays whole runs with everything tonight
 ## added mixed in, and every frame is checked.
 ## seeds: "1,2,3" or "1-48". A seed of 1000 or more plays the daily challenge of that day instead of a normal run.
-## Each seed decides its own setup, so a line can be replayed alone: hero = seed % 8, mastery 0 / Lv 5 / Lv 10,
+## Each seed decides its own setup, so a line can be replayed alone: hero = seed % the number of heroes, mastery 0 / Lv 5 / Lv 10,
 ## random workshop talents, a random start boon, sometimes relics up front, sometimes a forced twist, random relic
 ## picks after each chapter boss. The hero is healed when low (every third seed drops to one heart on wave 10 and
 ## dies, so the paid revive is played) and the run goes on to wave `top` (default 28).
@@ -75,7 +75,7 @@ func _run(s: int, top: int) -> Dictionary:
 	DirAccess.remove_absolute(g.save_path)
 	DirAccess.remove_absolute(g.board_path)
 	add_child(g)
-	g.hero = s % 8
+	g.hero = s % g.CAST.size()
 	if not g.owned.has(g.hero):
 		g.owned.append(g.hero)
 	var lv: int = [0, 5, 10][(s / 8) % 3]
@@ -224,10 +224,10 @@ func _combos() -> int:
 	var g: Node2D = load("res://tests/replay.gd").new()
 	g.prepare({"seed": 3})
 	add_child(g)
-	g.owned = range(8)
+	g.owned = range(g.CAST.size())
 	var orders := [[1, 7, 3], [7, 1, 3], [3, 7, 1], [7, 3], [7], [3], [1, 7]]
 	var n := 0
-	for who in 8:
+	for who in g.CAST.size():
 		for heart in [0, 2]:
 			for daily in ["", "glass", "dash", "quick"]:
 				for greed in [0, 1, 2]:

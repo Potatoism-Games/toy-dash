@@ -4,15 +4,18 @@ extends RefCounted
 ## The in-run picks after a chapter boss are 유물 (RELIC_INFO in core.gd), a different thing.
 ## Nothing here touches the fight's shared random source; the caller passes its own.
 
-## id (save key and art name), name, grade (0 일반, 1 에픽, 2 전설), kind, one value table per level 1-5,
+## id (save key and art name), name, grade (0 레어, 1 에픽, 2 전설), kind, one value table per level 1-5,
 ## and the stand-in: a cell of art/ui/icons.webp, or "magnet" for the magnet prop, until art/ui/treasure/<id>.webp exists.
 ## The table's values are the ones the fight reads (core.gd tre_value), so the line on screen is the rule.
+## Raised so a grade is a clear step (레어 changes a rule, 에픽 adds damage, 전설 a big hit or a saved heart). Level 1 was:
+## bird every 4.0 s, rocket 80 px 2 dmg, bomb 44 px 1 dmg, lunch 1 heart at level 2, hammer 1 dmg after 3 in a dash,
+## thunder 1 dmg.
 const LIST := [
-	["bird", "태엽 새", 1, "공격", [4.0, 3.6, 3.2, 2.8, 2.4], [1, 1, 1, 1, 1], 3],
-	["hammer", "장난감 망치", 2, "공격", [90, 100, 110, 120, 130], [1, 1, 2, 2, 3], 4],
-	["rocket", "왕관 폭죽", 1, "공격", [80, 90, 100, 110, 120], [2, 2, 3, 3, 4], 33],
-	["bomb", "깜짝 폭탄", 1, "공격", [44, 50, 56, 62, 68], [1, 1, 1, 2, 2], 1],
-	["thunder", "천둥 구슬", 2, "공격", [3, 3, 4, 4, 5], [1, 2, 2, 3, 3], 11],
+	["bird", "태엽 새", 1, "공격", [3.2, 2.9, 2.6, 2.3, 2.0], [1, 1, 1, 1, 1], 3],
+	["hammer", "장난감 망치", 2, "공격", [90, 100, 110, 120, 130], [2, 2, 2, 3, 3], 4],
+	["rocket", "왕관 폭죽", 1, "공격", [90, 100, 110, 120, 130], [3, 3, 4, 4, 5], 33],
+	["bomb", "깜짝 폭탄", 1, "공격", [56, 62, 68, 74, 80], [2, 2, 2, 3, 3], 1],
+	["thunder", "천둥 구슬", 2, "공격", [3, 3, 4, 4, 5], [2, 2, 3, 3, 4], 11],
 	["bubble", "비눗방울", 2, "생존", [3, 2, 2, 1, 1], [0, 0, 1, 1, 2], 7],
 	["doll", "오뚝이", 2, "생존", [1, 1, 2, 2, 3], [1.5, 2.5, 2.5, 3.5, 3.5], 38],
 	["wheel", "보조 바퀴", 0, "규칙", [30, 40, 50, 60, 70], [0, 0, 0, 0, 0], 13],
@@ -21,7 +24,7 @@ const LIST := [
 	["rattle", "딸랑이", 0, "규칙", [.3, .5, .7, .9, 1.2], [0, 0, 0, 0, 0], 37],
 	["magnet", "말굽 자석", 0, "수집", [0, 3, 6, 9, 12], [0, 0, 0, 0, 0], "magnet"],
 	["pig", "돼지 저금통", 0, "수집", [10, 15, 20, 25, 30], [0, 0, 0, 0, 0], 50],
-	["lunch", "도시락", 1, "생존", [1, 1, 2, 2, 3], [5, 10, 10, 15, 20], 20]]
+	["lunch", "도시락", 1, "생존", [1, 2, 2, 3, 3], [5, 10, 10, 15, 20], 20]]
 const BIRD := 0
 const HAMMER := 1
 const ROCKET := 2
@@ -38,7 +41,7 @@ const PIG := 12
 const LUNCH := 13
 
 ## The hammer's quake needs this many foes struck in one dash. The bomb goes off this long after the dash leaves it.
-const HAMMER_HITS := 3
+const HAMMER_HITS := 2
 const BOMB_FUSE := .6
 ## The bubble's pop reaches this far. The pig counts combos from this size.
 const BUBBLE_R := 110.0
@@ -52,9 +55,10 @@ const SLOT_STARS := [0, 6, 18]
 ## Gifts for chapter stars: [stars, treasure]. A gift already held is one more copy.
 const GIFTS := [[3, BIRD], [8, SPRING], [15, BUBBLE], [24, HAMMER], [36, DOLL], [50, THUNDER]]
 
-## The draw. Weights out of 1000 keep every shown percent exact: 일반 6 x 100, 에픽 4 x 75, 전설 4 x 25.
+## The draw. Weights out of 1000 keep every shown percent exact: 레어 6 x 100, 에픽 4 x 75, 전설 4 x 25.
 const WEIGHT := [100, 75, 25]
-const GRADES := ["일반", "에픽", "전설"]
+## The same names as the hero capsule. The first was 일반; a grade is never saved, so old saves read the same.
+const GRADES: Array = preload("res://src/capsule.gd").GRADES
 ## With no 전설 in this many draws, the next one is 전설.
 const PITY := 30
 const COIN_ONE := 300

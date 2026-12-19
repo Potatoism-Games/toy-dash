@@ -2,7 +2,15 @@ extends "res://src/field.gd"
 ## The toys and the block rail round the arena.
 ## Sheets come from tools/pack_toys.cjs. Every toy stands on the same spot of its cell and looks right.
 
-const TOYS := ["duck", "bear", "plane", "robot", "dino", "elephant", "soldier", "truck"]
+const TOYS := ["duck", "bear", "plane", "robot", "dino", "elephant", "soldier", "truck", "penguin", "bunny", "turtle", "kangaroo",
+	"octopus", "horse", "matryoshka"]
+## Heroes still waiting for their own model are drawn from a stand-in toy in their colour: [stand-in, colour].
+## Once art/toys holds all six of <id>.webp, <id>_light.webp, <id>_face.webp, <id>_face_light.webp, <id>_menu.webp and <id>_menu_light.webp
+## (release/영웅_작업지시서.md) the hero's own sheets are drawn as they are, with nothing to change here.
+const STAND_INS := {"penguin": ["duck", "#7f9cc8"], "bunny": ["bear", "#ffc8dc"], "turtle": ["truck", "#56b89a"],
+	"kangaroo": ["dino", "#d9a066"], "octopus": ["robot", "#b88cf0"], "horse": ["elephant", "#ffd27a"], "matryoshka": ["soldier", "#ff8a7a"]}
+## How much of the stand-in's colour lies flat over it, so it never passes for the toy it borrows.
+const HERO_WASH := .3
 ## Cells of the fight sheet, 8 across: 12 idle, 6 winding up, 5 flying, 9 bouncing back, 16 falling over.
 const IDLE := 0
 const WIND := 12
@@ -149,7 +157,32 @@ func toon_look(file: String) -> ShaderMaterial:
 	return toons[file]
 
 
+## The sheets a hero is drawn from: its own once they are all there, else its stand-in's. Looked up once a hero.
+var toy_arts := {}
+
+
+func toy_art(id: String) -> String:
+	if not toy_arts.has(id):
+		var own := true
+		if STAND_INS.has(id):
+			for part in ["", "_light", "_face", "_face_light", "_menu", "_menu_light"]:
+				own = own and ResourceLoader.exists("res://art/toys/%s%s.webp" % [id, part])
+		toy_arts[id] = id if own else STAND_INS[id][0]
+	return toy_arts[id]
+
+
+## A stand-in's colour, multiplied in. Its own sheet is drawn as it is.
+func toy_tint(id: String) -> Color:
+	return Color.WHITE if toy_art(id) == id else Color.html(STAND_INS[id][1]).lerp(Color.WHITE, .2)
+
+
+## The light flat wash of a stand-in's colour over it, or nothing.
+func toy_wash(id: String) -> Color:
+	return Color(Color.html(STAND_INS[id][1]), HERO_WASH) if toy_art(id) != id else Color(1, 1, 1, 0)
+
+
 func toy_sheet(id: String, big: bool) -> Texture2D:
+	id = toy_art(id)
 	var key := id + ("_menu" if big else "")
 	if not toy_sheets.has(key):
 		# A sheet is large, so only the toy on screen stays in memory.
@@ -165,9 +198,21 @@ func toy_sheet(id: String, big: bool) -> Texture2D:
 
 
 func toy_face(id: String) -> Texture2D:
+	id = toy_art(id)
 	if not toy_faces.has(id):
 		toy_faces[id] = load("res://art/toys/%s_face.webp" % id)
 	return toy_faces[id]
+
+
+## A hero's face picture in its toon light, its stand-in coloured.
+func face_picture(id: String, x: float, y: float, w: float, h: float) -> void:
+	toon("toys/" + toy_art(id) + "_face")
+	pen.picture(toy_face(id), x, y, w, h, toy_tint(id))
+	var wash := toy_wash(id)
+	if wash.a > 0:
+		pen.shader(flat_look.get_rid())
+		pen.picture(toy_face(id), x, y, w, h, wash)
+	pen.shader(RID())
 
 
 func toy(id: String, cell: int, x: float, y: float, size: float, flip := false, big := false, flat: Variant = null) -> void:
@@ -176,9 +221,7 @@ func toy(id: String, cell: int, x: float, y: float, size: float, flip := false, 
 	var w := size * TOY_SCALE
 	if not sheet:
 		# Until the sheet arrives the toy shows its face picture, which is always there.
-		toon("toys/" + id + "_face")
-		pen.picture(toy_face(id), x - w * .3, y + size * FOOT_LINE - w * .62, w * .6, w * .6)
-		pen.shader(RID())
+		face_picture(id, x - w * .3, y + size * FOOT_LINE - w * .62, w * .6, w * .6)
 		return
 	var edge := sheet.get_width() / float(across)
 	pen.save()
@@ -186,11 +229,16 @@ func toy(id: String, cell: int, x: float, y: float, size: float, flip := false, 
 	if flip:
 		pen.scale(-1, 1)
 	if flat == null:
-		toon("toys/" + id + ("_menu" if big else ""))
+		toon("toys/" + toy_art(id) + ("_menu" if big else ""))
 	else:
 		pen.shader(flat_look.get_rid())
 	@warning_ignore("integer_division")
-	pen.part(sheet, Rect2(cell % across * edge, cell / across * edge, edge, edge), -w / 2, -w / 2, w, w, Color.WHITE if flat == null else flat)
+	var from := Rect2(cell % across * edge, cell / across * edge, edge, edge)
+	pen.part(sheet, from, -w / 2, -w / 2, w, w, toy_tint(id) if flat == null else flat)
+	var wash := toy_wash(id)
+	if flat == null and wash.a > 0:
+		pen.shader(flat_look.get_rid())
+		pen.part(sheet, from, -w / 2, -w / 2, w, w, wash)
 	pen.shader(RID())
 	pen.restore()
 
@@ -219,7 +267,22 @@ func drop_king() -> void:
 
 
 ## The hero's big menu sheet is only for menus; a fight draws the smaller one.
+## The painted rooms behind the capsule draw, the hero shop and the board (ToyStudio Capsule/Shop and Backgrounds,
+## 840 x 1640 art kept at 630 x 1230 in art/ui/back_<id>.webp). One is held at a time, read when its screen first
+## draws, and let go with the menu toys when a run starts.
+var room_pics := {}
+
+
+## Draws room id over the whole 420 x 820 screen. Its proportions are the screen's, so nothing is cut.
+func room_back(id: String) -> void:
+	if not room_pics.has(id):
+		room_pics.clear()
+		room_pics[id] = load("res://art/ui/back_%s.webp" % id)
+	pen.picture(room_pics[id], 0, 0, W, H)
+
+
 func drop_menu() -> void:
+	room_pics.clear()
 	for key: String in toy_sheets.keys():
 		if key.ends_with("_menu"):
 			toy_sheets.erase(key)

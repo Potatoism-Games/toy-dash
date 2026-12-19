@@ -232,7 +232,7 @@ func warm_step() -> void:
 			if TG[id].light:
 				warm_list.append("vfx/telegraph/" + id)
 		# The hero and the first arena's rail, so the first frame of a run reads nothing.
-		var toy_id: String = CAST[hero][1]
+		var toy_id: String = toy_art(CAST[hero][1])
 		if ResourceLoader.exists("res://art/toys/%s.webp" % toy_id):
 			warm_list += ["toy:" + toy_id, "toys/" + toy_id]
 		# The cards of the first level up.
@@ -1285,11 +1285,11 @@ func _ember_heap(o: Track) -> void:
 		extra("ember", catching if o.arm > 0 else _burn_cell("ember", o, h[2] * .13), h[0], h[1])
 
 
-## The big train's track, red-hot toy rails that hurt within w of the laid stretch (art.gd track_art).
+## The big train's track, red-hot toy rails 2 w wide that hurt within w of the laid stretch (art.gd track_art).
 func _track(o: Track) -> void:
 	if hypot(o.bx - o.x, o.by - o.y) < 2:
 		return
-	track_art(o.x, o.y, o.bx, o.by, _burn_cell("track", o, 0))
+	track_art(o.x, o.y, o.bx, o.by, _burn_cell("track", o, 0), o.w)
 
 
 ## The card king's row: a lane of cards standing on the floor that fills, then pops. It hurts within r of the
@@ -1553,6 +1553,12 @@ func _draw_pools() -> void:
 
 func _draw_shots() -> void:
 	for o in shots:
+		if o.ink:
+			# The octopus's ink: a dark purple blob with a shine.
+			pen.glow(o.x, o.y, 22, "#b88cf0aa")
+			pen.oval(o.x, o.y, 9, 8, "#4a2d6e")
+			pen.oval(o.x - 3, o.y - 3, 3, 2.4, "#e6d4ff")
+			continue
 		if o.own:
 			pen.glow(o.x, o.y, 26, "#70aeffee" if o.magic else "#ffdb78ee")
 			pen.line(o.x, o.y, o.x - o.vx * .04, o.y - o.vy * .04, "#85b7ff" if o.magic else GOLD, 6)
@@ -1590,11 +1596,7 @@ func _draw_fx() -> void:
 					1: vfx("hit_enemy", o.x, o.y, .4 - o.t, -PI / 2, o.size / 90.0)
 					_: vfx("poof_boss" if o.size > 120 else "poof", o.x, o.y + o.size * .2, .4 - o.t, 0, o.size / (150.0 if o.size > 120 else 90.0))
 			"xp": pen.text("+%s XP" % num(o.amount), clampf(o.x + 42, 44, 376), o.y - 40, 15, "#bcff8d")
-			"bolt":
-				var m := Vector2((o.x + o.to.x) / 2 + 12, (o.y + o.to.y) / 2 - 12)
-				for w in [8, 3]:
-					pen.line(o.x, o.y, m.x, m.y, "#70adff99" if w == 8 else WHITE, w)
-					pen.line(m.x, m.y, o.to.x, o.to.y, "#70adff99" if w == 8 else WHITE, w)
+			"bolt": bolt_art(o)
 			"spark": pen.line(o.x, o.y, o.x - o.vx * .07, o.y - o.vy * .07, o.col, 2.4)
 			# The old ring is a burst of chips now.
 			"ring": chips(o.x, o.y, o.r, o.col, 1 - o.t / .4, o.x * .37 + o.y * .11)
