@@ -48,6 +48,7 @@ func start(kit := {}) -> void:
 	armed = false
 	bombs = []
 	jet = {}
+	cast_t = -9.0
 	skill_uses = 0
 	traps = []
 	tracks = []
@@ -685,7 +686,6 @@ func tre_land() -> void:
 		if e.h > 0 and span(p, e) < r + e.r:
 			harm(e, int(tre_value(Treasure.HAMMER, true)), p)
 	act("ring", p.x, p.y, {"col": "#ff9d7a", "r": r})
-	act("ring", p.x, p.y, {"col": "#fffbe6", "r": r * .6, "delay": .06})
 	act("dust", p.x, p.y)
 	shake = maxf(shake, 7)
 	beep(110, 45, .3, .08)
@@ -712,7 +712,6 @@ func tre_block() -> bool:
 	inv = .85
 	hp_time = 2
 	act("ring", p.x, p.y, {"col": "#9fe6ff", "r": 64.0})
-	act("ring", p.x, p.y, {"col": "#fffbe6", "r": 40.0, "delay": .05})
 	chime([1175, 880], .04, .03)
 	var n := int(tre_value(Treasure.BUBBLE, true))
 	if n:
@@ -1639,9 +1638,8 @@ func harm(e: Foe, n: int, source: Pt, direct := false) -> void:
 		mission("elites", 1)
 		pay(2 + (RELIC_CROWN_GOLD if relic(RELIC_CROWN) else 0) + (TWIST_CROWN_GOLD if twisted("crowns") else 0))
 		add_score(100 * room)
-		# A ring in the crown's colour bursts from where it fell.
-		for k in [1.0, 1.7]:
-			act("ring", e.x, e.y - e.r * .55, {"col": CROWN_INK[e.rank], "r": e.r * 2.4 * k, "delay": (k - 1) * .12})
+		# Chips in the crown's colour burst from where it fell.
+		act("ring", e.x, e.y - e.r * .55, {"col": CROWN_INK[e.rank], "r": e.r * 2.4})
 		crowns.append({"x": e.x, "y": e.y - e.r, "vx": 70.0 if e.x < 210 else -70.0, "vy": -330.0, "t": 0.0, "rank": e.rank})
 		chime([784, 1047, 1319], .045, .035)
 	if e.gold:
@@ -3635,7 +3633,6 @@ func _hero_step(dt: float) -> void:
 			throw(e, at, STOMP_PUSH, STOMP_WAIT)
 	shots = shots.filter(func(o: Shot) -> bool: return o.own or span(at, o) >= trunk_r())
 	act("ring", at.x, at.y, {"col": "#8fe0c8", "r": trunk_r()})
-	act("ring", at.x, at.y, {"col": "#fffbe6", "r": trunk_r() * .6, "delay": .08})
 
 
 # Hero signature skills
@@ -3668,7 +3665,6 @@ func use_skill() -> void:
 	skill_lit = ui_time
 	haptic(30)
 	pluck(660, .12, .05, "triangle", 0, 990)
-	act("ring", p.x, p.y, {"col": SKILL_INK[hero], "r": 60.0})
 	match hero:
 		0:
 			armed = true
@@ -3690,10 +3686,11 @@ func use_skill() -> void:
 			_jet()
 		6:
 			_salvo()
-			act("muzzle", p.x, p.y - 20, {"a": -PI / 2, "size": 1.4})
 			beep(300, 900, .2, .05)
 		7:
 			_rain()
+	# The hero's own pose and burst (effects.gd), or the old ring until its art is there.
+	cast_begin()
 
 
 ## The soldier's volley: two homing shots for each of the closest SALVO / 2 foes, so they fall rather than scratch.
@@ -3783,8 +3780,6 @@ func _quake() -> void:
 			harm(e, QUAKE_HIT, at)
 			throw(e, at, QUAKE_PUSH, QUAKE_WAIT)
 	act("ring", at.x, at.y, {"col": SKILL_INK[4], "r": QUAKE_R})
-	act("ring", at.x, at.y, {"col": "#fffbe6", "r": QUAKE_R * .7, "delay": .07})
-	act("ring", at.x, at.y, {"col": SKILL_INK[4], "r": QUAKE_R * 1.15, "delay": .14})
 	act("dust", at.x - 30, at.y)
 	act("dust", at.x + 30, at.y)
 	act("dust", at.x, at.y + 10)
@@ -3889,7 +3884,6 @@ func _skill_step(dt: float) -> void:
 				_skill_thud(.4)
 			"slam":
 				act("ring", b.x, b.y, {"col": SKILL_INK[1], "r": b.r * 1.2})
-				act("ring", b.x, b.y, {"col": "#fffbe6", "r": b.r * .8, "delay": .06})
 				act("dust", b.x, b.y)
 				beep(110, 45, .3, .08)
 				_skill_thud(1.8)

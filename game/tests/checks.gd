@@ -189,7 +189,7 @@ func _ready() -> void:
 	g.harm(crowned[0], crowned[0].h, g.p)
 	expect("and pays more", g.bank >= cash4 + 3)
 	expect("and its crown flies off", g.crowns.size() == 1)
-	expect("with rings in the crown's colour", g.acts.filter(func(o): return o.kind == "ring" and o.col == g.CROWN_INK[crowned[0].rank]).size() >= 2)
+	expect("with a chip burst in the crown's colour", g.acts.filter(func(o): return o.kind == "ring" and o.col == g.CROWN_INK[crowned[0].rank]).size() >= 1)
 	g.tick_chain(1.0)
 	expect("then is gone", g.crowns.is_empty())
 	g.foes.clear()
@@ -684,6 +684,8 @@ func _ready() -> void:
 	_fence()
 	_workshop()
 	_treasure()
+	_board_kit()
+	_board_online()
 	_heroes()
 	_mastery()
 	_skills()
@@ -759,6 +761,87 @@ func _workshop() -> void:
 	g.xp = 0
 	g.collect()
 	expect("without the magnet the same shard stays", g.gems.size() == 1 and g.xp == 0.0)
+	drop(g)
+	clear()
+
+
+## Board records carry the hero's level and the treasures worn. Old records without them still load and show as before.
+func _board_kit() -> void:
+	clear()
+	put(SAVE, "{\"bank\":0,\"owned\":[0],\"hero\":0,\"best\":3,\"high\":500,\"plays\":3,\"stars\":[7,7,0],\"hero_lv\":{\"duck\":7},\"treasure\":{\"have\":{\"bird\":2,\"key\":5},\"on\":[\"bird\",\"key\"]}}")
+	put(BOARD, "{\"name\":\"감자\",\"runs\":[{\"name\":\"옛날\",\"score\":700,\"wave\":5,\"hero\":1,\"at\":\"2026-12-01T00:00:00Z\",\"daily\":0}]}")
+	var g := fresh()
+	var old: Dictionary = g.board_list()[0]
+	expect("an old record loads with no level and no treasures", g.board_list().size() == 1 and old.name == "옛날" and old.lv == 0 and old.tre == [] and g.board_worn(old) == [])
+	var sent: Dictionary = g.board_payload(old)
+	expect("an old record sends only the old fields", sent.keys() == ["name", "score", "wave", "hero"] and sent.score == 700)
+	g.begin_run()
+	g.score = 900
+	g.room = 4
+	g.give_up()
+	var run: Dictionary = g.board_run
+	expect("a run records the hero's level and the treasures worn", run.lv == 7 and g.hero_lv[0] == 7 and run.tre == ["bird:2", "key:4"])
+	sent = g.board_payload(run)
+	expect("the submit payload has hero, level and treasures", sent.hero == 0 and sent.lv == 7 and sent.tre == ["bird:2", "key:4"] and sent.score == 900 and sent.wave == 4 and sent.name == "감자" and not sent.has("at"))
+	sent.tre.append("pig:1")
+	expect("the payload is a copy", run.tre.size() == 2)
+	drop(g)
+	g = fresh()
+	var list: Array = g.board_list()
+	expect("the local board keeps both after a restart", list.size() == 2 and list[0].score == 900 and list[0].lv == 7 and list[0].tre == ["bird:2", "key:4"] and list[1].name == "옛날" and list[1].lv == 0 and list[1].tre == [])
+	expect("worn treasures read back as index and level", g.board_worn(list[0]) == [[Tre.BIRD, 2], [Tre.KEY, 4]])
+	g.open_board()
+	g._board_open_card(list[0])
+	g.board_back()
+	expect("back closes the card first", g.mode == "board" and g.board_card.is_empty())
+	g.board_back()
+	expect("then the board", g.mode != "board")
+	drop(g)
+	put(BOARD, "{\"runs\":[{\"name\":\"a\",\"score\":10,\"hero\":0,\"lv\":99,\"tre\":[\"bird:9\",\"zzz:1\",\"bird:2\",\"bird:3\",5,\"key:4\",\"pig:1\",\"doll:1\"]},{\"name\":\"b\",\"score\":20,\"hero\":0,\"lv\":\"x\",\"tre\":\"bird:2\"},{\"name\":\"c\",\"score\":30,\"hero\":0,\"lv\":20,\"tre\":[]}]}")
+	g = fresh()
+	list = g.board_list()
+	expect("broken levels and treasures are dropped, at most one per slot", list.size() == 3 and list[2].lv == 0 and list[2].tre == ["bird:2", "key:4", "pig:1"] and list[1].lv == 0 and list[1].tre == [] and list[0].lv == 20)
+	drop(g)
+	clear()
+
+
+## The online lists as web/online.js hands them over, and what the board shows from them or from this device.
+func _board_online() -> void:
+	clear()
+	put(BOARD, "{\"name\":\"감자\",\"runs\":[{\"name\":\"감자\",\"score\":900,\"wave\":4,\"hero\":0,\"lv\":7,\"tre\":[\"bird:2\"]},{\"name\":\"옛날\",\"score\":700,\"wave\":5,\"hero\":1},{\"name\":\"감자\",\"score\":5000,\"wave\":5,\"hero\":1,\"daily\":20500}]}")
+	var g := fresh()
+	expect("the best run under this name, daily runs left out", g.board_best().score == 900 and g.board_payload(g.board_best()).tre == ["bird:2"])
+	var v: Dictionary = g.board_rows()
+	expect("offline the board shows this device's records", not g.online.ready and v.rows.size() == 2 and v.note == "" and v.mine.is_empty())
+	g.online.ready = true
+	g.board_net = "all"
+	expect("online, a list not read yet waits", g.board_rows().get("wait", false) and g.board_rows().rows.is_empty())
+	var top := [{"name": "하늘", "score": 5000.0, "wave": 20.0, "hero": 2.0, "lv": 20.0, "tre": ["thunder:4", "zzz:1"], "me": false},
+		{"name": "x", "score": "bad"}, {"name": "나", "score": 3000.0, "wave": 9.0, "hero": 1.0, "me": true}, {"name": "y", "score": 10.0, "hero": 99.0}, 7]
+	g.online.take_board({"kind": "board", "list": "all", "rows": top, "mine": null})
+	v = g.board_rows()
+	expect("online rows are cleaned and old ones without a level stay", v.rows.size() == 2 and v.rows[0].lv == 20 and v.rows[0].tre == ["thunder:4"] and v.rows[1].lv == 0 and v.rows[1].tre == [] and v.mine.is_empty())
+	expect("the account's own row is marked, not a row with the same name", v.rows[1].me and not v.rows[0].me and g.board_mine(v.rows[1]) and not g.board_mine({"name": "감자", "score": 1, "me": false}))
+	expect("a guest is told signing in puts their records up", v.note.contains("로그인"))
+	g.online.signed_in = true
+	g.online.take_board({"list": "week", "rows": [top[0]], "mine": {"name": "나", "score": 100.0, "wave": 3.0, "hero": 0.0, "lv": 4.0, "rank": 120.0}})
+	g.board_net = "week"
+	v = g.board_rows()
+	expect("my record below the top comes with its rank", v.rows.size() == 1 and v.mine.rank == 120 and v.mine.me and v.mine.lv == 4 and v.note == "")
+	g.online.take_board({"list": "all", "failed": "unavailable"})
+	g.board_net = "all"
+	expect("a failed read keeps the rows it had", g.board_rows().rows.size() == 2 and g.online.boards.all.state == "failed")
+	g.online.boards = {}
+	g.online.take_board({"list": "all", "failed": "unavailable"})
+	v = g.board_rows()
+	expect("with nothing read, a failed list shows this device's records", v.rows.size() == 2 and v.rows[0].name == "감자" and v.note.contains("기기"))
+	g.online.take_board({"list": "zzz", "rows": []})
+	g.online.take_board({"list": "week", "rows": "x", "mine": 5})
+	expect("unknown lists and broken events change nothing harmful", not g.online.boards.has("zzz") and g.online.boards.week.rows == [] and g.online.boards.week.mine.is_empty())
+	g.board_day = test_day()
+	expect("daily lists stay on this device", g.board_rows().rows.size() == 1 and g.board_rows().rows[0].score == 5000 and g.board_rows().note == "")
+	g.online.ready = false
+	g.online.signed_in = false
 	drop(g)
 	clear()
 

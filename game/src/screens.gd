@@ -33,6 +33,8 @@ var board_from := "home"
 var name_box: CanvasLayer
 ## 0 shows all-time runs, a day number shows that day's challenge runs.
 var board_day := 0
+## With the online board on: "all" the all-time list, "week" this week's. Daily runs stay on this device.
+var board_net := "all"
 ## 0 characters, 1 trail looks.
 var shop_tab := 0
 var trail_buying := -1
@@ -2731,6 +2733,7 @@ func open_board() -> void:
 
 func close_board() -> void:
 	buttons = []
+	board_card = {}
 	mode = board_from
 
 
@@ -2810,14 +2813,17 @@ static func _panel(fill: String, edge := "") -> StyleBoxFlat:
 	return out
 
 
+## One line of the board. Records with a hero level show it under the face, and their treasures after the wave.
+## Tapping a line opens its card.
 func _board_row(r: Dictionary, place: int, y: float) -> void:
-	var me: bool = r.name == board_me()
-	panel_box(19, y, 382, 49, 13, "#a4ebd238" if me else "#0d1f2399", ICE if me else "#ffffff22", 2 if me else 1)
+	var me := board_mine(r)
+	var held := down(19, y, 382, 49)
+	panel_box(19, y, 382, 49, 13, "#ffffff3d" if held else "#a4ebd238" if me else "#0d1f2399", ICE if me else "#ffffff22", 2 if me else 1)
 	if place <= 3:
 		star(45, y + 25, 16, 0, ["#ffd15c", "#d5e2ea", "#e0a070"][place - 1], "#3a2a1c")
 		pen.text(str(place), 45, y + 26, 15, "#3a2a1c")
 	else:
-		pen.text(str(place), 45, y + 26, 18, "#b9cfc6")
+		fit(str(place), 45, y + 26, 18, 42, "#b9cfc6", "center")
 	# A portrait cut to a rounded window.
 	var points := pen.round_shape(68, y + 3, 44, 43, 9)
 	var uvs := PackedVector2Array()
@@ -2826,14 +2832,110 @@ func _board_row(r: Dictionary, place: int, y: float) -> void:
 	toon("toys/" + CAST[r.hero][1] + "_face")
 	pen.textured(points, uvs, toy_face(CAST[r.hero][1]), Color.WHITE)
 	pen.shader(RID())
+	if r.get("lv", 0):
+		var n := 10.0
+		mastery_badge(90 - (pen.measure("Lv %d" % r.lv, n) + n) / 2, y + 40, r.lv, n)
 	fit(r.name, 120, y + 17, 18, 128, ICE if me else WHITE)
-	pen.text("웨이브 %d" % r.wave, 120, y + 36, 13, "#b9cfc6", "left")
+	var wave := "웨이브 %d" % r.wave
+	pen.text(wave, 120, y + 36, 13, "#b9cfc6", "left")
+	var x := 120 + pen.measure(wave, 13) + 16
+	for t: Array in board_worn(r):
+		tre_icon(t[0], x, y + 35, 20)
+		x += 23
 	fit(commas(r.score), 389, y + 26, 21, 122, GOLD, "right")
+	pen.restore()
+	button(19, y, 382, 49, _board_open_card.bind(r))
+
+
+## The record whose card is open, or empty.
+var board_card := {}
+
+
+func _board_open_card(r: Dictionary) -> void:
+	board_card = r
+	sample("click_001", .1)
+
+
+func _board_close_card() -> void:
+	board_card = {}
+	buttons = []
+
+
+## Back closes an open card first.
+func board_back() -> void:
+	if board_card.size():
+		_board_close_card()
+	else:
+		close_board()
+
+
+## A record's card over the board: the hero with its level, the score, and each treasure with its name and level.
+## Tapping anywhere closes it.
+func _board_card_ui() -> void:
+	var r := board_card
+	var worn := board_worn(r)
+	var old: bool = r.get("lv", 0) == 0
+	var h := 214.0 + (0.0 if old else 34.0 + maxf(1, worn.size()) * 58.0)
+	var y := roundf(400 - h / 2)
+	buttons = []
+	pen.box(0, 0, W, H, 0, "#07131acc")
+	pen.box(40, y, 340, h, 18, "#163a32", "#ffffff38", 2)
+	toon("toys/" + CAST[r.hero][1] + "_face")
+	pen.picture(toy_face(CAST[r.hero][1]), 210 - 42, y + 18, 84, 84)
+	pen.shader(RID())
+	fit(r.name, 210, y + 122, 24, 290, WHITE, "center")
+	var who: String = CAST[r.hero][0]
+	if old:
+		pen.text(who, 210, y + 152, 16, ICE)
+	else:
+		var n := 14.0
+		var w := pen.measure(who, 16) + 10 + pen.measure("Lv %d" % r.lv, n) + n
+		pen.text(who, 210 - w / 2, y + 152, 16, ICE, "left")
+		mastery_badge(210 + w / 2 - pen.measure("Lv %d" % r.lv, n) - n, y + 152, r.lv, n)
+	pen.text("%s점  웨이브 %d" % [commas(r.score), r.wave], 210, y + 184, 17, GOLD)
+	if not old:
+		pen.text("보물", 64, y + 226, 16, "#b9cfc6", "left")
+		if worn.is_empty():
+			pen.text("착용한 보물 없음", 210, y + 270, 16, "#b9cfc6")
+		for k in worn.size():
+			var i: int = worn[k][0]
+			var at := y + 246 + k * 58.0
+			pen.box(58, at, 304, 50, 12, "#0d1f2399")
+			tre_icon(i, 86, at + 25, 38)
+			pen.text(Treasure.LIST[i][1], 116, at + 16, 17, WHITE, "left")
+			fit(Treasure.line(i, worn[k][1]), 116, at + 36, 12, 236, "#b9cfc6")
+			pen.text("Lv %d" % worn[k][1], 348, at + 16, 15, GOLD, "right")
+	button(0, 0, W, H, _board_close_card)
 
 
 func _board_show(day: int) -> void:
 	board_day = day
 	sample("click_001", .1)
+
+
+func _board_list(list: String) -> void:
+	board_day = 0
+	board_net = list
+	online.board_fetch(list)
+	sample("click_001", .1)
+
+
+## Online rows say whether they are this account's; local rows go by the name.
+func board_mine(r: Dictionary) -> bool:
+	return r.me if r.has("me") else r.name == board_me()
+
+
+## What the board shows now: "rows", "mine" (this account's row with its "rank" when it is below the rows, or {}),
+## and a "note". Daily lists, desktop builds and a list that could not be read show this device's records.
+func board_rows() -> Dictionary:
+	if board_day or not online.ready:
+		return {"rows": board_list(board_day), "mine": {}, "note": ""}
+	var b: Dictionary = online.boards.get(board_net, {})
+	if b.get("rows", []).is_empty() and b.get("state") == "failed":
+		return {"rows": board_list(), "mine": {}, "note": "연결이 안 돼서 이 기기 기록을 보여줘요"}
+	if b.get("rows", []).is_empty() and b.get("state", "wait") == "wait":
+		return {"rows": [], "mine": {}, "note": "", "wait": true}
+	return {"rows": b.rows, "mine": b.mine, "note": "" if online.signed_in else "Google 로그인하면 내 기록도 올라가요"}
 
 
 func _board_tab(x: float, label: String, on: bool, go: Callable, y := 78.0, w := 130.0) -> void:
@@ -2850,8 +2952,15 @@ func board_ui() -> void:
 	back_button(close_board)
 	pen.text("랭킹", 210, 54, 36, WHITE)
 	var today: int = day_now.call()
-	_board_tab(76, "전체 기록", board_day == 0, _board_show.bind(0))
-	_board_tab(214, "오늘의 도전", board_day == today, _board_show.bind(today))
+	if online.ready:
+		_board_tab(22, "전체", board_day == 0 and board_net == "all", _board_list.bind("all"), 78, 116)
+		_board_tab(152, "이번 주", board_day == 0 and board_net == "week", _board_list.bind("week"), 78, 116)
+		_board_tab(282, "오늘의 도전", board_day == today, _board_show.bind(today), 78, 116)
+		if not board_day:
+			online.board_fetch(board_net)
+	else:
+		_board_tab(76, "전체 기록", board_day == 0, _board_show.bind(0))
+		_board_tab(214, "오늘의 도전", board_day == today, _board_show.bind(today))
 	var held := down(19, 116, 382, 50)
 	panel_box(19, 116, 382, 50, 14, "#ffffff3d" if held else "#0d1f2399", "#ffffff38", 1.5)
 	pen.text("내 이름", 37, 142, 15, "#b9cfc6", "left")
@@ -2859,24 +2968,34 @@ func board_ui() -> void:
 	pen.text("바꾸기", 385, 142, 16, GOLD, "right")
 	pen.restore()
 	button(19, 116, 382, 50, edit_name)
-	var list := board_list(board_day)
-	for i in mini(list.size(), BOARD_ROWS):
+	var view := board_rows()
+	var list: Array = view.rows
+	var mine: Dictionary = view.mine
+	# The player's own line below the top takes the last line.
+	var count := mini(list.size(), BOARD_ROWS - (1 if mine.size() else 0))
+	for i in count:
 		var at := i
 		# Always keep the player's own line in view.
 		if i == BOARD_ROWS - 1:
 			for j in range(BOARD_ROWS, list.size()):
-				if list[j].name == board_me():
+				if board_mine(list[j]):
 					at = j
 		_board_row(list[at], at + 1, 178 + i * 54)
-	if list.is_empty():
+	if mine.size():
+		_board_row(mine, mine.rank, 178 + count * 54)
+	if view.get("wait"):
+		pen.text("불러오는 중이에요", 210, 400, 20, CREAM)
+	elif list.is_empty() and mine.is_empty():
 		unit(CAST[hero][1], 210, 330, 150)
 		pen.text("아직 기록이 없어요", 210, 440, 24, WHITE)
 		pen.text("첫 번째 이름을 남겨 보세요", 210, 474, 16, CREAM)
-	fit(board_note, 210, 626, 15, 370, ICE, "center")
+	fit(board_note if board_note else view.note, 210, 626, 15, 370, ICE, "center")
 	if board_day:
 		icon_button(50, 690, "calendar", open_daily, "오늘의 도전", 320, true)
 	else:
 		icon_button(50, 690, "play", go_ready, "탐험 시작", 320, true)
+	if board_card.size():
+		_board_card_ui()
 
 
 # Pause and results stand on the arena of the run. All movement uses menu time.

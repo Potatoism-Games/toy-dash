@@ -1,5 +1,5 @@
 extends RefCounted
-## Google sign-in, cloud save, play events and ratings, through web/online.js.
+## Google sign-in, cloud save, play events, ratings and the online board, through web/online.js.
 ## Only the web build with a filled online.json goes online. Desktop, headless runs and an empty
 ## config never touch the network, and every call here is then a quiet no-op.
 ## Play events only read the game. They never use the fight's random source or change a rule.
@@ -16,6 +16,9 @@ const VERSION := "web-2026.12"
 const SAVE_WAIT := 4.0
 const RATE_AFTER := 3
 const TEXT_MAX := 100
+## Rows read from the top of an online list, and how long a list read stays fresh.
+const BOARD_TOP := 50
+const BOARD_FRESH := 30.0
 
 ## Online pieces loaded and working.
 var ready := false
@@ -42,6 +45,9 @@ var _layer: CanvasLayer
 var _panel := ""
 var _stars := 0
 var _sent := false
+## The online lists, "all" and "week": {"state": "wait" | "ok" | "failed", "rows": [...], "mine": {} or a row with
+## its rank, "at": when it was asked}. Rows are cleaned by board.gd board_clean; "me" marks this account's.
+var boards := {}
 
 
 func setup(owner: Node2D) -> void:
@@ -108,9 +114,22 @@ func _read_events() -> void:
 		_uid = uid
 		_synced = false
 		_cloud = {}
+		boards = {}
 		if uid:
 			_js.call("load")
+			# Records made before signing in: the best one under this device's name goes to the all-time list.
+			var best: Dictionary = game.board_best()
+			if best.size():
+				_js.call("submitScore", JSON.stringify(game.board_payload(best)), false)
 	for e in s.get("events", []):
+		if e is Dictionary and e.get("kind") == "board":
+			take_board(e)
+		elif e is Dictionary and e.get("kind") == "scored":
+			# A new record is in: the next look reads the lists again.
+			for k in boards:
+				boards[k].at = -INF
+			if game.mode == "board":
+				board_fetch(game.board_net)
 		if e is Dictionary and e.get("kind") == "cloud" and e.get("uid") == _uid:
 			_cloud = e
 			# A new account waits for the home screen; with nothing in the cloud, the local save goes up now.
@@ -302,6 +321,56 @@ func save_cloud(data: Dictionary) -> void:
 func load_cloud() -> void:
 	if _js and signed_in:
 		_js.call("load")
+
+
+## A finished run (board.gd board_payload) goes to the all-time and this week's lists while signed in.
+func submit_score(payload: Dictionary) -> void:
+	if _js and ready and signed_in:
+		_js.call("submitScore", JSON.stringify(payload), true)
+
+
+## The player's new name, on their records already on the lists.
+func rename_score(title: String) -> void:
+	if _js and ready and signed_in:
+		_js.call("renameScore", title)
+
+
+## Reads a list, "all" or "week", unless a fresh copy is here or a read is under way.
+func board_fetch(list: String) -> void:
+	if not _js or not ready or not list in ["all", "week"]:
+		return
+	var b: Dictionary = boards.get(list, {})
+	# A read under way or one that failed waits 15 seconds before the next try.
+	if b.size() and _clock - b.at < (BOARD_FRESH if b.state == "ok" else 15.0):
+		return
+	boards[list] = {"state": "wait", "rows": b.get("rows", []), "mine": b.get("mine", {}), "at": _clock}
+	_js.call("board", list, BOARD_TOP)
+
+
+## A list as web/online.js read it. Rows the game cannot show are dropped; a broken event changes nothing.
+func take_board(e: Dictionary) -> void:
+	var list: Variant = e.get("list")
+	if not list in ["all", "week"]:
+		return
+	var b: Dictionary = boards.get(list, {"rows": [], "mine": {}, "at": _clock})
+	if e.get("failed"):
+		b.state = "failed"
+		boards[list] = b
+		return
+	var rows := []
+	for r in (e.rows if e.get("rows") is Array else []):
+		var row: Dictionary = game.board_clean(r)
+		if row.size() and rows.size() < BOARD_TOP:
+			row.me = is_same(r.get("me"), true)
+			rows.append(row)
+	var mine: Dictionary = game.board_clean(e.get("mine"))
+	if mine.size():
+		mine.me = true
+		mine.rank = maxi(1, game.whole(e.mine.get("rank")))
+	b.state = "ok"
+	b.rows = rows
+	b.mine = mine
+	boards[list] = b
 
 
 func send_feedback(stars: int, text: String) -> void:

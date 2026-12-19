@@ -422,6 +422,9 @@ func hero_cell() -> int:
 		was_dashing = flying
 		if flying:
 			fly_from = time
+			fly_at = Vector2(p.x, p.y)
+			fly_armed = armed
+			fly_left = dash.path.size() > 0 and dash.path[0].b.x < p.x
 		else:
 			back_from = time
 	if flying:
@@ -430,6 +433,113 @@ func hero_cell() -> int:
 	if since >= 0 and since < .36:
 		return BACK + int(since * 25)
 	return IDLE + int(time * 8) % 12
+
+
+# Skill casts (release/스킬연출_작업지시서.md). Drawing only: use_skill() stamps cast_t, and the hero plays a short
+# pose. The hero's own cast sheet art/toys/<id>_cast.webp (+ _light), CAST_CELLS cells of the fight sheet's size in
+# one row, is used as soon as it is there; until then the fight sheet cells in CAST_REUSE stand in.
+# Cell CAST_MARK of a pose is where the hit lands: the cells before it spread over the wait before the hit (only the
+# bear waits, HUG_WAIT), the rest run at CAST_FPS. The other skills hit on the button's frame, so they start on it.
+const CAST_FPS := 24.0
+const CAST_CELLS := 8
+const CAST_REUSE := {
+	"duck": [15, 16, 17, 16, 15, 25, 27, 29, 31],
+	"bear": [12, 13, 14, 15, 15, 15, 18, 19, 23, 26, 29, 31],
+	"plane": [12, 13, 14, 15, 15, 14, 13, 12],
+	"robot": [16, 17, 17, 16, 15, 23, 25, 27, 29, 31],
+	"dino": [30, 31, 31, 24, 25, 26, 27],
+	"elephant": [17, 17, 16, 16, 15, 25, 27, 29, 31],
+	"soldier": [14, 15, 14, 13, 25, 27, 29, 31],
+	"truck": [14, 15, 16, 17, 16, 25, 28, 31]}
+const CAST_MARK := {"bear": 6}
+## The bounce over the pose, drawing only: hop up, squash, kick back away from where the hero looks (game px).
+const CAST_BOB := {"duck": [9.0, .08, 0.0], "bear": [0.0, .14, 0.0], "plane": [5.0, .03, 2.0], "robot": [3.0, .1, 0.0],
+	"dino": [2.0, .2, 0.0], "elephant": [0.0, .1, 5.0], "soldier": [3.0, .08, 4.0], "truck": [5.0, .1, 0.0]}
+const CAST_BOB_TIME := .4
+var cast_t := -9.0
+var cast_wait := 0.0
+## The x the hero turns to while casting (NAN: as usual), and the angle a turned cast effect points along.
+var cast_look := NAN
+var cast_angle := 0.0
+var cast_sheets := {}
+## Where and when the last dash started, and whether it carried an armed skill (the duck's drops fall there).
+var fly_at := Vector2()
+var fly_armed := false
+var fly_left := false
+
+
+func cast_sheet(id: String) -> Texture2D:
+	if not cast_sheets.has(id):
+		# Only the hero in the fight keeps its cast sheet.
+		for old: String in cast_sheets.keys():
+			cast_sheets.erase(old)
+			toons.erase("toys/%s_cast" % old)
+		var path := "res://art/toys/%s_cast.webp" % id
+		cast_sheets[id] = load(path) if ResourceLoader.exists(path) else null
+	return cast_sheets[id]
+
+
+## The cell of the cast pose now, counted from 0, or -1 when no cast plays.
+func cast_frame(n: int, mark: int) -> int:
+	var age := time - cast_t
+	if age < 0 or dash or drag or demise.size():
+		return -1
+	var f := mark + floori((age - cast_wait) * CAST_FPS) if age >= cast_wait else floori(age / cast_wait * mark)
+	return f if f < n else -1
+
+
+## While a cast plays the hero stays turned to what it hits.
+func cast_on() -> bool:
+	var age := time - cast_t
+	return age >= 0 and age < cast_wait + .5 and not dash and not drag and not demise.size()
+
+
+## The hero's cast pose in place of hero_cell(). False when no cast plays.
+func cast_toy(id: String, x: float, y: float, size: float, flip := false, flat: Variant = null) -> bool:
+	if time - cast_t > 2 or not CAST_REUSE.has(id):
+		return false
+	var sheet := cast_sheet(id)
+	var mark: int = CAST_MARK.get(id, 0)
+	if not sheet:
+		var cells: Array = CAST_REUSE[id]
+		var g := cast_frame(cells.size(), mark)
+		if g < 0:
+			return false
+		toy(id, cells[g], x, y, size, flip, false, flat)
+		return true
+	var f := cast_frame(CAST_CELLS, mark)
+	if f < 0:
+		return false
+	var w := size * TOY_SCALE
+	var edge := float(sheet.get_height())
+	pen.save()
+	pen.translate(x, y + size * FOOT_LINE - w * TOY_FOOT)
+	if flip:
+		pen.scale(-1, 1)
+	if flat == null:
+		toon("toys/%s_cast" % id)
+	else:
+		pen.shader(flat_look.get_rid())
+	pen.part(sheet, Rect2(f * edge, 0, edge, edge), -w / 2, -w / 2, w, w, Color.WHITE if flat == null else flat)
+	pen.shader(RID())
+	pen.restore()
+	return true
+
+
+## [lift, stretch across, stretch up, kick back] of the cast bounce now. The bear swells while it pulls, then
+## every hero squashes on the hit and springs back.
+func cast_bob(id: String) -> Array:
+	var age := time - cast_t
+	if age < 0 or age >= cast_wait + CAST_BOB_TIME or dash or drag or demise.size() or not CAST_BOB.has(id):
+		return [0.0, 1.0, 1.0, 0.0]
+	var o: Array = CAST_BOB[id]
+	if age < cast_wait:
+		var k := age / cast_wait
+		return [0.0, 1 + .07 * k, 1 + .04 * k, 0.0]
+	var u := (age - cast_wait) / CAST_BOB_TIME
+	var s: float = o[1] * (1 - u) * (1 - u) * cos(u * PI * 2.5)
+	var hop: float = o[0] * sin(minf(1, u * 1.6) * PI) * (1 - u)
+	return [hop, 1 + s, 1 - s, o[2] * (1 - u) * (1 - u)]
 
 
 ## Two rounds of standing still, then the toy shows off.

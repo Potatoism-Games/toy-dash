@@ -150,7 +150,7 @@ func _go_back() -> void:
 		"treasure": treasure_back()
 		"title": title_back()
 		"profile", "workshop": go_home()
-		"board": close_board()
+		"board": board_back()
 		"feats": feats_back()
 		"ready", "lost", "daily", "missions": go_home()
 		"home": get_tree().quit()
@@ -786,6 +786,14 @@ func _draw_hero(aim: Pt, col: String) -> void:
 		look = dash.path[0].b.x
 	elif aim:
 		look = aim.x
+	# A cast turns the hero to what its skill hits, and bounces it (drawing only).
+	var bob := cast_bob(CAST[hero][1])
+	if cast_on() and not is_nan(cast_look):
+		look = cast_look
+	var feet := hero_size() * FOOT_LINE
+	pen.translate((1 if look < p.x else -1) * bob[3], feet - bob[0])
+	pen.scale(bob[1], bob[2])
+	pen.translate(0, -feet)
 	# Thrown back by the hit: tip away from it, then recover.
 	if shove.size() and not drag:
 		pen.rotate(clampf(shove.x / 520, -1, 1) * .5)
@@ -796,6 +804,7 @@ func _draw_hero(aim: Pt, col: String) -> void:
 		pen.alpha = 1
 		shade_hero("#fff7e6" if hero_flash > .09 else "#ff3b34", .95 if hero_flash > .09 else .6, hero_size())
 	pen.restore()
+	hero_cast_art(look < p.x)
 
 
 # Enemies
@@ -1587,7 +1596,8 @@ func _draw_fx() -> void:
 					pen.line(o.x, o.y, m.x, m.y, "#70adff99" if w == 8 else WHITE, w)
 					pen.line(m.x, m.y, o.to.x, o.to.y, "#70adff99" if w == 8 else WHITE, w)
 			"spark": pen.line(o.x, o.y, o.x - o.vx * .07, o.y - o.vy * .07, o.col, 2.4)
-			"ring": pen.ring(o.x, o.y, maxf(.1, o.r * (1 - o.t / .4)), o.col, 4)
+			# The old ring is a burst of chips now.
+			"ring": chips(o.x, o.y, o.r, o.col, 1 - o.t / .4, o.x * .37 + o.y * .11)
 			_: diamond(o.x, o.y, 3, o.col)
 	pen.restore()
 

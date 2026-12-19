@@ -37,6 +37,26 @@ static func spot(n: float) -> float:
 	return n - floorf(n)
 
 
+## A burst of little toy chips flying out to about r, in place of the old rings (no circles on the field).
+## t runs 0 to 1. Every chip comes from seed, so it never draws the shared random numbers.
+func chips(x: float, y: float, r: float, col: Variant, t: float, seed: float) -> void:
+	var n := clampi(int(r / 9), 5, 12)
+	var out := 1 - (1 - t) ** 3
+	var s := (2.5 + minf(4, r / 22)) * (1 - t * .75)
+	var ink := Color(col)
+	for i in n:
+		var a := (i + spot(seed + i) * .6) * TAU / n
+		var d := r * (.25 + .8 * out) * (.75 + .25 * spot(seed * 3 + i))
+		var lift := 12 * sin(t * PI) * spot(seed + i * 7)
+		var top := ink if i % 2 else Color("#fffbe6")
+		pen.save()
+		pen.translate(x + cos(a) * d, y + sin(a) * d * .8 - lift)
+		pen.rotate(a + t * 4 * (1 if i % 2 else -1))
+		pen.rect(-s, -s + s * .5, 2 * s, 2 * s, top.darkened(.3))
+		pen.rect(-s, -s, 2 * s, 2 * s, top)
+		pen.restore()
+
+
 static func js_round(n: float) -> float:
 	return floorf(n + .5)
 
@@ -64,10 +84,8 @@ func particles(x: float, y: float, col: String, n := 14) -> void:
 		o.col = col
 
 
+## Sparks fly from a hit. (Its ring is gone: no circles on the field.)
 func impact(x: float, y: float, n: int, color: String) -> void:
-	var wave := add_fx("ring", x, y)
-	wave.col = color
-	wave.r = 32 + 8 * mini(5, n)
 	for i in mini(22, 6 + n * 2):
 		var a: float = TAU * rnd.call()
 		var v: float = 95 + rnd.call() * 170
@@ -476,9 +494,8 @@ func act_art() -> void:
 			"aug":
 				_aug_frame(o)
 			"ring":
-				pen.alpha *= 1 - t
-				pen.ring(x, y, o.r * (.45 + .75 * out), col, 9 * (1 - t) + 1)
-				pen.ring(x, y, o.r * (.45 + .75 * out), "#fffbe6", 3 * (1 - t) + .5)
+				# Called ring for the old circle; it is a burst of chips now.
+				chips(x, y, o.r, col, t, o.seed)
 			"slash":
 				# The toy swing is drawn for a reach of 20.
 				vfx("slash", x, y, o.age, o.a, o.r / 20.0)
@@ -680,7 +697,7 @@ func trail_piece(style: int, index: int, d: float, w: float, t: float, col: Stri
 			if style == 4:
 				star(-4, y, 5 + 2 * t, index, GOLD, "#7a4a1c")
 			elif style == 6:
-				pen.ring(-4, y, 3 + 3 * t, "#e9fbff", 1.5)
+				pen.disc(-4, y, 2 + 2 * t, "#e9fbff")
 			elif style == 8:
 				pen.text("♥", -4, y, 9 + 4 * t, "#ff5c8a")
 			elif style == 9:
@@ -775,7 +792,6 @@ func _landing() -> void:
 			pen.poly([r - 6, 0, r + 3, -5, r + 13, 0, r + 3, 5], "#ff91a0" if land.count >= 5 else "#ffbd50")
 			diamond(r + 3, 0, 2, WHITE)
 			pen.restore()
-	pen.ring(at.x, at.y, r, CREAM, 2 * (1 - u) + .2)
 	for j in 6:
 		glint(at.x + r * cos(j * PI / 3), at.y + r * sin(j * PI / 3), 7 * (1 - u), GOLD)
 	pen.restore()
@@ -811,7 +827,20 @@ const SKILL_ART := {
 	"skill_bolt": [48, 64, 6, 24, 32, 24],
 	"skill_quake": [192, 192, 8, 96, 96, 24],
 	"skill_pull": [192, 192, 8, 96, 96, 24],
+	# Casts (스킬연출_작업지시서.md). cast_ and armed_ stand on the hero's feet and turn with it; cast_robot and
+	# cast_elephant sit on its middle and point along the skill. drop_duck and puff_plane stay where they start.
+	"cast_duck": [192, 192, 8, 96, 168, 24],
+	"armed_duck": [160, 128, 8, 80, 112, 12],
+	"drop_duck": [160, 96, 6, 80, 80, 24],
+	"cast_robot": [192, 192, 8, 96, 96, 24],
+	"armed_plane": [160, 128, 8, 80, 112, 12],
+	"puff_plane": [96, 96, 6, 48, 48, 24],
+	"cast_elephant": [128, 128, 6, 64, 64, 24],
+	"cast_soldier": [160, 160, 8, 80, 144, 24],
+	"cast_truck": [192, 192, 10, 96, 168, 24],
 }
+## The heroes' middle, where cast_robot and cast_elephant sit: this far above the feet at the starting size.
+const CAST_MIDDLE := 30.0
 const SKILL_PAD := 6
 var skill_sheets := {}
 
@@ -880,8 +909,173 @@ func skill_strip(id: String, head: String, x: float, y: float, bx: float, by: fl
 	return true
 
 
-## Hero skills on the field: bombs on their fuse, blocks falling, the bear's closing ring, the golem's links, the
-## elephant's jet, and a ring round the hero while the next dash carries the skill. No shared random numbers.
+## use_skill() calls this after the skill went off: the pose starts on this frame (nothing waits for it), and the
+## hero turns to the first foe of the chain, the jet or the volley. Drawing only, no shared random numbers.
+func cast_begin() -> void:
+	var id: String = CAST[hero][1]
+	cast_t = time
+	cast_wait = HUG_WAIT if hero == 1 else 0.0
+	cast_look = NAN
+	cast_angle = 0.0 if p.x < 210 else PI
+	match hero:
+		3:
+			for b in bombs:
+				if b.kind == "link" and b.t == b.fuse and b.x == p.x and b.y == p.y:
+					cast_angle = atan2(b.to.y - p.y, b.to.x - p.x)
+					cast_look = b.to.x
+					break
+		5:
+			if jet.size():
+				cast_angle = jet.a
+				cast_look = p.x + cos(cast_angle) * 100
+		6:
+			var best: Foe = null
+			for e in foes:
+				if e.h > 0 and (not best or span(p, e) < span(p, best)):
+					best = e
+			if best:
+				cast_look = best.x
+	if hero == 6 and not skill_sheet("cast_soldier"):
+		act("muzzle", p.x, p.y - 20, {"a": -PI / 2, "size": 1.4})
+
+
+## One cell of a cast sheet at x, y, mirrored when the hero looks left.
+func _cast_piece(id: String, f: int, x: float, y: float, flip: bool, k: float) -> void:
+	pen.save()
+	pen.translate(x, y)
+	if flip:
+		pen.scale(-1, 1)
+	skill_piece(id, f, 0, 0, 0, k)
+	pen.restore()
+
+
+## Until a hero's cast_ sheet is there: a small burst that fits it, never a ring. [kind, pieces, inks, way out
+## (the hero looking right, up is -PI / 2; NAN: along the skill), spread, speed, fall, height above the feet].
+const CAST_BITS := {
+	"duck": ["drop", 7, ["#7fd0ff", "#e6f7ff"], -PI / 2, 3.0, 130.0, 520.0, 20.0],
+	"bear": ["drop", 5, ["#ffb35c", "#fff9ea"], -PI / 2, 2.2, 90.0, 420.0, 24.0],
+	"plane": ["puff", 4, ["#fff9ea", "#ffd9cf"], PI, 1.2, 70.0, 0.0, 30.0],
+	"robot": ["chip", 6, ["#8fb8ff", "#ffffff"], NAN, 1.1, 190.0, 0.0, 30.0],
+	"dino": ["chip", 7, ["#c9a06b", "#9fe36b"], -PI / 2, 2.6, 120.0, 560.0, 2.0],
+	"elephant": ["drop", 6, ["#5fc4ff", "#d9f4ff"], NAN, .6, 210.0, 160.0, 30.0],
+	"soldier": ["puff", 4, ["#fff9ea", "#e8dccb"], -PI / 2, 1.3, 55.0, -60.0, 58.0],
+	"truck": ["block", 5, ["#ffd45c", "#7fd0ff", "#ff8f7e", "#9be07a"], -PI / 2 - .7, 1.1, 140.0, 620.0, 34.0]}
+const CAST_BITS_TIME := .42
+
+
+## One piece of a cast burst: a water or honey drop, a block chip, a puff of smoke or a little block.
+func _bit(kind: String, x: float, y: float, s: float, ink: String, i: int) -> void:
+	match kind:
+		"drop":
+			pen.disc(x, y, s, ink)
+			pen.disc(x - s * .3, y - s * .3, s * .38, "#ffffffb0")
+		"chip":
+			pen.save()
+			pen.translate(x, y)
+			pen.rotate(i * 1.3 + s)
+			pen.rect(-s, -s * .5, 2 * s, 2 * s, Color(ink).darkened(.3))
+			pen.rect(-s, -s, 2 * s, 2 * s, ink)
+			pen.restore()
+		"puff":
+			pen.disc(x, y + s * .25, s, Color(ink).darkened(.12))
+			pen.disc(x, y, s, ink)
+		"block":
+			var dark: String = PILE_INK[i % PILE_INK.size()][1]
+			block(x, y, s * 2, ink, dark)
+
+
+## The burst of a cast without its sheet, age seconds after the hit, from the hero's feet at x, y.
+func _cast_bits(id: String, age: float, x: float, y: float, flip: bool, k: float) -> void:
+	var o: Array = CAST_BITS[id]
+	var u := age / CAST_BITS_TIME
+	var n: int = o[1]
+	var along := is_nan(o[3])
+	var way: float = cast_angle if along else (PI - o[3] if flip else o[3])
+	var from := Vector2(x, y - o[7] * k)
+	if along:
+		# Along the skill the burst leaves the hero's middle a little way out, clear of its face.
+		from += Vector2(cos(way), sin(way)) * 16 * k
+	for i in n:
+		var side := i / maxf(1, n - 1.0) - .5
+		if o[4] > 2.5:
+			# A wide burst goes out both sides and leaves the middle, over the face, empty.
+			side = signf(side - .01) * (.18 + .64 * absf(side))
+		var a: float = way + side * o[4] + (spot(i + n) - .5) * .25
+		var v: float = o[5] * (.7 + .3 * spot(i * 5 + 1)) * k
+		# Each piece starts a little way out along its own line, so none sits on the hero's face.
+		var at := from + Vector2(cos(a), sin(a)) * ((20.0 if o[0] == "puff" else 12.0) * k + v * age) + Vector2(0, .5 * o[6] * age * age * k)
+		var s: float = (3.6 if o[0] != "puff" else 5.5 + 5 * u) * k * (1 - u * .8)
+		_bit(o[0], at.x, at.y, s, o[2][i % o[2].size()], i)
+
+
+## Cast art round the hero, drawn just after it so whatever stands in front still covers it: the armed duck's drops
+## and plane's bombs while it waits, the drops falling where the armed dash starts, and the cast burst.
+## Mirrored when the hero looks left. cast_robot and cast_elephant turn to the skill instead (mirrored first when
+## that is to the left, so their light stays on top). Without their sheets the pen draws small stand-ins, no rings.
+func hero_cast_art(flip: bool) -> void:
+	if hp <= 0 or demise.size():
+		return
+	var id: String = CAST[hero][1]
+	var k := hero_size() / 77.0
+	var x := p.x
+	var y := p.y - 7 + hero_size() * FOOT_LINE
+	pen.save()
+	pen.alpha = .35 if drag else 1.0
+	if armed and not dash and (hero == 0 or hero == 2):
+		var loop := "armed_" + id
+		if skill_sheet(loop):
+			_cast_piece(loop, skill_cell(loop, time - cast_t, true), x, y, flip, k)
+		else:
+			# Two drops under the duck's wings, two little bombs under the plane's.
+			for side in [-1, 1]:
+				var bob := 2.0 * sin(time * 7 + side)
+				var bx: float = x + side * (19 if hero == 0 else 17) * k
+				var by := y - (20 if hero == 0 else 14) * k + bob
+				if hero == 0:
+					_bit("drop", bx, by, 4.2 * k, SKILL_INK[0], 0)
+				else:
+					vfx("bomb", bx, by, time, 0, .42 * k)
+	if hero == 0 and fly_armed:
+		var age := time - fly_from
+		var o: Array = SKILL_ART["drop_duck"]
+		var fy := fly_at.y - 7 + hero_size() * FOOT_LINE
+		if skill_sheet("drop_duck"):
+			if age >= 0 and age < o[2] / float(o[5]):
+				_cast_piece("drop_duck", skill_cell("drop_duck", age, false), fly_at.x, fy, fly_left, k)
+		elif age >= 0 and age < .3:
+			# The two drops fall where the dash began and go flat.
+			for side in [-1, 1]:
+				var u := age / .3
+				var drop := minf(1, u * 1.6)
+				var s := 4.2 * k * (1 - maxf(0, u - .62) * 2)
+				pen.save()
+				pen.translate(fly_at.x + side * 19 * k, fy - 20 * k * (1 - drop * drop))
+				pen.scale(1 + (.8 if drop >= 1 else 0.0), 1 - (.6 if drop >= 1 else 0.0))
+				_bit("drop", 0, 0, s, SKILL_INK[0], 0)
+				pen.restore()
+	var burst := "cast_" + id
+	var age := time - cast_t - cast_wait
+	if skill_sheet(burst):
+		if age >= 0 and age < SKILL_ART[burst][2] / float(SKILL_ART[burst][5]):
+			var f := skill_cell(burst, age, false)
+			if hero == 3 or hero == 5:
+				var my := y - CAST_MIDDLE * k
+				pen.translate(x, my)
+				if cos(cast_angle) < 0:
+					pen.rotate(cast_angle - PI)
+					pen.scale(-1, 1)
+				else:
+					pen.rotate(cast_angle)
+				skill_piece(burst, f, 0, 0, 0, k)
+			else:
+				_cast_piece(burst, f, x, y, flip, k)
+	elif age >= 0 and age < CAST_BITS_TIME and CAST_BITS.has(id) and time - cast_t < 2:
+		_cast_bits(id, age, x, y, flip, k)
+	pen.restore()
+
+
+## Hero skills on the field: bombs on their fuse, blocks falling, the bear's closing pull, the golem's links and the
+## elephant's jet. No shared random numbers.
 func draw_skill() -> void:
 	pen.save()
 	for b in bombs:
@@ -890,7 +1084,9 @@ func draw_skill() -> void:
 		pen.alpha = .35 if drag else 1.0
 		match b.kind:
 			"bomb":
-				pen.ring(b.x, b.y, b.r * (1 - .45 * k), Color(SKILL_INK[2], .75), 2.5)
+				# A puff of air where the bomb leaves the plane.
+				if age < SKILL_ART.puff_plane[2] / float(SKILL_ART.puff_plane[5]):
+					skill_piece("puff_plane", skill_cell("puff_plane", age, false), b.x, b.y)
 				pen.oval(b.x, b.y + 7, 11, 4, "#10282366")
 				vfx("bomb", b.x, b.y + 4, age, 0, .8)
 			"block":
@@ -902,8 +1098,12 @@ func draw_skill() -> void:
 			"slam":
 				var r := lerpf(HUG_R, b.r * .55, k)
 				if not skill_piece("skill_pull", skill_cell("skill_pull", age, true), b.x, b.y, 0, r / 48.0):
-					pen.ring(b.x, b.y, r, SKILL_INK[1], 5 - 2 * k)
-					pen.ring(b.x, b.y, r, "#fffbe6", 1.5)
+					# Honey drops drawn in from the reach, no ring.
+					for j in 6:
+						var a := j * TAU / 6 + .3 + spot(j * 3) * .7
+						var d := r * (.8 + .2 * spot(j))
+						pen.disc(b.x + cos(a) * d, b.y + sin(a) * d * .8, 5, SKILL_INK[1])
+						pen.disc(b.x + cos(a) * d - 1.5, b.y + sin(a) * d * .8 - 1.5, 1.8, "#fff9ea")
 			"link":
 				pen.alpha *= minf(1, b.t / .12)
 				if not skill_strip("skill_bolt", "", b.x, b.y, b.to.x, b.to.y, skill_cell("skill_bolt", age, true), 24):
@@ -923,9 +1123,4 @@ func draw_skill() -> void:
 		if not skill_strip("skill_jet", "skill_jet_end", x, y, x + cos(a) * long, y + sin(a) * long, skill_cell("skill_jet", time - jet.t, true), JET_HALF * 2, 28):
 			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, Color(SKILL_INK[5], .5), JET_HALF * 2 * (1 - .4 * k))
 			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, "#d9f4ff", 10 * (1 - k) + 2)
-	if armed and hp > 0:
-		pen.alpha = .35 if drag else 1.0
-		var r := 36 + 3 * sin(ui_time * 9)
-		pen.ring(p.x, p.y, r, SKILL_INK[hero], 4)
-		pen.ring(p.x, p.y, r, "#fffbe6", 1.2)
 	pen.restore()

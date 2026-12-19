@@ -1,5 +1,6 @@
 extends "res://src/effects.gd"
-## Leaderboard data. Kept on this device until a server is added.
+## Leaderboard data. Every run is kept on this device; on the web, signed-in players also send their best to the
+## online board (src/online.gd, release/firestore.rules scores and weeks), and the local board is the offline fallback.
 
 const BOARD_KEEP := 200
 const NAME_MAX := 8
@@ -239,11 +240,63 @@ func board_open() -> Dictionary:
 	board_data.name = clean_name(v.get("name"))
 	if v.get("runs") is Array:
 		for r in v.runs:
-			if not r is Dictionary or whole(r.get("score")) <= 0 or whole(r.get("hero")) >= CAST.size():
-				continue
-			var title := clean_name(r.get("name"))
-			board_data.runs.append({"name": title if title else NOBODY, "score": whole(r.score), "wave": whole(r.get("wave")), "hero": whole(r.get("hero")), "at": str(r.get("at", "")), "daily": whole(r.get("daily"))})
+			var row := board_clean(r)
+			if row.size():
+				row.at = str(r.get("at", ""))
+				row.daily = whole(r.get("daily"))
+				board_data.runs.append(row)
 	return board_data
+
+
+## One record read from the local file or the online board, cleaned: {} when it cannot be shown.
+static func board_clean(r: Variant) -> Dictionary:
+	if not r is Dictionary or whole(r.get("score")) <= 0 or whole(r.get("hero")) >= CAST.size():
+		return {}
+	var title := clean_name(r.get("name"))
+	return {"name": title if title else NOBODY, "score": whole(r.score), "wave": whole(r.get("wave")), "hero": whole(r.get("hero")),
+		"lv": board_lv(r.get("lv")), "tre": board_tre(r.get("tre"))}
+
+
+## A record's hero level, 0 when it is missing or broken (records from before levels were kept).
+static func board_lv(v: Variant) -> int:
+	var lv := whole(v)
+	return lv if lv >= 1 and lv <= LEVEL_MAX else 0
+
+
+## A record's worn treasures as "id:level" ("bird:3"), the same ids the save uses, so a new treasure or a new order
+## never changes an old record. Unknown ids, bad levels, repeats and anything past the slot count are dropped.
+static func board_tre(v: Variant) -> Array:
+	var out := []
+	if not v is Array:
+		return out
+	var seen := {}
+	for t in v:
+		if out.size() >= Treasure.SLOT_STARS.size():
+			break
+		var part: PackedStringArray = str(t).split(":") if t is String else PackedStringArray()
+		if part.size() != 2 or seen.has(part[0]) or Treasure.index_of(part[0]) < 0 or not part[1] in ["1", "2", "3", "4", "5"]:
+			continue
+		seen[part[0]] = true
+		out.append(t)
+	return out
+
+
+## A record's treasures as [index, level] pairs, in the order they were worn.
+static func board_worn(r: Dictionary) -> Array:
+	return r.get("tre", []).map(func(t: String) -> Array:
+		var part := t.split(":")
+		return [Treasure.index_of(part[0]), int(part[1])])
+
+
+## What one finished run sends to the online board: small, and only what the rules allow (release/firestore.rules
+## scores). The server stamps the time; the account is the document's id. Daily runs are not sent.
+static func board_payload(r: Dictionary) -> Dictionary:
+	var out := {"name": str(r.name).left(NAME_MAX), "score": int(r.score), "wave": int(r.wave), "hero": int(r.hero)}
+	if r.get("lv", 0):
+		out.lv = int(r.lv)
+	if r.get("tre", []).size():
+		out.tre = (r.tre as Array).duplicate()
+	return out
 
 
 func board_save() -> void:
@@ -267,6 +320,12 @@ func board_list(day := 0) -> Array:
 		return true)
 
 
+## This device's best run under its current name, daily runs left out, or {}.
+func board_best() -> Dictionary:
+	var mine := board_list().filter(func(r: Dictionary) -> bool: return r.name == board_me())
+	return mine[0] if mine.size() else {}
+
+
 func board_me() -> String:
 	var title: String = board_open().name
 	return title if title else NOBODY
@@ -277,12 +336,19 @@ func board_submit() -> void:
 	if board_run.size() or score <= 0:
 		return
 	var day: int = run_kit.get("daily", {}).get("day", 0)
-	board_run = {"name": board_me(), "score": score, "wave": room, "hero": hero, "at": Time.get_datetime_string_from_system(true) + "Z", "daily": day}
+	# The level and treasures this run was played with. tre_lv holds the ones worn at the start, in slot order.
+	var worn := []
+	for i in tre_lv:
+		worn.append("%s:%d" % [Treasure.LIST[i][0], tre_lv[i]])
+	board_run = {"name": board_me(), "score": score, "wave": room, "hero": hero, "at": Time.get_datetime_string_from_system(true) + "Z", "daily": day,
+		"lv": board_lv(hero_lv[hero]), "tre": board_tre(worn)}
 	if day and day == daily_day:
 		daily_best = maxi(daily_best, score)
 		save()
 	board_open().runs.append(board_run)
 	board_save()
+	if not day:
+		online.submit_score(board_payload(board_run))
 
 
 ## Where this run stands, and the next name above it.
@@ -305,6 +371,7 @@ func board_rename(v: String) -> void:
 			r.name = title
 	d.name = title
 	board_save()
+	online.rename_score(title)
 	board_note = "방금 기록에 이름을 적었어요" if board_run.size() else "이제 이 이름으로 기록해요"
 
 

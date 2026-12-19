@@ -189,12 +189,16 @@ func draw_foe(e: Foe, flip: bool) -> void:
 
 
 func hero_art(x: float, y: float, size: float, flip := false) -> void:
-	toy(CAST[hero][1], hero_cell(), x, y, size, flip)
+	var cell := hero_cell()
+	if not cast_toy(CAST[hero][1], x, y, size, flip):
+		toy(CAST[hero][1], cell, x, y, size, flip)
 
 
 ## The hero's shape in one flat colour.
 func shade_hero(color: String, a: float, size: float) -> void:
-	toy(CAST[hero][1], hero_cell(), 0, 0, size, false, false, fade(color, a))
+	var cell := hero_cell()
+	if not cast_toy(CAST[hero][1], 0, 0, size, false, fade(color, a)):
+		toy(CAST[hero][1], cell, 0, 0, size, false, false, fade(color, a))
 
 
 func diamond(x: float, y: float, r: float, color: Variant) -> void:

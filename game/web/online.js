@@ -1,4 +1,4 @@
-// Google sign-in, cloud save, play events and ratings for the web build.
+// Google sign-in, cloud save, play events, ratings and the online board for the web build.
 // src/online.gd runs this text only on the web and only when online.json holds a config.
 // Every call fails quietly: the game never waits on the network.
 (function () {
@@ -8,6 +8,17 @@
 	let app = null, auth = null, authApi = null, db = null, dbApi = null, analytics = null, analyticsApi = null
 	let consent = true
 	const tell = (kind, more) => state.events.push(Object.assign({ kind }, more || {}))
+	// Weekly boards start on Monday 00:00 in Korea (UTC+9). release/firestore.rules works out the same number
+	// from the server's clock, so a write with a wrong week is refused.
+	const WEEK_MS = 604800000, WEEK_FROM = 313200000
+	const week = (ms) => String(Math.floor((ms - WEEK_FROM) / WEEK_MS))
+	// Only the fields a board row shows; the time and anything else stay on the server.
+	const row = (d) => {
+		const out = { name: d.name, score: d.score, wave: d.wave, hero: d.hero }
+		if (d.lv !== undefined) out.lv = d.lv
+		if (Array.isArray(d.tre)) out.tre = d.tre
+		return out
+	}
 	const quiet = (p) => p.catch((e) => { tell('error', { code: String((e && e.code) || e) }) })
 
 	async function firestore() {
@@ -100,6 +111,62 @@
 				const d = snap.exists() ? snap.data() : {}
 				tell('cloud', { uid: u.uid, save: typeof d.save === 'string' ? d.save : '', at: typeof d.at === 'number' ? d.at : 0 })
 			})())
+		},
+
+		// One finished run. Each list keeps one record per account, its best: a better score replaces it,
+		// a lower one only carries a new name. weekly: the run counts for this week's list too.
+		submitScore(text, weekly) {
+			const u = auth && auth.currentUser
+			if (!u) return
+			quiet((async () => {
+				const r = JSON.parse(text)
+				await firestore()
+				const refs = [dbApi.doc(db, 'scores', u.uid)]
+				if (weekly) refs.push(dbApi.doc(db, 'weeks', week(Date.now()), 'scores', u.uid))
+				for (const ref of refs) {
+					const snap = await dbApi.getDoc(ref)
+					const old = snap.exists() ? snap.data() : null
+					if (!old || r.score > old.score) await dbApi.setDoc(ref, Object.assign(row(r), { at: dbApi.serverTimestamp() }))
+					else if (old.name !== r.name) await dbApi.updateDoc(ref, { name: r.name, at: dbApi.serverTimestamp() })
+				}
+				tell('scored')
+			})())
+		},
+
+		// A new name for this account's records already on the boards.
+		renameScore(name) {
+			const u = auth && auth.currentUser
+			if (!u) return
+			quiet((async () => {
+				await firestore()
+				for (const ref of [dbApi.doc(db, 'scores', u.uid), dbApi.doc(db, 'weeks', week(Date.now()), 'scores', u.uid)]) {
+					const snap = await dbApi.getDoc(ref)
+					if (snap.exists() && snap.data().name !== name) await dbApi.updateDoc(ref, { name, at: dbApi.serverTimestamp() })
+				}
+				tell('scored')
+			})())
+		},
+
+		// The top of a list, 'all' or 'week'. A signed-in player's own record comes too, with its rank,
+		// when it is below the top. Arrives as a 'board' event; failed is set when it could not be read.
+		board(list, top) {
+			(async () => {
+				await firestore()
+				const u = auth && auth.currentUser
+				const col = list === 'week' ? dbApi.collection(db, 'weeks', week(Date.now()), 'scores') : dbApi.collection(db, 'scores')
+				const snap = await dbApi.getDocs(dbApi.query(col, dbApi.orderBy('score', 'desc'), dbApi.limit(top)))
+				const rows = snap.docs.map((d) => Object.assign(row(d.data()), { me: !!u && d.id === u.uid }))
+				let mine = null
+				if (u && !rows.some((r) => r.me)) {
+					const m = await dbApi.getDoc(dbApi.doc(col, u.uid))
+					if (m.exists()) {
+						const d = m.data()
+						const ahead = await dbApi.getCountFromServer(dbApi.query(col, dbApi.where('score', '>', d.score)))
+						mine = Object.assign(row(d), { me: true, rank: ahead.data().count + 1 })
+					}
+				}
+				tell('board', { list, rows, mine })
+			})().catch((e) => tell('board', { list, failed: String((e && e.code) || e) }))
 		},
 
 		feedback(text) {
