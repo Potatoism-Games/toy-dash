@@ -3374,10 +3374,8 @@ func _evo_card(i: int, x: float, y: float, held: bool) -> void:
 	pen.part(card_icons, Rect2(k % 8 * 192, k / 8 * 192, 192, 192), x + 30, y + 20, 96, 96)
 	@warning_ignore("integer_division")
 	pen.part(card_icons, Rect2(m % 8 * 192, m / 8 * 192, 192, 192), x + 104, y + 62, 48, 48)
-	fit(e[2], x + 86, y + 131, 20, 140, WHITE, "center")
-	var lines := _two_lines(EVO_LINES[i], 14)
-	fit(lines[0], x + 86, y + 154, 14, 148, CARD_TEXT, "center")
-	fit(lines[1], x + 86, y + 172, 14, 148, CARD_TEXT, "center")
+	fit(e[2], x + 86, y + 136, 20, 148, WHITE, "center")
+	_card_lines(EVO_LINES[i], x, y)
 	_card_values(_evo_stats(i), x + 86, y + 201, 120, ink)
 	_card_tag("진화", x, y, ink)
 
@@ -3525,6 +3523,13 @@ func _card_values(stats: Array, x: float, y: float, room: float, ink: String, si
 	pen.restore()
 
 
+## A card's two lines of what it does, a size smaller than the name and set under it, above the frame's divider.
+func _card_lines(text: String, x: float, y: float) -> void:
+	var lines := _two_lines(text, 12.5)
+	fit(lines[0], x + 86, y + 158, 12.5, 150, CARD_TEXT, "center")
+	fit(lines[1], x + 86, y + 174, 12.5, 150, CARD_TEXT, "center")
+
+
 ## One augment card with its top-left at (x, y): frame, icon, name, level, two lines and the values it reaches.
 func _aug_card(k: int, x: float, y: float, held: bool) -> void:
 	if card_frames == null:
@@ -3543,12 +3548,12 @@ func _aug_card(k: int, x: float, y: float, held: bool) -> void:
 	@warning_ignore("integer_division")
 	pen.part(card_icons, Rect2(k % 8 * 192, k / 8 * 192, 192, 192), x + 38, y + 20, 96, 96)
 	var grade: String = AUGMENTS[pair] + " 궁합" if pair >= 0 else "Lv.%d → %d" % [levels[k], to] if levels[k] else "신규 Lv.2" if rare else "신규"
-	var room := minf(pen.measure(grade, 12), 82)
-	fit(grade, x + 152, y + 132, 12, 82, GOLD if pair >= 0 else ink, "right")
-	fit(AUGMENTS[k], x + 20, y + 131, 20, 118 - room, WHITE)
-	var lines := _two_lines(AUG_LINES[k], 14)
-	fit(lines[0], x + 86, y + 154, 14, 148, CARD_TEXT, "center")
-	fit(lines[1], x + 86, y + 172, 14, 148, CARD_TEXT, "center")
+	# The level step sits on a small tag across the foot of the arch, so the name below has the full width.
+	var gw := minf(pen.measure(grade, 12), 118) + 18
+	pen.box(x + 86 - gw / 2, y + 104, gw, 19, 9.5, "#0d1f23e6", (GOLD if pair >= 0 else ink) + "b0", 1.5)
+	fit(grade, x + 86, y + 114, 12, 118, GOLD if pair >= 0 else ink, "center")
+	fit(AUGMENTS[k], x + 86, y + 136, 20, 148, WHITE, "center")
+	_card_lines(AUG_LINES[k], x, y)
 	_card_values(_rare_stats(k) if rare else _aug_stats(k), x + 86, y + 201, 120, ink)
 	if rare:
 		_card_tag("희귀  +2", x, y, "#c39bff")

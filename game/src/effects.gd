@@ -29,6 +29,9 @@ var feel_edge := 0.0
 ## ui_time of the last contact, so the HIT counter can pop.
 var hit_beat := -9.0
 var blows: Array[Dictionary] = []
+## The hero's last few hurts for the hurt strips: where, which way the blow threw it, and when (ui_time, so they
+## also play while the fight stops for the hurt and the fall).
+var hurts: Array[Dictionary] = []
 
 
 ## The same unordered number for the same input.
@@ -210,6 +213,7 @@ func step_bumps(dt: float) -> void:
 
 func reset_bumps() -> void:
 	bumps.clear()
+	hurts.clear()
 	squash_age = 9
 	blows.clear()
 	feel_x = 0
@@ -231,9 +235,17 @@ func bump_art() -> void:
 		var kind: Dictionary = BUMPS[o.kind]
 		if o.age >= kind.life:
 			continue
+		var k := 1 + .08 * mini(o.power - 1, 5)
+		# The hit strips take over from the sparkle (blow_art draws them) and the shield bonk.
+		if o.kind == "enemy" and skill_sheet("hit_pop") or o.kind == "kill" and skill_sheet("hit_big"):
+			continue
+		if o.kind == "shield" and skill_sheet("hit_block"):
+			turned_piece("hit_block", skill_cell("hit_block", o.age, false), o.x, o.y, o.angle, k)
+			continue
 		# A longer chain of hits throws a bigger burst.
-		vfx("hit_" + o.kind, o.x, o.y, o.age, o.angle, 1 + .08 * mini(o.power - 1, 5))
+		vfx("hit_" + o.kind, o.x, o.y, o.age, o.angle, k)
 	blow_art()
+	hurt_art()
 
 
 func _shove(dx: float, dy: float, n: float) -> void:
@@ -275,6 +287,15 @@ func blow_art() -> void:
 		var n: int = o.n
 		pen.save()
 		pen.alpha = .3 if drag else 1.0
+		var id: String = "hit_boss" if o.boss else "hit_big" if o.dead or n >= 3 else "hit_pop"
+		if skill_sheet(id):
+			var o2: Array = SKILL_ART[id]
+			if o.age < o2[2] / float(o2[5]):
+				turned_piece(id, skill_cell(id, o.age, false), o.x, o.y, o.a, 1 + .06 * mini(n - 1, 5))
+			if o.dead:
+				vfx("pop", o.ex, o.ey - o.r * .3, o.age, 0, (.26 + .025 * mini(o.kos, 8)) * (1.6 if o.boss else 1.0))
+			pen.restore()
+			continue
 		if n >= 3 or o.boss:
 			vfx("hit_kill", o.x, o.y, o.age, o.a, (.8 + .08 * mini(n, 8)) * (1.5 if o.boss else 1.0))
 		if o.dead:
@@ -518,6 +539,11 @@ func act_art() -> void:
 				# As wide as the spot it hurt (the sheet's ring is 34 px across at its widest), a little low like "dust".
 				extra("spit_land", extra_cell("spit_land", o.age, 0, 9, false), x, y + 8, 0, o.r / 17.0)
 			"heart":
+				if skill_sheet("heart_break"):
+					if o.age < 8 / 24.0:
+						skill_piece("heart_break", skill_cell("heart_break", o.age, false), x, y)
+					pen.restore()
+					continue
 				# The lost heart jumps up and splits.
 				var hop := 34 * sin(minf(1, t * 1.5) * PI * .5)
 				var split := clampf((t - .2) / .8, 0, 1)
@@ -838,6 +864,16 @@ const SKILL_ART := {
 	"cast_elephant": [128, 128, 6, 64, 64, 24],
 	"cast_soldier": [160, 160, 8, 80, 144, 24],
 	"cast_truck": [192, 192, 10, 96, 168, 24],
+	# Hits and hurts (피격_작업지시서.md). hit_ strips start where the dash meets the enemy and point along the blow
+	# (hit_block: back off the shield). hurt_bonk points where the blow throws the hero. hurt_parts and heart_break
+	# only mirror.
+	"hit_pop": [160, 128, 6, 48, 64, 24],
+	"hit_big": [224, 160, 8, 64, 80, 24],
+	"hit_block": [160, 128, 6, 48, 64, 24],
+	"hit_boss": [256, 192, 8, 72, 96, 24],
+	"hurt_bonk": [192, 192, 6, 96, 96, 24],
+	"hurt_parts": [224, 192, 8, 112, 112, 24],
+	"heart_break": [128, 128, 8, 64, 100, 24],
 }
 ## The heroes' middle, where cast_robot and cast_elephant sit: this far above the feet at the starting size.
 const CAST_MIDDLE := 30.0
@@ -1059,19 +1095,61 @@ func hero_cast_art(flip: bool) -> void:
 		if age >= 0 and age < SKILL_ART[burst][2] / float(SKILL_ART[burst][5]):
 			var f := skill_cell(burst, age, false)
 			if hero == 3 or hero == 5:
-				var my := y - CAST_MIDDLE * k
-				pen.translate(x, my)
-				if cos(cast_angle) < 0:
-					pen.rotate(cast_angle - PI)
-					pen.scale(-1, 1)
-				else:
-					pen.rotate(cast_angle)
-				skill_piece(burst, f, 0, 0, 0, k)
+				turned_piece(burst, f, x, y - CAST_MIDDLE * k, cast_angle, k)
 			else:
 				_cast_piece(burst, f, x, y, flip, k)
 	elif age >= 0 and age < CAST_BITS_TIME and CAST_BITS.has(id) and time - cast_t < 2:
 		_cast_bits(id, age, x, y, flip, k)
 	pen.restore()
+
+
+## One cell of a sheet pointed along a: the cell's right is the way. Toward the left it is mirrored first and turned
+## less than a half turn, so its top and its light stay up.
+func turned_piece(id: String, f: int, x: float, y: float, a: float, k := 1.0) -> void:
+	pen.save()
+	pen.translate(x, y)
+	if cos(a) < 0:
+		pen.rotate(a - PI)
+		pen.scale(-1, 1)
+	else:
+		pen.rotate(a)
+	skill_piece(id, f, 0, 0, 0, k)
+	pen.restore()
+
+
+const HURT_SIDE := 14.0
+
+
+## hurt() calls this when a heart is lost: the blow throws the hero away from src (or along angle). Drawing only.
+func hurt_burst(src: Pt, angle: float) -> void:
+	# -99 is combat.gd NONE: no angle given, so the blow came from src.
+	var a := angle if angle != -99.0 else atan2(p.y - src.y, p.x - src.x) if src and span(p, src) > 1 else PI / 2
+	if hurts.size() >= 4:
+		hurts.pop_front()
+	# On the side the blow came from, HURT_SIDE from the middle, so the face stays clear.
+	var k := hero_size() / 77.0
+	hurts.append({"x": p.x - cos(a) * HURT_SIDE * k, "y": p.y - 7 + hero_size() * FOOT_LINE - (CAST_MIDDLE + sin(a) * HURT_SIDE) * k, "a": a, "t": ui_time})
+
+
+## The hurt strips on the side of the hero where the blow landed: a bonk along the blow and toy bits thrown off.
+## Until they are there the white and red flash, the red bits and the split heart do the job.
+func hurt_art() -> void:
+	for o in hurts:
+		var age: float = ui_time - o.t
+		var k := hero_size() / 77.0
+		pen.save()
+		pen.alpha = .3 if drag else 1.0
+		if skill_sheet("hurt_parts") and age < 8 / 24.0:
+			pen.translate(o.x, o.y)
+			if cos(o.a) < 0:
+				pen.scale(-1, 1)
+			skill_piece("hurt_parts", skill_cell("hurt_parts", age, false), 0, 0, 0, k)
+			pen.restore()
+			pen.save()
+			pen.alpha = .3 if drag else 1.0
+		if skill_sheet("hurt_bonk") and age < 6 / 24.0:
+			turned_piece("hurt_bonk", skill_cell("hurt_bonk", age, false), o.x, o.y, o.a, k)
+		pen.restore()
 
 
 ## Hero skills on the field: bombs on their fuse, blocks falling, the bear's closing pull, the golem's links and the

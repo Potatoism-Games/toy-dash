@@ -1438,6 +1438,7 @@ func hurt(moving: bool, why := "알 수 없는 공격", src: Pt = null, poison :
 	beep(180, 48, .32, .11)
 	haptic(45)
 	act("heart", p.x, p.y - 64)
+	hurt_burst(src, angle)
 	if hp:
 		if power() == 5:
 			trunk = Pt.new(p.x, p.y)
