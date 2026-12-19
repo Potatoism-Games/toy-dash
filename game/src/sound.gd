@@ -102,10 +102,12 @@ const SFX := {
 	"ui_record": [.35, 0.0, 1, .5], "ui_lost": [.35, 0.0, 1, .5], "ui_mission": [.3, 0.0, 1, .3],
 	"cap_turn": [.12, .03, 1, .044], "cap_clack": [.1, .03, 1, .044], "cap_shake": [.11, .04, 2, .044],
 	"cap_open": [.18, 0.0, 1, .1], "cap_rare": [.35, 0.0, 1, .3], "cap_epic": [.4, 0.0, 1, .3],
-	"cap_legend": [.45, 0.0, 1, .3]}
+	"cap_legend": [.45, 0.0, 1, .3],
+	"fever_start": [.5, 0.0, 1, .5], "fever_end": [.35, 0.0, 1, .5], "fever_tick": [.16, .02, 1, .2]}
 ## Music from the brief in MUSIC_DIR, looped. Each falls back down its list, then to today's three tunes.
 const MUSIC_DIR := "res://audio/music/"
-const TUNES := ["bgm_home", "bgm_shop", "bgm_forest", "bgm_desert", "bgm_sky", "bgm_sea", "bgm_boss", "bgm_result"]
+## The fever tune plays while fever_tune is on (set by the fever time), over the arena or boss tune.
+const TUNES := ["bgm_home", "bgm_shop", "bgm_forest", "bgm_desert", "bgm_sky", "bgm_sea", "bgm_boss", "bgm_result", "bgm_fever"]
 ## By arena (field.gd FIELDS): 숲, 사막, 하늘, 바다, 가을 숲, 밤하늘.
 const FIELD_TUNES := ["bgm_forest", "bgm_desert", "bgm_sky", "bgm_sea", "bgm_forest", "bgm_sky"]
 const SHOP_MODES := ["shop", "capsule", "treasure", "workshop"]
@@ -124,6 +126,7 @@ var cues_played := 0
 var last_cue: Array = []
 var sound_rng := RandomNumberGenerator.new()
 var tune_wait := {}
+var fever_tune := false
 
 
 func setup_sound() -> void:
@@ -319,6 +322,8 @@ func tune_for() -> String:
 		want = ["bgm_shop", "bgm_home"]
 	elif mode in MENU_MODES:
 		want = ["bgm_home"]
+	elif fever_tune and tune_ready("bgm_fever"):
+		want = ["bgm_fever"]
 	elif boss:
 		want = ["bgm_boss"]
 	else:

@@ -5579,6 +5579,17 @@ func _sound_cues() -> void:
 	g.add_tune("bgm_result", _quiet_wav(.5))
 	expect("sound: new tunes play where they are, fall back where not", forest == "bgm_forest" and desert == "bgm_forest"
 		and big == "boss" and result == "" and g.tune_for() == "bgm_result")
+	# Fever time: its tune over the arena's while on, back after; nothing changes while it is not loaded.
+	g.mode = "play"
+	g.field = 0
+	g.fever_tune = true
+	var early: String = g.tune_for()
+	g.add_tune("bgm_fever", _quiet_wav(.5))
+	var fever: String = g.tune_for()
+	g.fever_tune = false
+	expect("sound: the fever tune plays only in fever time", early == "bgm_forest" and fever == "bgm_fever"
+		and g.tune_for() == "bgm_forest")
+	g.mode = "lost"
 	expect("sound: a recorded tune loops", (g.lanes.bgm_forest.player.stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD)
 	g.music = true
 	g.last_music = ""
