@@ -61,6 +61,16 @@ const TOON_FILE := "res://art/toon.json"
 
 var looks := {}
 var toons := {}
+
+
+## Lets go of a cartoon look. The pen holds it until no layer uses it (pen.gd let_go).
+func drop_toon(key: String) -> void:
+	if toons.has(key):
+		if pen:
+			pen.let_go(toons[key])
+		toons.erase(key)
+
+
 var flat_look: ShaderMaterial
 var toy_sheets := {}
 var toy_faces := {}
@@ -194,7 +204,7 @@ func toy_sheet(id: String, big: bool) -> Texture2D:
 		for old: String in toy_sheets.keys():
 			if old.trim_suffix("_menu") != id:
 				toy_sheets.erase(old)
-				toons.erase("toys/" + old)
+				drop_toon("toys/" + old)
 		# On the web only the duck comes in the first download; the others arrive with the fight's pictures.
 		if not ResourceLoader.exists("res://art/toys/%s.webp" % key):
 			return null
@@ -268,7 +278,7 @@ func drop_king() -> void:
 	for id: String in BIG_FOES:
 		if not keep.has(id):
 			mob_sheets.erase(id)
-			toons.erase("foes/" + id)
+			drop_toon("foes/" + id)
 
 
 ## The hero's big menu sheet is only for menus; a fight draws the smaller one.
@@ -302,7 +312,7 @@ func drop_menu() -> void:
 	for key: String in toy_sheets.keys():
 		if key.ends_with("_menu"):
 			toy_sheets.erase(key)
-			toons.erase("toys/" + key)
+			drop_toon("toys/" + key)
 
 
 ## The sheet a new boss kind is drawn from: its own once art/foes holds it (see release/보스_작업지시서.md), else the
@@ -559,7 +569,7 @@ func cast_sheet(id: String) -> Texture2D:
 		# Only the hero in the fight keeps its cast sheet.
 		for old: String in cast_sheets.keys():
 			cast_sheets.erase(old)
-			toons.erase("toys/%s_cast" % old)
+			drop_toon("toys/%s_cast" % old)
 		var path := "res://art/toys/%s_cast.webp" % id
 		cast_sheets[id] = load(path) if ResourceLoader.exists(path) else null
 	return cast_sheets[id]

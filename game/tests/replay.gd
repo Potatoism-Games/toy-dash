@@ -22,6 +22,8 @@ func _roll() -> float:
 func prepare(job: Dictionary) -> void:
 	_seed = int(job.get("seed", 7))
 	show_title = false
+	# Tests open on the lobby, so the first-launch story (src/intro.gd) counts as seen; checks.gd _intro turns it back on.
+	intro_seen = true
 	rnd = _roll
 	now_ms = func() -> float: return virtual
 	save_path = "user://test_save_%d.json" % OS.get_process_id()

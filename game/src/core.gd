@@ -760,6 +760,9 @@ var account := ""
 var plays := 0
 ## The title screen shows once per app start. Tests start on the lobby.
 var show_title := true
+## The story before the first run (src/intro.gd) has been seen. A save from before the story has no "intro" and counts
+## as seen, so an existing player never gets it by itself.
+var intro_seen := false
 ## Capsule draws in a row with no hero, all draws ever, the last day attendance paid,
 ## the highest boss wave whose first clear paid diamonds, and diamonds this run.
 var pity := 0
@@ -2025,6 +2028,7 @@ func load_save() -> void:
 	music = not is_same(v.get("music"), false)
 	vibe = not is_same(v.get("vibe"), false)
 	calm_view = is_same(v.get("shake"), false)
+	intro_seen = not is_same(v.get("intro"), false)
 	if (v.get("sense") is float or v.get("sense") is int) and whole(v.sense) < SENSE.size():
 		sense = whole(v.sense)
 	easy = is_same(v.get("easy"), true)
@@ -2276,6 +2280,7 @@ func save() -> void:
 	if account:
 		data.login = account
 	data.plays = plays
+	data.intro = intro_seen
 	data.capsule = {"pity": pity, "draws": draws, "legend": legend_pity}
 	data.talents = {}
 	for i in TALENTS.size():

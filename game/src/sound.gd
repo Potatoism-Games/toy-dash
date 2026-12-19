@@ -66,8 +66,8 @@ var now := 0.0
 const SFX_DIR := "res://audio/sfx/"
 const SFX := {
 	# The hero and its hits
-	"hero_dash": [.5, .03, 2, .05], "hero_land": [.22, .05, 1, .14], "hero_hurt": [.55, .03, 1, .1],
-	"hero_down": [.6, 0.0, 1, .5], "hero_revive": [.6, 0.0, 1, .5], "hero_level": [.3, 0.0, 1, .2],
+	"hero_dash": [.5, .03, 2, .05], "hero_land": [.22, .08, 1, .14], "hero_hurt": [.55, .03, 1, .1],
+	"hero_down": [.6, 0.0, 1, .5], "hero_revive": [.5, 0.0, 1, .5], "hero_level": [.3, 0.0, 1, .2],
 	"hit_wall": [.34, .06, 3, .045], "hit_enemy": [.45, .07, 4, .045], "hit_kill": [.6, .06, 4, .045],
 	"hit_shield": [.3, .05, 2, .065], "hit_boss": [.45, .05, 2, .06], "hit_shot": [.3, .06, 3, .05],
 	"bump_boing": [.26, .05, 3, .04], "ball_clack": [.3, .08, 3, .04], "fence_boing": [.24, .06, 2, .06],
@@ -79,13 +79,13 @@ const SFX := {
 	"skill_elephant": [.45, .03, 1, .2], "skill_soldier": [.4, .03, 1, .2], "skill_truck": [.4, .03, 1, .2],
 	"skill_truck_block": [.3, .08, 3, .05], "skill_penguin": [.45, .03, 1, .2], "skill_bunny": [.4, .03, 1, .2],
 	"skill_turtle": [.4, .03, 1, .2], "skill_turtle_burst": [.5, .03, 1, .2], "skill_kangaroo": [.5, .03, 1, .2],
-	"skill_kangaroo_wall": [.35, .06, 3, .06], "skill_octopus": [.45, .03, 1, .2], "skill_horse": [.4, .03, 1, .2],
+	"skill_kangaroo_wall": [.35, .06, 3, .06], "skill_octopus": [.45, .03, 1, .2], "skill_horse": [.3, .03, 1, .2],
 	"skill_horse_hit": [.2, .08, 3, .08], "skill_doll": [.4, .03, 1, .2], "skill_doll_land": [.4, .06, 3, .06],
 	"hero_kick": [.3, .06, 2, .1], "hero_ink": [.3, .06, 2, .1],
 	# Enemy attacks
 	"foe_windup": [.1, .08, 3, .16], "foe_swing": [.1, .08, 3, .06], "foe_claw": [.1, .06, 2, .06],
 	"foe_cymbal": [.18, .05, 2, .1], "foe_card": [.1, .08, 3, .07], "foe_shot": [.1, .08, 3, .07],
-	"foe_rapid": [.08, .06, 3, .07], "foe_lid": [.12, .06, 2, .1], "foe_charge": [.2, .05, 2, .15],
+	"foe_rapid": [.08, .1, 3, .07], "foe_lid": [.12, .06, 2, .1], "foe_charge": [.2, .05, 2, .15],
 	"foe_frog": [.3, .05, 2, .15], "foe_water": [.2, .06, 2, .15], "foe_trap": [.18, .06, 2, .1],
 	# Bosses
 	"boss_intro": [.2, 0.0, 1, .5], "boss_warn": [.35, 0.0, 1, .5], "mini_warn": [.3, 0.0, 1, .5], "boss_tell": [.14, .04, 1, .3], "boss_rage": [.2, .03, 1, .5],
@@ -96,7 +96,7 @@ const SFX := {
 	"boss_pinch": [.14, .05, 1, .15], "boss_lids": [.14, .04, 1, .15], "boss_puff": [.14, .04, 1, .15],
 	"boss_run": [.14, .06, 2, .1], "field_barrier": [.2, .04, 1, .2], "field_morph": [.2, 0.0, 1, .5],
 	# Screens
-	"ui_tap": [.12, .04, 2, .035], "ui_page": [.14, .03, 1, .08], "ui_error": [.1, 0.0, 1, .1],
+	"ui_tap": [.12, .04, 2, .035], "ui_page": [.14, .03, 1, .08], "ui_error": [.1, .04, 1, .1],
 	"ui_coin": [.15, .03, 2, .044], "ui_buy": [.3, 0.0, 1, .2], "ui_level": [.3, 0.0, 1, .2],
 	"ui_claim": [.3, 0.0, 1, .2], "ui_stamp": [.3, .03, 1, .1], "ui_card": [.15, .03, 1, .1],
 	"ui_cards": [.3, 0.0, 1, .2], "ui_chest": [.35, 0.0, 1, .3], "ui_wave": [.3, 0.0, 1, .5],
@@ -112,7 +112,7 @@ const TUNES := ["bgm_home", "bgm_shop", "bgm_forest", "bgm_desert", "bgm_sky", "
 ## By arena (field.gd FIELDS): 숲, 사막, 하늘, 바다, 가을 숲, 밤하늘.
 const FIELD_TUNES := ["bgm_forest", "bgm_desert", "bgm_sky", "bgm_sea", "bgm_forest", "bgm_sky"]
 const SHOP_MODES := ["shop", "capsule", "treasure", "workshop"]
-const MENU_MODES := ["home", "ready", "board", "title", "daily", "feats", "missions", "profile", "stamps"]
+const MENU_MODES := ["home", "ready", "board", "title", "daily", "feats", "missions", "profile", "stamps", "intro"]
 const SOUND_EXT := ["wav", "ogg", "mp3"]
 ## Samples that mean one thing wherever they play: their recorded sound takes over inside sample().
 const SAMPLE_CUES := {"bookFlip1": "ui_page", "click_001": "ui_tap", "error_001": "ui_error", "handleCoins": "ui_coin"}
@@ -160,8 +160,13 @@ func setup_sound() -> void:
 		if title.ends_with(".wav"):
 			samples[title.get_basename()] = load("res://audio/" + title)
 	for title in ["main", "battle", "boss"]:
+		# The web build leaves these three out (tools/publish.cjs): its first download carries the brief's home tune
+		# and more.pck the first arena's, so the old ones would only be played until those are read.
+		var file := "res://audio/music_%s.ogg" % title
+		if not ResourceLoader.exists(file):
+			continue
 		var player := AudioStreamPlayer.new()
-		var tune: AudioStreamOggVorbis = load("res://audio/music_%s.ogg" % title)
+		var tune: AudioStreamOggVorbis = load(file)
 		tune.loop = true
 		player.stream = tune
 		player.bus = "Music"
@@ -329,12 +334,23 @@ func tune_for() -> String:
 		want = ["bgm_boss"]
 	else:
 		want = [FIELD_TUNES[clampi(field, 0, FIELD_TUNES.size() - 1)], "bgm_forest"]
+	# In a browser a tune's first start stalls the game about 90 ms. In a fight one that has never played waits for a
+	# pick screen (main.gd _warm_tune) and the fight keeps the tune it has: the new tunes come last (sound.pck).
+	var held: bool = mode in ["play", "rest", "dying"] and not OS.has_feature("threads")
 	for name in want:
-		if tune_ready(name):
+		if tune_ready(name) and (not held or name == lane or lanes[name].player.playing):
 			return name
 	if mode == "lost":
 		return ""
-	return "main" if mode in ["home", "ready", "shop", "board"] else "boss" if boss else "battle"
+	var old := "main" if mode in ["home", "ready", "shop", "board", "intro"] else "boss" if boss else "battle"
+	if lanes.has(old):
+		return old
+	# The web has no old tunes: a fight plays its arena's tune or the first arena's (in more.pck), a menu stays quiet.
+	if not mode in MENU_MODES and not mode in SHOP_MODES:
+		for name in [FIELD_TUNES[clampi(field, 0, FIELD_TUNES.size() - 1)], "bgm_forest"]:
+			if tune_ready(name):
+				return name
+	return ""
 
 
 func _add_voices(bus: String, count: int) -> void:
@@ -352,6 +368,26 @@ func _add_voices(bus: String, count: int) -> void:
 func _warm_notes() -> void:
 	for o in Notes.LIST:
 		_note(o[1], o[3], o[0], o[4], o[2], o[5])
+	# The rarer ones (a chime climbing with the combo, a flush's run) beside the game too where there are threads.
+	# Without them (the web) this ran whole at launch, so those wait for frames where nothing moves (warm_note).
+	if OS.has_feature("threads"):
+		for o in Notes.MORE:
+			_note(o[1], o[3], o[0], o[4], o[2], o[5])
+
+
+## The next note of Notes.MORE still to make without threads. Made on the spot in a fight, one took up to 50 ms on the
+## web, often several in the frame a wave was won.
+var more_notes := 0
+
+
+## Makes one more of Notes.MORE. False once there is none left to make here.
+func warm_note() -> bool:
+	if OS.has_feature("threads") or more_notes >= Notes.MORE.size():
+		return false
+	var o: Array = Notes.MORE[more_notes]
+	more_notes += 1
+	_note(o[1], o[3], o[0], o[4], o[2], o[5])
+	return true
 
 
 ## Every note fades from and to the same near silence, so a louder one rings longer.
@@ -500,11 +536,14 @@ func step_sound(dt: float) -> void:
 		var o: Dictionary = lanes[title]
 		var level: float = o.gain.step(dt)
 		o.player.volume_db = linear_to_db(maxf(.00001, level))
-		if o.player.playing and level <= 0 and title != lane:
-			o.player.stop()
+		# A faded tune is paused, not stopped: starting an Ogg tune again sets up its decoder, about 100 ms on the web
+		# (one thread), and the tune changes with the arena and the boss at the turn of a wave.
+		if o.player.playing and level <= 0 and title != lane and not o.player.stream_paused:
+			o.player.stream_paused = true
 
 
-## Into and out of the fever tune the swap is quicker, and the tune it left picks up where it was.
+## Into and out of the fever tune the swap is quicker. Every faded tune is paused (step_sound), so the one it left picks up
+## where it was.
 const FEVER_FADE := .3
 
 
@@ -515,13 +554,15 @@ func play_tune(title: String, level: float) -> void:
 		fade = FEVER_FADE if quick else .6
 		if lane:
 			lanes[lane].gain.to(0, fade)
-			if title == "bgm_fever":
-				lanes[lane].resume = lanes[lane].player.get_playback_position()
 		lane = title
 		lanes[title].gain.value = 0.0
 		lanes[title].level = 0.0
-		lanes[title].player.play(lanes[title].get("resume", 0.0) if quick else 0.0)
-		lanes[title].erase("resume")
+		var player: AudioStreamPlayer = lanes[title].player
+		if player.stream_paused and player.playing:
+			player.stream_paused = false
+		else:
+			player.stream_paused = false
+			player.play()
 	if lanes[title].get("level", 0.0) == level:
 		return
 	lanes[title].gain.to(level, .12 if lanes[title].level else fade)
@@ -666,7 +707,9 @@ func clack_sound(strength: float, x: float, n: int) -> void:
 	var pan := (x - 210) / 540
 	if not cue("ball_clack", pan, 1 + .08 * n, clampf(.5 + .5 * strength, .4, 1.1)):
 		sample("wood_02", .1 + .1 * strength, 1.3 + .08 * n, .035, "clack", pan)
-		pluck(1200 + 120 * n, .03, .02 * strength, "triangle", 0, 850)
+		# Its loudness in steps of a twentieth: each loudness is a note of its own, kept for good (_note), and a
+		# loudness that followed the hit exactly made a new one at nearly every clack.
+		pluck(1200 + 120 * n, .03, .02 * maxf(.05, snappedf(strength, .05)), "triangle", 0, 850)
 
 
 ## Weight under a body blow: a low thump that deepens down the dash, a crack on a kill that climbs with each one,

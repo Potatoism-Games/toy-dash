@@ -2,6 +2,24 @@ extends "res://src/combat.gd"
 ## Menus and the screens around a run. The fight itself is drawn in main.gd.
 
 const TITLE := ["튕겨라", "탐험대"]
+## The drawn game logo (art/ui/logo.webp). Without the file the title is plain text, as before.
+const LOGO := "res://art/ui/logo.webp"
+var logo_art: Texture2D
+var logo_tried := false
+
+
+## Draws the logo centred on cx with its top at y and returns true, or returns false when there is no logo file.
+func title_logo(cx: float, y: float, w: float) -> bool:
+	if not logo_tried:
+		logo_tried = true
+		logo_art = load(LOGO) if ResourceLoader.exists(LOGO) else null
+	if not logo_art:
+		return false
+	var h := w * logo_art.get_height() / logo_art.get_width()
+	pen.picture(logo_art, cx - w / 2, y, w, h)
+	return true
+const Intro := preload("res://src/intro.gd")
+var intro_show: Intro
 ## One-run items, bought with coins on the departure screen. A heart is added here, after the run starts, so the fight rules stay as they are.
 const GEAR_PRICE := {"dash": 30, "aug": 15, "skip": 40, "gold": 20, "score": 20, "heart": 25}
 const GEAR_ITEMS := [["dash", "돌진 +1"], ["heart", "하트 +1"], ["skip", "웨이브 5부터"], ["gold", "코인 +50%"], ["score", "점수 +30%"]]
@@ -246,8 +264,9 @@ func home_ui() -> void:
 	_home_purse(74)
 	sound_switches()
 	online.draw_switch(244)
-	for i in TITLE.size():
-		pen.text(TITLE[i], 210, 112 + 68 * i, 66, WHITE)
+	if not title_logo(210, 58 if best else 62, 196.0 if best else 230.0):
+		for i in TITLE.size():
+			pen.text(TITLE[i], 210, 112 + 68 * i, 66, WHITE)
 	if best:
 		pen.text("최고 웨이브 %d     최고 점수 %d" % [best, high], 210, 240, 17, CREAM)
 		down(22, 256, 376, 44)
@@ -735,6 +754,10 @@ var title_from := 0.0
 
 ## Any tap off the buttons, or the guest button, goes to the lobby. A first visit becomes a guest on this device.
 func enter_lobby() -> void:
+	# The very first time, the story plays first and comes back here when it ends.
+	if not intro_seen:
+		play_intro(enter_lobby)
+		return
 	if not account or online.signed_in:
 		account = account if account else "guest"
 		save()
@@ -742,6 +765,18 @@ func enter_lobby() -> void:
 	sample("handleCoins", .12)
 	go_home()
 	stamps_on_entry()
+
+
+## The story (src/intro.gd) over whatever screen this is, then back to it. The first time, and from the settings.
+func play_intro(then: Callable) -> void:
+	var was := mode
+	intro_show = Intro.new(self, func() -> void:
+		intro_show = null
+		intro_seen = true
+		save()
+		mode = was
+		then.call())
+	mode = "intro"
 
 
 func _title_soon(which: String) -> void:
@@ -759,8 +794,9 @@ func title_back() -> void:
 func title_ui() -> void:
 	menu_back(false)
 	pen.fade_rect(0, 0, W, 260, "#0b2420f0", "#0b242000")
-	for i in TITLE.size():
-		pen.text(TITLE[i], 210, 132 + 78 * i, 76, WHITE)
+	if not title_logo(210, 34, 320):
+		for i in TITLE.size():
+			pen.text(TITLE[i], 210, 132 + 78 * i, 76, WHITE)
 	# Two friends beside the chosen hero. Only one full toy sheet stays in memory, so they use their face pictures.
 	var side := [[CAST[(hero + 1) % CAST.size()][1], 92.0, -1.0], [CAST[(hero + 5) % CAST.size()][1], 328.0, 1.0]]
 	for o in side:
@@ -1063,7 +1099,8 @@ func _workshop_switch() -> void:
 	# name, clear of its face and of the best-score row under the title; the hand points at the tile.
 	if talent_ready() and hint_up("work", 6.0):
 		var t := "코인으로 공방에서 강해져요!"
-		hint_box(t, 556, TAB_COLS[1] - 8 - minf(pen.measure(t, 15) + 56, 404) / 2)
+		# 550 to 586: clear of the name (28 px at 606, its top near 592).
+		hint_box(t, 550, TAB_COLS[1] - 8 - minf(pen.measure(t, 15) + 56, 404) / 2)
 		var u: float = hint_on.shown
 		pen.save()
 		pen.alpha = clampf(minf(u / .2, (6.0 - u) / .4), 0, 1)
@@ -1363,7 +1400,10 @@ func select(i: int, confirm := false) -> void:
 	toast = title + " 선택 완료"
 	var at := shop_card(i)
 	ripple = {"mode": "shop", "x": at.x + 49, "y": at.y + 48, "t": ui_time, "x0": at.x, "y0": at.y}
-	chime([523, 659, 784, 1046] if purchase else [659, 880], .061, .034)
+	if not purchase:
+		chime([659, 880], .061, .034)
+	elif not cue("ui_buy"):
+		chime([523, 659, 784, 1046], .061, .034)
 
 
 ## The hero cards: two across, four rows a page, one page a grade.
@@ -2944,8 +2984,9 @@ func edit_name() -> void:
 	if name_box:
 		return
 	name_box = CanvasLayer.new()
+	# The same veil and panel as the settings (online.gd open), so the screen behind stays out of the way.
 	var shade := ColorRect.new()
-	shade.color = Color.html("#07131acc")
+	shade.color = Color.html("#040c0ee6")
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	name_box.add_child(shade)
 	var centre := CenterContainer.new()
@@ -2953,9 +2994,19 @@ func edit_name() -> void:
 	# Sits in the upper half, clear of the phone's keyboard.
 	centre.anchor_bottom = .62
 	shade.add_child(centre)
+	var card := PanelContainer.new()
+	var face := _panel("#163a32", "#ffffff38")
+	face.set_corner_radius_all(18)
+	face.set_border_width_all(1)
+	face.content_margin_left = 22
+	face.content_margin_right = 22
+	face.content_margin_top = 18
+	face.content_margin_bottom = 20
+	card.add_theme_stylebox_override("panel", face)
+	centre.add_child(card)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
-	centre.add_child(column)
+	card.add_child(column)
 	var tip := Label.new()
 	tip.text = "랭킹에 올릴 이름"
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -4064,45 +4115,64 @@ func wave_banner() -> void:
 	var danger := major or wave % 5 == 3
 	var t := 1 - rest / REST_TIME
 	var f := clampf(minf(t * 6, (1 - t) * 6), 0, 1)
+	# A chapter's first wave names the twist it is fought under, with its call (on the same frames as before).
+	var turn := twist_for(wave) if wave % CHAPTER_WAVES == 1 and not danger else -1
+	if turn >= 0 and not drag:
+		twist_sound(wave)
+	if f <= 0:
+		return
+	# Text only, near the top of the field: the fight stays in full view and nothing over it is darkened.
+	# While the player aims it fades back like the rest of the fight's buttons.
+	# Under the notes of the rest (they sit at 109 to 171), above the middle of the field.
+	var top := 240.0
 	pen.save()
-	pen.alpha = f
-	pen.rect(0, 92, W, H - 92, "#270e1cb8" if danger else "#0a1d19aa")
-	pen.translate(210, 397 + 26 * (1 - f) ** 2)
+	pen.alpha = f * (.45 if drag else 1.0)
 	if danger:
-		var kind := boss_kind(wave) if major else mini_kind(wave)
-		var who_art: String = BOSS_UNIT.get(kind, "boss_guard") if major else MINI_UNIT.get(kind, "lancer")
-		# Shown once its sheet is read. Until then it goes first in the reading list, so the rest never stalls on it.
-		var sheet: String = form_sheet(kind) if FORMS.has(kind) else MOBS[who_art]
-		if mob_sheets.has(sheet) and toons.has("foes/" + sheet) or Engine.get_process_frames() - warm_frame > 2:
-			if FORMS.has(kind):
-				form_mob(kind, IDLE + int(ui_time * 8) % 12, 0, -74 + 129 * .32, 129 / 3.93)
-			else:
-				unit(who_art, 0, -74, 129)
-		elif not warming("mob:" + sheet) and not warming("foes/" + sheet):
-			warm_list.push_front("foes/" + sheet)
-			warm_list.push_front("mob:" + sheet)
-	pen.text(("BOSS" if major else "MINI BOSS") if danger else FIELDS[index_for(wave)], 0, -12, 23, "#ffb277" if danger else ICE)
-	pen.text("WAVE %02d" % wave, 0, 35, 52, WHITE)
+		# The boss call: a red glow comes down from under the top bar and beats, the field itself stays bright.
+		var beat := .5 + .5 * sin(ui_time * 9)
+		pen.fade_rect(0, 92, W, 200, Color(1, .2, .16, .46 + .2 * beat), Color(1, .2, .16, 0))
+	pen.translate(210, top - 14 * (1 - f) ** 2)
+	if danger:
+		var tag := "보스" if major else "중간 보스"
+		var tw := pen.measure(tag, 17) + 30
+		var kick := 1 + .12 * maxf(0, 1 - t * 5)
+		pen.save()
+		pen.scale(kick, kick)
+		pen.box(-tw / 2, -66, tw, 28, 14, "#e2483c")
+		pen.text(tag, 0, -52, 17, WHITE)
+		pen.restore()
+	else:
+		banner_text(FIELDS[index_for(wave)], 0, -40, 18, "#e4fff4")
+	banner_text("웨이브 %d" % wave, 0, 0, 40, WHITE, Color(.32, .04, .06) if danger else Color(.05, .1, .09))
+	var y := 40.0
 	if danger:
 		var who := boss_intro(wave, major)
-		pen.text(who[0], 0, 82, 24, GOLD)
-		pen.text(who[1], 0, 111, 16, "#f3e6cf")
-	# A chapter's first wave names the twist it is fought under.
-	var turn := twist_for(wave) if wave % CHAPTER_WAVES == 1 and not danger else -1
+		banner_text(who[0], 0, 40, 23, GOLD, Color(.32, .04, .06))
+		banner_text(who[1], 0, 68, 15, CREAM, Color(.32, .04, .06))
+		y = 92.0
 	if turn >= 0:
-		twist_card(turn, 66)
-		twist_sound(wave)
+		twist_card(turn, y - 6)
+		y += 66
 	# The first wave past the old best: the result's gold tag, with a small hop as the banner comes in.
 	if record_wave(wave):
-		var ty := (146.0 if danger or turn >= 0 else 84.0) - 6 * absf(sin(minf(t * 6, 1) * PI))
+		var ty := y + 8 - 6 * absf(sin(minf(t * 6, 1) * PI))
 		pen.box(-62, ty - 15, 124, 30, 15, "#ffcb70")
 		pen.text("최고 웨이브!", 0, ty, 16, "#26221c")
 	pen.restore()
 
 
-## The picture of each boss on its wave banner. The train uses the small sheet like its mini boss wave: the big one stands too low here.
-const BOSS_UNIT := {"king": "boss_guard", "box": "boss_mage", "card": "king_card", "train": "lancer"}
-const MINI_UNIT := {"train": "lancer", "card": "king_card", "frog": "bomber"}
+## Text over the bright field without a box: a soft dark rim under it keeps it readable on any arena.
+func banner_text(t: String, x: float, y: float, n: float, color: Variant, under := Color(.05, .1, .09)) -> void:
+	var rim := Color(under, .62 * pen.alpha)
+	var keep := pen.alpha
+	pen.alpha = 1.0
+	var d := maxf(1.6, n * .065)
+	for o: Vector2 in [Vector2(-d, 0), Vector2(d, 0), Vector2(0, -d), Vector2(0, d), Vector2(0, d * 2.2)]:
+		pen.text(t, x + o.x, y + o.y, n, rim)
+	pen.alpha = keep
+	pen.text(t, x, y, n, color)
+
+
 ## The hint under a new boss kind's name on its banner.
 const FORM_TIPS := {"top": "벽에 튕겨 달려요. 멈추면 빈틈", "drum": "북소리가 난 자리를 피해요", "music": "곁의 적을 지켜요. 음표가 돌아요",
 	"croc": "물웅덩이를 뱉고 두 번 물어요", "crab": "앞은 막혀요. 옆걸음 뒤 등을 노려요", "can": "뚜껑이 갔다가 돌아와요",
@@ -4939,7 +5009,8 @@ func _tut_watch() -> void:
 		tut_run = false
 		if tut_step() == "":
 			tut_end = ui_time
-			chime([659, 784, 988, 1319], .05, .04)
+			if not cue("ui_mission"):
+				chime([659, 784, 988, 1319], .05, .04)
 
 
 ## The guide over the fight, the first run's unlock, the lobby's hand and the nudge. Drawn last, over everything.

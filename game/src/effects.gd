@@ -8,7 +8,7 @@ const BUMPS := {
 	"shield": {"life": .24, "cols": ["#f4fbff", "#b4d6ee", "#6f9cc4"], "chips": 4, "spread": 2.2, "reach": 26.0, "flat": .32},
 	"kill": {"life": .36, "cols": ["#fffbe8", "#ffcf62", "#f58a34"], "chips": 11, "spread": 4.4, "reach": 46.0, "flat": .31}}
 const SQUASH_TIME := .15
-const ACT_LIFE := {"aug": .5, "level": .6, "muzzle": .2, "ring": .3, "slash": .24, "blast": .55, "splash": .5, "warpOut": .32, "warpIn": .5, "dust": .36, "cut": .2, "heart": .75, "cards": .75, "spit_land": .42, "shell_bits": .55}
+const ACT_LIFE := {"aug": .5, "level": .6, "muzzle": .2, "ring": .3, "slash": .24, "blast": .55, "splash": .5, "warpOut": .32, "warpIn": .5, "dust": .36, "cut": .2, "heart": .75, "cards": .75, "spit_land": .42, "shell_bits": .55, "wave": .55}
 const DEATH_HOLD := .6
 const DEATH_LAND := 1.02
 
@@ -57,6 +57,30 @@ func chips(x: float, y: float, r: float, col: Variant, t: float, seed: float) ->
 		pen.rect(-s, -s + s * .5, 2 * s, 2 * s, top.darkened(.3))
 		pen.rect(-s, -s, 2 * s, 2 * s, top)
 		pen.restore()
+
+
+## The duck's 물보라: a ring of water as wide as the splash hurts (core.gd SPLASH_R), drops thrown out over it and the
+## splash picture large in the middle. Drawn in code, so it shows before more.pck is in too. No shared random numbers.
+func water_wave(x: float, y: float, r: float, t: float, seed: float, age: float) -> void:
+	var out := 1 - (1 - t) ** 3
+	var fade := 1 - t
+	var ink := Color(SKILL_INK[0])
+	pen.save()
+	pen.translate(x, y)
+	pen.scale(1, .8)
+	pen.disc(0, 0, r * (.35 + .65 * out), Color(ink, .22 * fade * fade))
+	pen.ring(0, 0, r * (.3 + .7 * out), Color(ink, .9 * fade), 3 + 9 * fade)
+	pen.ring(0, 0, r * (.3 + .7 * out) - 2 - 3 * fade, Color(1, 1, 1, .75 * fade), 2 + 2 * fade)
+	pen.restore()
+	var keep := pen.alpha
+	pen.alpha = keep * minf(1, fade * 2.5)
+	for i in 12:
+		var a := (i + spot(seed + i) * .5) * TAU / 12
+		var d := r * (.15 + .9 * out) * (.7 + .3 * spot(seed * 5 + i))
+		var lift := (18 + 16 * spot(seed + i * 3)) * sin(minf(1, t * 1.3) * PI)
+		_bit("drop", x + cos(a) * d, y + sin(a) * d * .8 - lift, (3 + 3 * spot(seed * 7 + i)) * (1 - t * .5), SKILL_INK[0], i)
+	pen.alpha = keep
+	vfx("splash", x, y, age, 0, 1 + r / 60.0)
 
 
 ## A flat hexagon, one plate of the turtle's shell.
@@ -631,6 +655,8 @@ func act_art() -> void:
 				vfx("blast", x, y, o.age, 0, o.r / 85.0)
 			"splash":
 				vfx("splash", x, y, o.age)
+			"wave":
+				water_wave(x, y, o.r, t, o.seed, o.age)
 			"warpOut", "warpIn":
 				vfx("warp_in" if o.kind == "warpIn" else "warp_out", x, y, o.age)
 			"dust":
@@ -995,7 +1021,11 @@ var skill_sheets := {}
 func skill_sheet(id: String) -> Texture2D:
 	if not skill_sheets.has(id):
 		var path := "res://art/vfx/skill/%s.webp" % id
-		skill_sheets[id] = load(path) if ResourceLoader.exists(path) else null
+		# On the web these come in more.pck: a sheet asked for before it is there is looked for again next time
+		# (the code stand-ins draw meanwhile), not kept missing for the rest of the session.
+		if not ResourceLoader.exists(path):
+			return null
+		skill_sheets[id] = load(path)
 	return skill_sheets[id]
 
 
@@ -1082,6 +1112,8 @@ func cast_begin() -> void:
 					best = e
 			if best:
 				cast_look = best.x
+	if hero == 0:
+		act("wave", p.x, p.y, {"r": 46.0})
 	if hero == 6 and not skill_sheet("cast_soldier"):
 		act("muzzle", p.x, p.y - 20, {"a": -PI / 2, "size": 1.4})
 
@@ -1489,7 +1521,8 @@ func fever_art() -> void:
 ## "피버 타임!" in letters of their own colours, outlined like a sticker, popping in at the start.
 func fever_banner() -> void:
 	var u := time - fever_from
-	if fever <= 0 or u > 1.3 or drag:
+	# Only over the fight: a fever lit by the last kill of a wave would sit on the rest's wave banner.
+	if fever <= 0 or u > 1.3 or drag or mode != "play":
 		return
 	var pop := clampf(u / .2, 0, 1)
 	var s := 1.55 - .55 * (1 - (1 - pop) ** 3) + .05 * sin(u * 18) * (1 - pop)
@@ -1552,10 +1585,12 @@ func fever_edge() -> void:
 ## The bar that takes the combo's place: what is left of the fever, in rainbow pieces, blinking at the end.
 func fever_bar() -> void:
 	var lit := fever_lit()
-	var s := 1.0 if drag else 1 + .14 * maxf(0, 1 - (time - fever_from) / .3)
+	# It pops from its right end, which stays clear of the skill button (x 335), and grows to the left only.
+	var s := 1.0 if drag else 1 + .08 * maxf(0, 1 - (time - fever_from) / .3)
 	pen.save()
-	pen.translate(184, 749)
+	pen.translate(334, 749)
 	pen.scale(s, s)
+	pen.translate(-150, 0)
 	pen.box(-150, -29, 300, 58, 13, "#102823f5")
 	pen.text("피버 타임", -132, -3, 25, fever_ink(ui_time * .5, .45), "left")
 	pen.text("점수 2배", 132, -3, 15, ICE, "right")

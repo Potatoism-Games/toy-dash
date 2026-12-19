@@ -687,6 +687,7 @@ func _ready() -> void:
 	_ledger()
 	_account_delete()
 	_flow()
+	_intro()
 	_fence()
 	_workshop()
 	_treasure()
@@ -1868,6 +1869,55 @@ func _money() -> void:
 	expect("finishing all three missions pays diamonds too", not g.mission_paid.has(false) and g.dia == d0 + 2 * g.BOSS_DIA + g.MISSION_DIA)
 	g.start({})
 	expect("a new run counts its own diamonds", g.run_dia == 0)
+	drop(g)
+	clear()
+
+
+## The story before the first run: a new install sees it once from the title, an old save never does by itself,
+## a tap goes on, 건너뛰기 and back skip, and the settings play it again over the screen it came from.
+func _intro() -> void:
+	clear()
+	var g := fresh()
+	g.intro_seen = false
+	g.mode = "title"
+	g.enter_lobby()
+	expect("intro: a new install sees the story before the lobby", g.mode == "intro" and g.intro_show != null)
+	g.frame(.016)
+	expect("intro: the story draws 건너뛰기 and the tap anywhere", g.buttons.size() >= 2)
+	g.intro_show.next()
+	expect("intro: a tap shows the next panel", g.intro_show.page == 0 and g.intro_show.shown.size() == 2 and g.mode == "intro")
+	for i in 3:
+		g.intro_show.next()
+	expect("intro: a tap on a full page turns it", g.intro_show.page == 1 and g.intro_show.shown.size() == 1)
+	g._go_back()
+	expect("intro: back skips to the lobby and marks it seen", g.mode != "intro" and g.mode != "title" and g.intro_seen and g.intro_show == null)
+	expect("intro: seen is saved", g.read_json(SAVE).get("intro") == true)
+	drop(g)
+	g = fresh()
+	g.intro_seen = false
+	g.mode = "title"
+	g.enter_lobby()
+	for i in 10:
+		g.intro_show.next()
+	expect("intro: tapping through every panel also ends in the lobby", g.mode != "intro" and g.intro_seen)
+	drop(g)
+	put(SAVE, "{\"bank\":40,\"plays\":3}")
+	g = fresh()
+	g.intro_seen = false
+	g.load_save()
+	expect("intro: an old save without the key never plays it by itself", g.intro_seen)
+	g.mode = "title"
+	g.enter_lobby()
+	expect("intro: so the title goes straight on", g.mode != "intro")
+	g.go_home()
+	g.play_intro(func() -> void: pass)
+	expect("intro: the settings play it again", g.mode == "intro")
+	var t0: float = g.ui_time
+	for i in 2400:
+		g.frame(.016)
+		if g.mode != "intro":
+			break
+	expect("intro: it ends by itself in 30 to 40 s, back on the screen it came from", g.mode == "home" and g.ui_time - t0 > 30 and g.ui_time - t0 < 40)
 	drop(g)
 	clear()
 
@@ -4416,6 +4466,28 @@ func _hitch() -> void:
 	g.reveal = g.ui_time - 1
 	g.warm_step()
 	expect("but after", g.mob_sheets.has(id))
+	# The rest lets the fight's old sheets go once, not every frame: a lobby sheet read in the rest (the pause screen
+	# draws the big toy) stays until the next rest.
+	g.warm_list.clear()
+	g.foes.clear()
+	g.corpses.clear()
+	g.morph = {}
+	g.mode = "rest"
+	g.warm_mode = "rest"
+	g.room = 4
+	g.released_for = -1
+	var big_id: String = g.CAST[g.hero][1]
+	g.toy_sheet(big_id, true)
+	g.warm_step()
+	var big_key: String = g.toy_art(big_id) + "_menu"
+	expect("the rest lets the menu sheet go", not g.toy_sheets.has(big_key) and g.released_for == 5)
+	g.toy_sheet(big_id, true)
+	g.warm_step()
+	g.warm_step()
+	expect("once: a menu sheet read again in the same rest stays", g.toy_sheets.has(big_key))
+	g.room = 5
+	g.warm_step()
+	expect("the next rest lets it go again", not g.toy_sheets.has(big_key) and g.released_for == 6)
 	# Glyphs: one a frame, each once, the pick, chest, merchant, revive and pause titles too.
 	g.warm_queued = false
 	g.warm_list.clear()
@@ -5797,7 +5869,8 @@ func _fever() -> void:
 	g.soundtrack()
 	var during: String = g.lane
 	var fade_out: Array = g.lanes.bgm_forest.gain.points
-	var kept: bool = g.lanes.bgm_forest.has("resume")
+	# The arena tune is faded and then paused, never stopped (sound.gd step_sound), so it goes on where it was.
+	var kept: bool = g.lanes.bgm_forest.player.playing
 	# Its tick comes once, as one second is left.
 	var ticks0: int = g.cues_played
 	g.add_cue("fever_tick", _quiet_wav(.2))
@@ -5817,7 +5890,8 @@ func _fever() -> void:
 	expect("fever: the music swaps to the fever tune and back", before == "bgm_forest" and tune_on and during == "bgm_fever"
 		and not g.fever_tune and g.lane == "bgm_forest")
 	expect("fever: with a short fade, and the arena tune picks up where it was", fade_out.size() == 1 and fade_out[0][0] == 0
-		and fade_out[0][1] == g.FEVER_FADE and kept and not g.lanes.bgm_forest.has("resume") and g.lanes.bgm_fever.gain.points[0][0] == 0)
+		and fade_out[0][1] == g.FEVER_FADE and kept and g.lanes.bgm_forest.player.playing and not g.lanes.bgm_forest.player.stream_paused
+		and g.lanes.bgm_fever.gain.points[0][0] == 0)
 	expect("fever: its tick sounds once, with a second left (%.2f)" % tick_at, tick_at > g.FEVER_WARN - .05 and tick_at <= g.FEVER_WARN and ticked >= 1)
 	g.lanes.erase("bgm_fever")
 	g.fever_tune = true

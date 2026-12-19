@@ -38,6 +38,7 @@ func start(kit := {}) -> void:
 	held_notes = []
 	fever_sparks = []
 	fever_tune = false
+	released_for = -1
 	buttons = []
 	xp = 0
 	rank = 0
@@ -3852,6 +3853,7 @@ func use_skill() -> void:
 		9:
 			armed = true
 			note(SKILLS[9][0] + "  다음 돌진에", SKILL_INK[9])
+			cue("skill_bunny")
 		10:
 			_shell()
 		11:
@@ -3906,7 +3908,7 @@ func _splash(at: Pt) -> void:
 			harm(e, SPLASH_HIT, at)
 			throw(e, at, 40, 0)
 	act("splash", at.x, at.y)
-	act("ring", at.x, at.y, {"col": SKILL_INK[0], "r": SPLASH_R})
+	act("wave", at.x, at.y, {"r": SPLASH_R})
 	if not cue("skill_duck"): beep(900, 300, .14, .04)
 	_skill_thud(1)
 

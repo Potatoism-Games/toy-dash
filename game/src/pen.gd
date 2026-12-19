@@ -49,6 +49,13 @@ var _quad_index := {}
 var _meshes := {}
 var _round := RID()
 var _kept: Array[RID] = []
+## Shaders the game let go of (toys.gd drop_toon). A pooled layer may still name one, and changing a layer away
+## from a freed shader reads it (an engine error per layer, a burst of them at every rest). They stay alive until
+## two pictures later, when no layer names them any more: finish() leaves idle layers with no shader.
+var _dying: Array[Material] = []
+## How many layers the last picture used (finish).
+var _was_used := 0
+var _dying_old: Array[Material] = []
 ## Meshes kept for good under the caller's key: shapes that are drawn again and again.
 var _shapes := {}
 const _NONE := RID()
@@ -108,6 +115,7 @@ func free_items() -> void:
 	_cut_on.clear()
 	_cuts.clear()
 	_used = 0
+	_was_used = 0
 	_forget()
 	for rid in _kept:
 		RenderingServer.free_rid(rid)
@@ -325,8 +333,22 @@ func begin(origin: Vector2) -> void:
 
 
 func finish() -> void:
-	for i in range(_used, _items.size()):
+	# Layers past the last picture's are already empty and have no shader: only the ones it used and this one did
+	# not are cleared. The pool grows to the busiest picture (hundreds of layers late in a run).
+	for i in range(_used, maxi(_used, _was_used)):
 		RenderingServer.canvas_item_clear(_items[i])
+		if _looks[i] != RID():
+			RenderingServer.canvas_item_set_material(_items[i], RID())
+			_looks[i] = RID()
+	_was_used = _used
+	_dying_old = _dying
+	_dying = []
+
+
+## Keeps a shader the game is done with alive until no layer can name it (see _dying).
+func let_go(look: Material) -> void:
+	if look:
+		_dying.append(look)
 
 
 ## Called before anything is drawn. A new layer only starts when the shader or the clip really changed since the

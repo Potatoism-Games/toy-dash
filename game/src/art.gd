@@ -658,7 +658,7 @@ func arena_picture(index: int) -> Texture2D:
 		if arenas.size() >= 2:
 			var old: int = arenas.keys()[0]
 			arenas.erase(old)
-			toons.erase("arenas/" + MAPS[old])
+			drop_toon("arenas/" + MAPS[old])
 		arenas[index] = picture_at("res://art/arenas/" + MAPS[index])
 	return arenas[index]
 
@@ -666,34 +666,40 @@ func arena_picture(index: int) -> Texture2D:
 ## Lets go, in the rest before wave n and once nothing on the field shows them, of the sheets the fight is done with:
 ## bosses wave n does not bring, the backdrop and rail of the arena just left, and the menu toy (the pause screen
 ## reads it again). A phone holds about one wave's pictures at a time this way.
-func release_for(n: int) -> void:
+## The wave whose rest has let go already (main.gd warm_step). A new run starts it again (combat.gd start).
+var released_for := -1
+
+
+## Says whether it ran: main.gd warm_step calls it once a rest, not every frame, so a sheet read in the rest stays.
+func release_for(n: int) -> bool:
 	if foes.size() or corpses.size():
-		return
+		return false
 	var keep := big_sheets(n)
 	for id: String in BIG_FOES:
 		if mob_sheets.has(id) and not keep.has(id):
 			mob_sheets.erase(id)
-			toons.erase("foes/" + id)
+			drop_toon("foes/" + id)
 	drop_menu()
 	if morph.is_empty():
 		for old: int in arenas.keys():
 			if old != field:
 				arenas.erase(old)
-				toons.erase("arenas/" + MAPS[old])
+				drop_toon("arenas/" + MAPS[old])
 		for name: String in rail_sheets.keys():
 			if name != RAIL_SHEETS[field]:
 				rail_sheets.erase(name)
-				toons.erase("props/rail_%s#ink" % name)
-				toons.erase("props/rail_" + name)
+				drop_toon("props/rail_%s#ink" % name)
+				drop_toon("props/rail_" + name)
 		for f: int in FIELD_PROPS:
 			if f != field:
 				_drop_props(FIELD_PROPS[f])
+	return true
 
 
 func _drop_props(ids: Array) -> void:
 	for id: String in ids:
 		prop_sheets.erase(id)
-		toons.erase("props/" + id)
+		drop_toon("props/" + id)
 
 
 ## Props only one arena has. They are read with it (warm_field) and go when the arena is left.
@@ -712,14 +718,14 @@ func release_fight() -> void:
 	for id: String in mob_sheets.keys():
 		if not keep.has(id):
 			mob_sheets.erase(id)
-			toons.erase("foes/" + id)
+			drop_toon("foes/" + id)
 	for old: int in arenas.keys():
 		arenas.erase(old)
-		toons.erase("arenas/" + MAPS[old])
+		drop_toon("arenas/" + MAPS[old])
 	for name: String in rail_sheets.keys():
 		rail_sheets.erase(name)
-		toons.erase("props/rail_%s#ink" % name)
-		toons.erase("props/rail_" + name)
+		drop_toon("props/rail_%s#ink" % name)
+		drop_toon("props/rail_" + name)
 	for f: int in FIELD_PROPS:
 		_drop_props(FIELD_PROPS[f])
 

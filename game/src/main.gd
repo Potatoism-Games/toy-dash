@@ -52,6 +52,8 @@ func _fetch_more_art(tries := 0) -> void:
 	more_ready = false
 	_fetch_pack("more.pck", tries, func() -> void:
 		more_arrived()
+		# more.pck carries the first arena's tune.
+		scan_tunes()
 		_fetch_pack("heroes.pck", 0, func() -> void:
 			pack_arrived()
 			# Last the new music (sound.gd TUNES). Without sound.pck today's three tunes simply stay.
@@ -161,6 +163,7 @@ func _go_back() -> void:
 		"capsule": capsule_back()
 		"treasure": treasure_back()
 		"title": title_back()
+		"intro": intro_show.finish()
 		"profile", "workshop": go_home()
 		"board": board_back()
 		"feats": feats_back()
@@ -208,8 +211,12 @@ const FIGHT_MODES := ["play", "rest", "pick", "dying", "revive", "pause", "lost"
 ## In the rest it first lets go of what the fight is done with (art.gd release_for), and back in the lobby of the run's.
 ## Text the fight and its pick screens draw big. A new distance field glyph takes about 2 ms on a PC.
 ## On a phone the level up, chest, merchant, revive, boon and pause titles are big too (over 25 px at sharp 2.6).
-const BIG_GLYPHS := ["01234", "56789", "COMB", "WAVE", "연타킬", "강화선택", "유물하나", "고르기", "상자열", "떠돌이인",
+const BIG_GLYPHS := ["01234", "56789", "콤보", "웨이브", "보스중간", "연타킬", "강화선택", "유물하나", "고르기", "상자열", "떠돌이인",
 	"다시일어날까요?", "잠멈춤", "탐험종료", "번판보너스", "점", " ,"]
+
+
+## The wave whose pick or pause screen has queued the next wave's pictures.
+var warm_ahead := 0
 
 
 func warm_step() -> void:
@@ -221,20 +228,25 @@ func warm_step() -> void:
 	if mode != warm_mode:
 		warm_mode = mode
 		return
+	# Once a rest: letting go every frame freed the hero's lobby sheet and read it back each frame if anything drew it.
+	# The arena bend (morph) keeps the old backdrop, so the rest tries again once it is over.
 	if mode == "rest":
-		release_for(room + 1)
+		if released_for != room + 1 and release_for(room + 1) and morph.is_empty():
+			released_for = room + 1
 	elif fight_sheets and not (mode in FIGHT_MODES):
 		release_fight()
 		warm_queued = false
+		warm_ahead = 0
 		warm_list.clear()
 		# A read still under way is for the run: it is let go of once it is done.
 		if warm_job:
 			warm_job = "-"
 	if not warm_queued:
 		warm_queued = true
-		# Only what the first waves show. Later enemies come in the rest before the wave that brings them (warm_big),
-		# so a phone never holds every sheet at once.
-		for type in [1, 2, 3]:
+		# Only what the first two waves show (the first rest has no pick screen before it to read the second's in).
+		# Later enemies come on a pick screen or in the rest before the wave that brings them (warm_big), so a phone
+		# never holds every sheet at once.
+		for type: int in wave_types(2):
 			_warm_mob(type)
 		# Hearts and magnets drop in the middle of a fight.
 		for id: String in PROPS:
@@ -266,6 +278,21 @@ func warm_step() -> void:
 		if not _warm_ready():
 			return
 	elif warm_list.is_empty():
+		# A pick or pause screen stands still once it is up, so the next wave's new enemies and arena are read there
+		# and the rest before that wave has little left to read: in a browser a boss sheet took 70 to 150 ms on a PC.
+		if mode in ["pick", "pause"] and warm_ahead != room:
+			if not _warm_quiet():
+				return
+			warm_ahead = room
+			# The tune the next wave turns to first, if it has never played (about 90 ms in a browser).
+			_warm_tune(true)
+			warm_big(room + 1)
+			if index_for(room + 1) != field:
+				warm_field(index_for(room + 1))
+			return
+		# Then the tunes not started yet and the notes not made at launch, where nothing moves.
+		if not (mode in ["play", "rest", "dying"]) and _warm_quiet() and not _warm_tune():
+			warm_note()
 		return
 	var job: String = warm_job if warm_job else warm_list.pop_front()
 	if not warm_job and _warm_wait(job):
@@ -306,6 +333,23 @@ func warm_step() -> void:
 		_:
 			toon_look(job)
 	_warm_held.clear()
+
+
+## Starts one fight tune that has never played and holds it paused (sound.gd play_tune), on a frame where nothing
+## moves: setting up an Ogg decoder took about 100 ms on the web, at every turn of arena and boss. The new tunes come
+## last (sound.pck), so the ones that miss the lobby are started on the next pick screen or back in the lobby.
+func _warm_tune(next_only := false) -> bool:
+	var next: String = "bgm_boss" if boss_wave(room + 1) else FIELD_TUNES[clampi(index_for(room + 1), 0, FIELD_TUNES.size() - 1)]
+	# bgm_fever comes with the fever patch; until then it is never ready and is passed over.
+	for name: String in [next] if next_only else [next] + FIELD_TUNES + ["bgm_boss", "bgm_fever", "battle", "boss"]:
+		if name != lane and tune_ready(name):
+			var player: AudioStreamPlayer = lanes[name].player
+			if not player.playing:
+				player.volume_db = -80
+				player.play()
+				player.stream_paused = true
+				return true
+	return false
 
 
 ## Paths being read on another thread for warm_job, and the pictures read, held until the job puts them in place.
@@ -459,6 +503,7 @@ func paint() -> void:
 		"capsule": capsule_ui()
 		"treasure": treasure_ui()
 		"title": title_ui()
+		"intro": intro_show.draw()
 		"profile": profile_ui()
 		"workshop": workshop_ui()
 		"board": board_ui()
@@ -1690,12 +1735,14 @@ func _flare() -> void:
 			pen.text("%d 연타   +%d" % [pierce.n, pierce.gain], 210, 723, 14, GOLD)
 		return
 	var t := 1 - stamp_time / .32
-	var s := 1.0 if drag else 1 + .135 * sin(t * TAU) * (1 - t)
+	# Its beat swells from the right end, which stays clear of the skill button (x 335), like the fever bar.
+	var s := 1.0 if drag else 1 + .1 * sin(t * TAU) * (1 - t)
 	pen.save()
-	pen.translate(184, 749)
+	pen.translate(334, 749)
 	pen.scale(s, s)
+	pen.translate(-150, 0)
 	pen.box(-150, -29, 300, 58, 13, "#102823f5")
-	pen.text("%d COMBO" % combo.n, -132, -2, 25, GOLD if combo.n >= 5 else WHITE, "left")
+	pen.text("%d 콤보" % combo.n, -132, -2, 25, GOLD if combo.n >= 5 else WHITE, "left")
 	pen.text("한 번에 %d킬" % combo.multi if combo.multi > 1 else "연속 처치", 132, -2, 15, ICE, "right")
 	pen.box(-132, 17, 264, 3, 1.5, "#3b5348")
 	pen.box(-132, 17, 264 * combo.left / WINDOW_TIME, 3, 1.5, GOLD)
@@ -1990,7 +2037,7 @@ func _hud(route: Array[Seg]) -> void:
 	if chief and not drag:
 		var y := 661 if p.y < 177 else 110
 		panel_box(72, y, 276, 27, 10, "#152121ef")
-		pen.text("BOSS", 102, y + 13, 13, RED if chief.rage else GOLD)
+		pen.text("보스", 102, y + 13, 13, RED if chief.rage else GOLD)
 		_life_bar(chief, 132, y + 8, 159)
 		pen.text("%d/%d" % [chief.h, chief.full], 319, y + 13, 12, WHITE)
 		# The next move hangs under the bar, with its wait running down.
@@ -2002,8 +2049,8 @@ func _hud(route: Array[Seg]) -> void:
 		pen.box(236, ny + 8, 44 * next[1], 5, 2.5, ICE if next[0] == "빈틈!" else "#ffb277")
 	# The chapter's twist under the bar, or under the boss bar when that sits at the top.
 	twist_tag(145.0 if chief and not drag and p.y >= 177 else 97.0)
-	# The banner dims the field, but notes between waves stay bright on top of it.
-	if rest > 0 and not drag and mode == "rest":
+	# The wave banner: text near the top of the field, nothing darkened.
+	if rest > 0 and mode == "rest":
 		wave_banner()
 	if first_look() and not drag and mode != "pick":
 		first_guide()

@@ -224,7 +224,8 @@ static func sign_text(code: String) -> String:
 ## account is not a sign-in and gets none.
 func _gift() -> void:
 	if signed_in and _uid:
-		game.signin_gift(_uid)
+		if game.signin_gift(_uid):
+			game.cue("ui_claim")
 
 
 ## A real sign-in can be offered here: the web build with its online pieces working. Android has no Google
@@ -735,9 +736,16 @@ func _settings(column: VBoxContainer) -> void:
 	var info: Array[Control] = [_row("chart", "플레이 기록 보내기", _switch(consent, func() -> void:
 		set_consent(not consent)
 		open("settings")))]
-	info.append(_action("aim", "튜토리얼 다시 보기", func() -> void:
+	# The tutorial and the story share one row, so the panel stays as tall as before.
+	var again := HBoxContainer.new()
+	again.add_theme_constant_override("separation", 6)
+	again.add_child(_small("튜토리얼", false, func() -> void:
 		close()
 		game.tutor_again()))
+	again.add_child(_small("인트로", false, func() -> void:
+		close()
+		game.play_intro(func() -> void: pass)))
+	info.append(_row("play", "다시 보기", again))
 	if ready:
 		info.append(_action("star", "평가하기", open.bind("rate")))
 	_group(column, "정보", info)
@@ -990,6 +998,8 @@ func _glyph(id: String, color := "") -> Control:
 
 func _draw_glyph(c: Control, id: String, ink: Color) -> void:
 	match id:
+		"play":
+			c.draw_colored_polygon(PackedVector2Array([Vector2(8, 5), Vector2(23, 14), Vector2(8, 23)]), ink)
 		"sound":
 			c.draw_colored_polygon(PackedVector2Array([Vector2(4, 10), Vector2(9, 10), Vector2(15, 5), Vector2(15, 23), Vector2(9, 18), Vector2(4, 18)]), ink)
 			c.draw_line(Vector2(19, 10), Vector2(19, 18), ink, 3)
@@ -1217,6 +1227,8 @@ func fit_taps(n: Node) -> void:
 func _boing(b: BaseButton) -> void:
 	b.resized.connect(func() -> void: b.pivot_offset = b.size / 2)
 	b.button_down.connect(func() -> void:
+		if is_instance_valid(game):
+			game.ui_press("normal", 0)
 		b.pivot_offset = b.size / 2
 		b.create_tween().tween_property(b, "scale", Vector2(.96, .92), .07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT))
 	b.button_up.connect(func() -> void:

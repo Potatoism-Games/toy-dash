@@ -212,10 +212,12 @@ func body_pad(e: Foe, least := 0.0) -> float:
 ## Only the part of the move that points into a wall is taken away, so things slide along it.
 ## The fence goes last: if a pillar stands too close to it, the fence wins.
 func keep(o: Pt, pad := 0.0) -> Pt:
-	_fence_in(o, pad)
+	var settled := _fence_in(o, pad)
 	for i in (3 if rocks.size() else 0):
-		_rocks_out(o, pad)
-		_fence_in(o, pad)
+		# Clear of every pillar and settled inside the fence: each later round would leave it where it is.
+		if not _rocks_out(o, pad) and settled:
+			break
+		settled = _fence_in(o, pad)
 	# Too big for the gap between a pillar and the fence: it goes round the pillar to the nearest spot with room.
 	if rocks.size() and _in_rock(o, pad):
 		_squeeze_out(o, pad)
@@ -246,19 +248,30 @@ func _squeeze_out(o: Pt, pad: float) -> void:
 		o.y = best.y
 
 
-func _fence_in(o: Pt, pad: float) -> void:
+## True once a pass moves nothing (the point is inside), false if the six passes run out first.
+func _fence_in(o: Pt, pad: float) -> bool:
 	for i in 6:
+		# A pass that moves nothing leaves every later pass nothing to do: the same answer, without them.
+		# While the arena bends every gem and foe goes through here each step.
+		var moved := false
 		for w in edges:
 			var d := pad - inset(o, w)
 			if d > 0:
 				o.x += w.nx * d
 				o.y += w.ny * d
+				moved = true
+		if not moved:
+			return true
+	return false
 
 
-func _rocks_out(o: Pt, pad: float) -> void:
+## Whether any pillar pushed the point.
+func _rocks_out(o: Pt, pad: float) -> bool:
+	var moved := false
 	for r in rocks:
 		if rock_gap(o, r) >= pad:
 			continue
+		moved = true
 		var n := r.r + pad
 		var u := o.x - r.x
 		var v := o.y - r.y
@@ -273,6 +286,7 @@ func _rocks_out(o: Pt, pad: float) -> void:
 			o.x = r.x + (-1 if u < 0 else 1) * (r.hw + n)
 		else:
 			o.y = r.y + (-1 if v < 0 else 1) * (r.hh + n)
+	return moved
 
 
 ## Distance from a point to a stretch of path.
