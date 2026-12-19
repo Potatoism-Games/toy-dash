@@ -759,3 +759,125 @@ func draw_piles() -> void:
 			block(x, y, 22, PILE_INK[i][0], PILE_INK[i][1])
 			pen.disc(x, y - 1, 4, "#ffffff55")
 		pen.restore()
+
+
+## Skill art from art/vfx/skill (work order release/스킬_작업지시서.md, packed like the extras: one row of cells at two
+## texels a game pixel, a SKILL_PAD gutter round each). Until a sheet is there the pen shapes below stand in.
+## w, h: a cell in texels. frames. ox, oy: the point drawn at the spot. fps.
+const SKILL_ART := {
+	"skill_jet": [152, 96, 8, 76, 48, 24],
+	"skill_jet_end": [152, 96, 8, 76, 48, 24],
+	"skill_bolt": [48, 64, 6, 24, 32, 24],
+	"skill_quake": [192, 192, 8, 96, 96, 24],
+	"skill_pull": [192, 192, 8, 96, 96, 24],
+}
+const SKILL_PAD := 6
+var skill_sheets := {}
+
+
+func skill_sheet(id: String) -> Texture2D:
+	if not skill_sheets.has(id):
+		var path := "res://art/vfx/skill/%s.webp" % id
+		skill_sheets[id] = load(path) if ResourceLoader.exists(path) else null
+	return skill_sheets[id]
+
+
+## The cell of a skill sheet t seconds in: round and round, or held on the last one.
+func skill_cell(id: String, t: float, loop: bool) -> int:
+	var o: Array = SKILL_ART[id]
+	var f := floori(maxf(0, t) * o[5])
+	return posmod(f, o[2]) if loop else mini(f, o[2] - 1)
+
+
+## One cell of a skill sheet with its origin at x, y, turned by a and scaled by k (1 is the size it was made for).
+func skill_piece(id: String, f: int, x: float, y: float, a := 0.0, k := 1.0) -> bool:
+	var sheet := skill_sheet(id)
+	if not sheet:
+		return false
+	var o: Array = SKILL_ART[id]
+	pen.save()
+	pen.translate(x, y)
+	pen.rotate(a)
+	pen.scale(k / 2, k / 2)
+	pen.part(sheet, Rect2(f * (o[0] + 2 * SKILL_PAD) + SKILL_PAD, SKILL_PAD, o[0], o[1]), -o[3], -o[4], o[0], o[1])
+	pen.restore()
+	return true
+
+
+## A sheet laid end to end from x, y to bx, by (its top runs along the way), w game pixels wide, with an optional
+## head piece at the far end. False while the sheet is not there.
+func skill_strip(id: String, head: String, x: float, y: float, bx: float, by: float, f: int, w: float) -> bool:
+	var sheet := skill_sheet(id)
+	if not sheet:
+		return false
+	var o: Array = SKILL_ART[id]
+	var k: float = w * 2 / o[0]
+	var d := hypot(bx - x, by - y) * 2 / k
+	var left: float = f * (o[0] + 2 * SKILL_PAD) + SKILL_PAD
+	var cap := skill_sheet(head) if head else null
+	pen.save()
+	pen.translate(x, y)
+	pen.rotate(atan2(bx - x, y - by))
+	pen.scale(k / 2, k / 2)
+	var s := 0.0
+	var end: float = d - (o[1] if cap else 0.0)
+	while s < end - .5:
+		var piece := minf(o[1], end - s)
+		pen.part(sheet, Rect2(left, SKILL_PAD + o[1] - piece, o[0], piece), -o[0] / 2.0, -s - piece, o[0], piece)
+		s += piece
+	if cap:
+		var h: Array = SKILL_ART[head]
+		pen.part(cap, Rect2(f % h[2] * (h[0] + 2 * SKILL_PAD) + SKILL_PAD, SKILL_PAD, h[0], h[1]), -h[0] / 2.0, -d, h[0], h[1])
+	pen.restore()
+	return true
+
+
+## Hero skills on the field: bombs on their fuse, blocks falling, the bear's closing ring, the golem's links, the
+## elephant's jet, and a ring round the hero while the next dash carries the skill. No shared random numbers.
+func draw_skill() -> void:
+	pen.save()
+	for b in bombs:
+		var k := clampf(1 - b.t / maxf(.01, b.fuse), 0, 1)
+		var age := b.fuse - b.t
+		pen.alpha = .35 if drag else 1.0
+		match b.kind:
+			"bomb":
+				pen.ring(b.x, b.y, b.r * (1 - .45 * k), Color(SKILL_INK[2], .75), 2.5)
+				pen.oval(b.x, b.y + 7, 11, 4, "#10282366")
+				vfx("bomb", b.x, b.y + 4, age, 0, .8)
+			"block":
+				var fall := k * k
+				var y := b.y - 170 * (1 - fall)
+				pen.oval(b.x, b.y + 12, 10 + 10 * k, 3 + 3 * k, "#10282366")
+				var ink: Array = PILE_INK[int(absf(b.x)) % PILE_INK.size()]
+				block(b.x, y, 24, ink[0], ink[1])
+			"slam":
+				var r := lerpf(HUG_R, b.r * .55, k)
+				if not skill_piece("skill_pull", skill_cell("skill_pull", age, true), b.x, b.y, 0, r / 48.0):
+					pen.ring(b.x, b.y, r, SKILL_INK[1], 5 - 2 * k)
+					pen.ring(b.x, b.y, r, "#fffbe6", 1.5)
+			"link":
+				pen.alpha *= minf(1, b.t / .12)
+				if not skill_strip("skill_bolt", "", b.x, b.y, b.to.x, b.to.y, skill_cell("skill_bolt", age, true), 24):
+					var m := Vector2((b.x + b.to.x) / 2 + 12, (b.y + b.to.y) / 2 - 12)
+					for w in [8, 3]:
+						pen.line(b.x, b.y, m.x, m.y, "#70adff99" if w == 8 else WHITE, w)
+						pen.line(m.x, m.y, b.to.x, b.to.y, "#70adff99" if w == 8 else WHITE, w)
+			"quake":
+				skill_piece("skill_quake", skill_cell("skill_quake", age, false), b.x, b.y, 0, b.r / 48.0)
+	if jet.size() and time >= jet.t and time - jet.t < .45:
+		var k: float = (time - jet.t) / .45
+		var a: float = jet.a
+		var x: float = jet.x
+		var y: float = jet.y
+		var long := JET_LONG * minf(1, k * 4)
+		pen.alpha = (.35 if drag else 1.0) * (1 - k * k)
+		if not skill_strip("skill_jet", "skill_jet_end", x, y, x + cos(a) * long, y + sin(a) * long, skill_cell("skill_jet", time - jet.t, true), JET_HALF * 2):
+			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, Color(SKILL_INK[5], .5), JET_HALF * 2 * (1 - .4 * k))
+			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, "#d9f4ff", 10 * (1 - k) + 2)
+	if armed and hp > 0:
+		pen.alpha = .35 if drag else 1.0
+		var r := 36 + 3 * sin(ui_time * 9)
+		pen.ring(p.x, p.y, r, SKILL_INK[hero], 4)
+		pen.ring(p.x, p.y, r, "#fffbe6", 1.2)
+	pen.restore()

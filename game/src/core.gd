@@ -79,6 +79,57 @@ const PILE_BLOCKS := 3
 const PILE_STAY := 6.0
 const PILE_R := 36.0
 const PILE_MAX := 2
+## Each hero's own skill, in CAST order: name, what the shop and home say, gauge points it needs.
+## Every dash hit fills 1 point and a knock-out 1 more. Full, the button by the field fires it once.
+## The duck and the plane arm it instead: their next dash carries it.
+const SKILLS := [
+	["물보라", "벽에 튕길 때마다 물보라 2 피해", 12],
+	["모아 쿵", "곁의 적을 당겨 쿵! 2 피해", 14],
+	["폭격 비행", "돌진 +1, 다음 돌진 길에 폭탄 2 피해", 14],
+	["번개 사슬", "번개가 적 6명을 타고 2 피해", 14],
+	["대지 쿵", "넓게 쿵! 곁의 적 2 피해, 밀쳐요", 14],
+	["물줄기", "물줄기로 한 줄 2 피해, 탄환도 지워요", 14],
+	["일제 사격", "유도탄 12발, 적 6명에게 2발", 12],
+	["와르르", "곁의 적에게 블록 2 피해, 큰 블록 더미", 14]]
+## Each skill's colour on the field and on its button.
+const SKILL_INK := ["#7fd0ff", "#ffb35c", "#ff8f7e", "#8fb8ff", "#9fe36b", "#5fc4ff", "#ff7a6b", "#ffd45c"]
+## Skill numbers. Splash: reach and damage per wall bounce.
+const SPLASH_R := 90.0
+const SPLASH_HIT := 2
+## The bear's pull: reach, where the foes end up, the slam's reach, delay and damage.
+const HUG_R := 190.0
+const HUG_STOP := 46.0
+const HUG_SLAM_R := 95.0
+const HUG_WAIT := .32
+const HUG_HIT := 2
+## The plane's bombs: one every this far along the dash, fuse, reach, damage.
+const BOMB_GAP := 46.0
+const BOMB_FUSE := .35
+const BOMB_R := 46.0
+const BOMB_HIT := 2
+## The golem's chain: first reach from the hero, reach between foes, foes, damage.
+const CHAIN_FIRST := 230.0
+const CHAIN_HOP := 170.0
+const CHAIN_FOES := 6
+const CHAIN_HIT := 2
+## The dino's big stomp: reach, damage, throw, wait.
+const QUAKE_R := 150.0
+const QUAKE_HIT := 2
+const QUAKE_PUSH := 80.0
+const QUAKE_WAIT := .8
+## The elephant's water jet: length, half width, damage, throw.
+const JET_LONG := 340.0
+const JET_HALF := 38.0
+const JET_HIT := 2
+const JET_PUSH := 70.0
+## The soldier's volley.
+const SALVO := 12
+## The truck's rain of blocks: reach, how many foes, damage, the big pile's blocks and seconds.
+const RAIN_R := 170.0
+const RAIN_FOES := 8
+const RAIN_HIT := 2
+const RAIN_PILE := 4
+const RAIN_STAY := 8.0
 ## The golden teeth: how long it stays, how fast it runs, what it pays.
 const GOLD_STAY := 7.0
 const GOLD_SPEED := 92.0
@@ -158,6 +209,17 @@ class Pile extends Pt:
 	var n := 0
 	var t := 0.0
 	var age := 0.0
+
+
+## A hero skill's blast waiting to go off: a plane bomb, a falling block or the bear's slam. n 0 only draws.
+class Bomb extends Pt:
+	var kind := ""
+	var t := 0.0
+	var fuse := 0.0
+	var r := 0.0
+	var n := 0
+	## A lightning link runs from here to this point.
+	var to: Pt
 
 
 class Timed extends Pt:
@@ -478,6 +540,10 @@ class Drag:
 	var t := 0.0
 	var step := 0
 	var trace: Array = []
+	## The aim line's angle as it eases after the finger, NAN until the pull is long enough (combat.gd aim_follow).
+	var turn := NAN
+	## Easy aim: the enemy the leaning line hits first, marked on the field.
+	var lock: Foe
 
 
 class Hit:
@@ -499,6 +565,23 @@ var board_path := "user://board.json"
 # Settings and what the player owns
 var sound := true
 var music := true
+## Aim sensitivity from the settings, an index into SENSE. Saved as "sense"; a save without it gets SENSE_DEFAULT.
+var sense := SENSE_DEFAULT
+## Easy aim: while aiming, the line leans toward the enemies near it. Saved as "easy", off unless turned on.
+var easy := false
+## Per step: name, pull length for full power, and seconds the aim line takes to catch up with the finger.
+## High is the feel before 12-19: full power at 100 and the line glued to the finger.
+const SENSE := [["낮게", 145.0, .09], ["보통", 120.0, .05], ["높게", 100.0, 0.0]]
+const SENSE_DEFAULT := 1
+## Easy aim leans only toward lines this close to the finger's, and never faster than EASY_FOLLOW.
+const EASY_CONE := 10 * PI / 180
+const EASY_FOLLOW := .08
+
+
+## Pull length for a full-power dash.
+func full_pull() -> float:
+	return SENSE[sense][1]
+
 ## Coins. The save keeps the old name "bank", so old saves read the same.
 var bank := 0
 ## Diamonds, saved as "dia". Old saves have none.
@@ -714,6 +797,16 @@ var quakes: Array[Timed] = []
 var piles: Array[Pile] = []
 ## Where the elephant was hurt, for a shockwave after the enemies have stepped.
 var trunk: Pt
+## The hero skill: gauge points, whether the next dash carries it, its blasts on the way, times used this run.
+var gauge := 0.0
+var armed := false
+var bombs: Array[Bomb] = []
+var skill_uses := 0
+var skill_lit := -9.0
+## How far the armed plane has flown since its last bomb.
+var bomb_run := 0.0
+## The elephant's last jet, for the picture: angle, start and when.
+var jet := {}
 var items: Array[Item] = []
 var gems: Array[Gem] = []
 var pulls: Array[Pull] = []
@@ -1367,6 +1460,8 @@ func load_save() -> void:
 	hints_seen = []
 	work_seen = []
 	shop_seen = []
+	sense = SENSE_DEFAULT
+	easy = false
 	var v: Variant = read_json(save_path)
 	if not v is Dictionary:
 		return
@@ -1394,6 +1489,9 @@ func load_save() -> void:
 		hero = 0
 	sound = not is_same(v.get("sound"), false)
 	music = not is_same(v.get("music"), false)
+	if (v.get("sense") is float or v.get("sense") is int) and whole(v.sense) < SENSE.size():
+		sense = whole(v.sense)
+	easy = is_same(v.get("easy"), true)
 	if v.get("stats") is Dictionary:
 		life_kills = whole(v.stats.get("kills"))
 		life_bosses = whole(v.stats.get("bosses"))
@@ -1518,6 +1616,8 @@ func save() -> void:
 	data.feats = feats_paid
 	data.trails = trails_owned
 	data.trail = trail_style
+	data.sense = sense
+	data.easy = easy
 	data.heroes = hero_best
 	data.mastery = {}
 	for i in CAST.size():

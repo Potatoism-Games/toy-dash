@@ -12,6 +12,7 @@ extends Node
 ##   twist=id   fight every chapter from 2 on under this twist (gold, giant, quick, ...)
 ##   boon=k     take this start boon (-10 .. -15)
 ##   smart      aim by the dash preview (tests/balance_bot.gd) instead of at the first foe
+##   noskill    never use the hero skill (the bot taps it when full otherwise)
 ## One JSON line per run.
 
 const FRAME_CAP := 60 * 60 * 60
@@ -57,6 +58,7 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 	DirAccess.remove_absolute(g.save_path)
 	DirAccess.remove_absolute(g.board_path)
 	g.smart = opt.has("smart")
+	g.skills = not opt.has("noskill")
 	add_child(g)
 	g.hero = hero
 	if not g.owned.has(hero):
@@ -176,7 +178,7 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 		"coins_all": g.earned, "kills1": first_kills if first else g.kills, "kills": g.kills, "secs": snappedf(g.time, .1),
 		"wave_at": wave_at, "rank_at": rank_at, "picks": picks, "offers": offers, "levels": g.levels, "evolved": g.evolved,
 		"relics": g.relics, "relic_picks": relic_picks, "slots": slots_seen, "rank": g.rank, "cap": g.cap,
-		"hits": hits, "dash_share": snappedf(dash_frames / maxf(1, frames), .001), "frames": frames}
+		"hits": hits, "skills": g.skill_uses, "dash_share": snappedf(dash_frames / maxf(1, frames), .001), "frames": frames}
 	DirAccess.remove_absolute(g.save_path)
 	DirAccess.remove_absolute(g.board_path)
 	remove_child(g)

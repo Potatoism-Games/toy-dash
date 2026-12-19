@@ -16,6 +16,8 @@ const UNFOLDED := {
 const MORPH_TIME := 1.15
 ## How far each shield reaches to either side, in radians.
 const SHIELD_SPAN := .98
+## The crab robot holds up only its two claws, so its guard is narrower: just the claws.
+const CRAB_SPAN := .62
 ## How far the middle of a heart or magnet, and of an XP shard, stays off the fence and the pillars.
 const ITEM_PAD := 16.0
 const GEM_PAD := 10.0
@@ -279,7 +281,11 @@ func vulnerable(e: Foe, source: Pt) -> bool:
 	var dx := source.x - e.x
 	var dy := source.y - e.y
 	# Only the drawn shield blocks, plus a sliver for its edge.
-	return dx * cos(e.angle) + dy * sin(e.angle) < cos(SHIELD_SPAN + .1) * hypot(dx, dy)
+	return dx * cos(e.angle) + dy * sin(e.angle) < cos(guard_span(e) + .1) * hypot(dx, dy)
+
+
+func guard_span(e: Foe) -> float:
+	return CRAB_SPAN if e.type == 6 else SHIELD_SPAN
 
 
 func direct_damage(e: Foe, s: Seg) -> int:
@@ -295,6 +301,12 @@ func direct_damage(e: Foe, s: Seg) -> int:
 	return n
 
 
+## The dash's angle as the aim line eases after the finger (combat.gd aim_follow), or NAN while the line is glued
+## to the finger, as it is on the high sensitivity.
+func eased_turn() -> float:
+	return drag.turn if drag and not is_nan(drag.turn) and (SENSE[sense][2] > 0 or easy) else NAN
+
+
 ## The pull of the finger as the first step of a dash, or null when it is too short.
 func pull(turn := 0.0) -> Step:
 	if not drag:
@@ -306,6 +318,10 @@ func pull(turn := 0.0) -> Step:
 		return null
 	x /= len
 	y /= len
+	var eased := eased_turn()
+	if not is_nan(eased):
+		x = cos(eased)
+		y = sin(eased)
 	if turn:
 		var a := atan2(y, x) + turn
 		x = cos(a)
@@ -313,7 +329,7 @@ func pull(turn := 0.0) -> Step:
 	var o := Step.new()
 	o.x = x
 	o.y = y
-	o.left = reach() * minf(1, len / 100)
+	o.left = reach() * minf(1, len / full_pull())
 	return o
 
 
@@ -377,7 +393,8 @@ func path(state: Step, origin: Pt, preview := false, most := 1) -> Array[Seg]:
 			var h := _touch(a, x, y, e, e.r + wide, .001, d)
 			if h.size():
 				d = h[0]
-				kind = "enemy" if vulnerable(e, a) and not ward(e) else "shield"
+				# Blocked only where the dash actually meets the guard, not by where it set off from.
+				kind = "enemy" if vulnerable(e, Pt.new(a.x + x * d, a.y + y * d)) and not ward(e) else "shield"
 				foe = e
 				rock = null
 				nx = h[1]

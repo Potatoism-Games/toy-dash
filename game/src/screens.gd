@@ -201,15 +201,15 @@ func coin_text(x: float, y: float) -> void:
 
 func home_ui() -> void:
 	menu_back(false)
-	coin_text(18, 39)
+	coin_text(74, 39)
 	sound_switches()
-	online.draw_switch(202)
+	online.draw_switch(254)
 	for i in TITLE.size():
 		pen.text(TITLE[i], 210, 112 + 68 * i, 66, WHITE)
 	if best:
 		pen.text("최고 웨이브 %d     최고 점수 %d" % [best, high], 210, 240, 17, CREAM)
 		_mission_chips(264)
-		button(22, 260, 376, 36, open_missions)
+		button(22, 256, 376, 44, open_missions)
 	# The chosen character stands in the field. Tapping it opens the character shop.
 	down(85, 300, 250, 250)
 	var hop := absf(sin(ui_time * 2.2)) * 7
@@ -219,11 +219,10 @@ func home_ui() -> void:
 	button(85, 300, 250, 250, open_shop)
 	pen.text(CAST[hero][0], 210, 566, 28, WHITE)
 	mastery_badge(210 + pen.measure(CAST[hero][0], 28) / 2 + 10, 567, mastery_level(), 14)
-	pen.text(CAST[hero][3], 210, 598, 16, CREAM)
+	skill_line(hero, 210, 598, 16, 380, "center")
 	chapter_row(626)
 	icon_button(50, 690, "play", go_ready, "탐험 시작", 320, true)
 	daily_today()
-	_feat_switch()
 	_capsule_switch()
 	_workshop_switch()
 	if attend():
@@ -237,26 +236,39 @@ func home_ui() -> void:
 		pen.text("출석 보상  다이아 +%d" % ATTEND_DIA, 222, 321, 15, WHITE)
 		pen.alpha = 1
 	_profile_switch()
-	icon_button(20, 756, "bag", open_shop, "상점", 112)
-	if unseen(shop_keys(0) + shop_keys(1), shop_seen):
-		new_dot(124, 760)
-	icon_button(140, 756, "calendar", open_daily, "오늘의 도전", 140)
-	if not daily_paid:
-		# Today's prize is still waiting.
-		pen.disc(272, 760, 7, "#ff6b5e")
-		pen.ring(272, 760, 7, "#0b2420", 2)
-	icon_button(288, 756, "rank", open_board, "랭킹", 112)
+	# Every menu is one tab in the row along the bottom. A dot marks something new or waiting inside.
+	home_tab(1, "상점", open_shop, _tab_icon.bind("bag"), null, unseen(shop_keys(0) + shop_keys(1), shop_seen))
+	home_tab(3, "오늘의 도전", open_daily, _tab_icon.bind("calendar"), null, not daily_paid)
+	home_tab(4, "랭킹", open_board, _tab_icon.bind("rank"))
 	not_stored(812)
+
+
+## One tab of the lobby's bottom row: slot 0-4 from the left, a picture drawn around (0, 0), and its name under it.
+## Slot 1 keeps the old shop button's spot (x 92-168, y 750-814).
+const TAB_Y := 750.0
+func home_tab(i: int, label: String, go: Callable, art: Callable, edge: Variant = null, dot := false) -> void:
+	var x := 12.0 + i * 80
+	var held := down(x, TAB_Y, 76, 64)
+	panel_box(x, TAB_Y, 76, 64, 16, "#ffffff3d" if held else "#0d1f23cc", edge if edge else "#ffffff38", 2.0 if edge else 1.5)
+	pen.save()
+	pen.translate(x + 38, TAB_Y + 25)
+	art.call()
+	pen.restore()
+	fit(label, x + 38, TAB_Y + 50, 14, 68, WHITE, "center")
+	if dot:
+		new_dot(x + 69, TAB_Y + 7)
+	pen.restore()
+	button(x, TAB_Y, 76, 64, go)
+
+
+func _tab_icon(id: Variant) -> void:
+	pen.scale(.56, .56)
+	icon(id, 0, 0, CREAM)
 
 
 func go_home() -> void:
 	buttons = []
 	mode = "home"
-
-
-## The trophy beside the sound switches. It lights up while a prize waits.
-func _feat_switch() -> void:
-	icon_button(253, 15, "cup", open_feats, "", 0, false, true, feats_ready() > 0)
 
 
 func open_missions() -> void:
@@ -271,7 +283,7 @@ func missions_ui() -> void:
 	back_button(go_home)
 	coin_text(74, 39)
 	pen.text("오늘의 임무", 210, 120, 36, WHITE)
-	pen.text("하나 끝낼 때마다 +%d 코인, 셋 모두 끝내면 +%d 코인 더" % [MISSION_GOLD, MISSION_ALL], 210, 160, 16, CREAM)
+	fit("하나 끝낼 때마다 +%d 코인, 셋 모두 끝내면 +%d 코인 더" % [MISSION_GOLD, MISSION_ALL], 210, 160, 16, 360, CREAM, "center")
 	var list := missions_today()
 	for i in 3:
 		var m: Array = MISSIONS[list[i]]
@@ -293,6 +305,21 @@ func open_feats() -> void:
 	sample("bookFlip1", .15)
 	buttons = []
 	mode = "feats"
+	feats_from = ""
+
+
+## Where the achievements' back arrow goes: the profile when they were opened from it.
+var feats_from := ""
+func feats_back() -> void:
+	if feats_from == "profile":
+		open_profile()
+	else:
+		go_home()
+
+
+func _feats_from_profile() -> void:
+	open_feats()
+	feats_from = "profile"
 
 
 func _feat_row(f: Array, y: float) -> void:
@@ -345,12 +372,14 @@ func _mission_chips(y: float) -> void:
 
 func feats_ui() -> void:
 	menu_back(true)
-	pen.text("업적", 210, 54, 36, WHITE)
-	back_button(go_home)
-	coin_text(262, 39)
-	pen.text("받은 보상 %d / %d" % [feats_paid.size(), FEATS.size()], 210, 88, 15, CREAM)
+	back_button(feats_back)
+	coin_text(74, 39)
+	pen.text("업적", 210, 100, 36, WHITE)
+	pen.text("받은 보상 %d / %d" % [feats_paid.size(), FEATS.size()], 210, 132, 15, CREAM)
+	# The rows close up a little if the list grows, so the last one stays on screen.
+	var step := minf(36.0, 652.0 / maxf(1, FEATS.size()))
 	for i in FEATS.size():
-		_feat_row(FEATS[i], 104 + i * 35)
+		_feat_row(FEATS[i], 148 + i * step)
 
 
 func open_daily() -> void:
@@ -810,18 +839,10 @@ func open_profile() -> void:
 	mode = "profile"
 
 
-## The profile button beside the hero, opposite the capsule.
+## The profile button in the top-left corner, where the back arrow sits on the other screens.
+## Achievements live inside it, so its dot shows while a reward waits there.
 func _profile_switch() -> void:
-	var held := down(338, 318, 66, 92)
-	panel_box(338, 318, 66, 92, 16, "#ffffff3d" if held else "#0d1f2399", "#ffffff38", 1.5)
-	pen.save()
-	pen.translate(371, 330)
-	pen.scale(.62, .62)
-	pedestal(CAST[hero][1], 0, 0, false)
-	pen.restore()
-	pen.text("내 정보", 371, 394, 15, WHITE)
-	pen.restore()
-	button(338, 318, 66, 92, open_profile)
+	icon_button(14, 15, "profile", open_profile, "", 0, false, true, feats_ready() > 0)
 
 
 func _profile_stat(label: String, value: String, x: float, y: float) -> void:
@@ -849,8 +870,20 @@ func profile_ui() -> void:
 	var stats := [["최고 웨이브", str(best)], ["최고 점수", commas(high)], ["플레이", "%d판" % plays],
 		["업적", "%d / %d" % [feats_paid.size(), FEATS.size()]], ["친구", "%d / %d" % [owned.size(), CAST.size()]], ["쓰러뜨린 적", commas(life_kills)]]
 	for i in stats.size():
+		# 업적 gets its own tappable tile below.
+		if i == 3:
+			continue
 		@warning_ignore("integer_division")
 		_profile_stat(stats[i][0], stats[i][1], 19 + i % 3 * 131, 416 + i / 3 * 84)
+	# The achievements tile opens them: a mint rim says it can be tapped, a dot that a reward waits.
+	var held := down(19, 500, 120, 72)
+	panel_box(19, 500, 120, 72, 14, "#ffffff3d" if held else "#a4ebd226", ICE, 2)
+	pen.text("업적 보기", 79, 522, 14, ICE)
+	fit("%d / %d" % [feats_paid.size(), FEATS.size()], 79, 550, 22, 108, GOLD, "center")
+	pen.restore()
+	if feats_ready():
+		new_dot(132, 506)
+	button(19, 500, 120, 72, _feats_from_profile)
 	not_stored(806)
 
 
@@ -972,21 +1005,10 @@ func workshop_ui() -> void:
 
 ## The workshop button under the capsule. A dot shows while a level can be bought.
 func _workshop_switch() -> void:
-	var held := down(16, 422, 66, 92)
-	panel_box(16, 422, 66, 92, 16, "#ffffff3d" if held else "#0d1f2399", "#ffffff38", 1.5)
-	pen.save()
-	pen.translate(49, 456)
-	pen.scale(.72, .72)
-	icon(5, 0, 0, CREAM)
-	pen.restore()
-	pen.text("공방", 49, 498, 16, WHITE)
 	# The dot shows only for a level that came within reach since the last visit.
-	if unseen(work_keys(), work_seen):
-		new_dot(74, 428)
-	pen.restore()
-	button(16, 422, 66, 92, open_workshop)
+	home_tab(0, "공방", open_workshop, _tab_icon.bind(5), null, unseen(work_keys(), work_seen))
 	if talent_ready() and hint_up("work", 6.0):
-		hint_box("코인이 충분해요! 공방에서 강해져요", 450, 0, Vector2(85, 468))
+		hint_box("코인이 충분해요! 공방에서 강해져요", 342)
 
 
 # Hero mastery (MASTERY_* in core.gd): level badges, the XP bar and what the next level gives
@@ -1039,21 +1061,33 @@ func mastery_held(who: int) -> String:
 	return "   ".join(bits)
 
 
+## A hero's skill as one line: its name in gold, then what it does. Shrinks to fit w.
+func skill_line(who: int, x: float, y: float, n: float, w: float, align := "left") -> void:
+	var name: String = SKILLS[who][0]
+	var line: String = SKILLS[who][1]
+	var full := pen.measure(name, n) + n * .6 + pen.measure(line, n)
+	var size := minf(n, n * w / full)
+	var left := x - full * size / n / 2 if align == "center" else x
+	pen.text(name, left, y, size, GOLD, "left")
+	pen.text(line, left + pen.measure(name, size) + size * .6, y, size, WHITE, "left")
+
+
 ## The shop's panel under the cards: the chosen hero, its level, skill, boosts held, XP bar and the next gift.
 func _mastery_panel(y: float) -> void:
 	var held := mastery_held(hero)
 	var lv := mastery_level()
 	var top := lv >= MASTERY_NEED.size()
-	pen.box(17, y, 386, 146 if held else 124, 14, "#1c3933")
+	pen.box(17, y, 386, 170 if held else 148, 14, "#1c3933")
 	var name: String = CAST[hero][0]
 	pen.text(name, 33, y + 22, 16, ICE, "left")
 	mastery_badge(33 + pen.measure(name, 16) + 10, y + 22, lv, 13)
 	var at: int = mastery[hero]
 	pen.text("경험치 %d" % at if top else "경험치 %d / %d" % [at, MASTERY_NEED[lv]], 387, y + 22, 14, "#b0d4c4", "right")
-	fit(CAST[hero][3], 33, y + 48, 16, 354, WHITE)
-	var by := y + 66
+	skill_line(hero, 33, y + 48, 16, 354)
+	fit(CAST[hero][3], 33, y + 72, 14, 354, "#b0d4c4")
+	var by := y + 90
 	if held:
-		fit(held, 33, y + 72, 15, 354, GOLD)
+		fit(held, 33, y + 96, 15, 354, GOLD)
 		by += 22
 	mastery_bar(33, by, 354, 10, mastery_part(at))
 	fit(mastery_next(hero), 33, by + 32, 15, 354, ICE if top else CREAM)
@@ -1180,24 +1214,33 @@ func shop_ui() -> void:
 		var have := owned.has(i)
 		var held := down(x, y, 189, 103)
 		pen.box(x, y, 189, 103, 14, "#3d6759" if held else "#315b49" if on else "#1c3933", ICE if on else null, 2)
-		pedestal(CAST[i][1], x + 44, y + 60, held or on)
+		# The toy stands a little low, so the level badge above it stays clear of its head.
+		pedestal(CAST[i][1], x + 44, y + 64, held or on)
 		if have:
 			mastery_badge(x + 9, y + 17, mastery_level(i), 12)
-		fit(CAST[i][0], x + 88, y + 24, 19, 94, WHITE)
-		pen.text("돌진 %d회" % BASE_SLOTS[i], x + 88, y + 47, 13, "#b0d4c4", "left")
+		fit(CAST[i][0], x + 88, y + 22, 19, 94, WHITE)
+		pen.text("돌진 %d회" % BASE_SLOTS[i], x + 88, y + 43, 14, "#d0e3d8", "left")
 		if hero_best[i]:
-			pen.text("W%d" % hero_best[i], x + 178, y + 47, 13, GOLD, "right")
-		pen.text("충전 %s초" % num(BASE_COOLDOWN[i]), x + 88, y + 64, 13, "#b0d4c4", "left")
+			pen.text("W%d" % hero_best[i], x + 178, y + 43, 14, GOLD, "right")
+		pen.text("충전 %s초" % num(BASE_COOLDOWN[i]), x + 88, y + 61, 14, "#d0e3d8", "left")
+		# What a tap does, as a chip: chosen, choose, the price, or the capsule that gives it.
+		var chip := "선택 중" if on else "선택" if have else "%d 코인" % CAST[i][2]
+		var fill: Variant = ICE if on else "#41675b" if have else "#ffcb70"
+		var ink: String = "#10302a" if on else WHITE if have else "#26221c"
+		var rim: Variant = null
 		if not have and Capsule.HEROES.has(i):
 			var g := Capsule.grade_of_hero(i)
-			pen.text("%s 캡슐" % Capsule.GRADES[g], x + 88, y + 86, 16, Capsule.GRADE_INK[g], "left")
-		else:
-			pen.text("선택 중" if on else "선택" if have else "%d 코인" % CAST[i][2], x + 88, y + 86, 16, ICE if have else GOLD, "left")
+			chip = "%s 캡슐" % Capsule.GRADES[g]
+			fill = fade(Capsule.GRADE_INK[g], .3)
+			rim = Capsule.GRADE_INK[g]
+			ink = WHITE
+		pen.box(x + 84, y + 73, 96, 24, 12, fill, rim, 1.5)
+		fit(chip, x + 132, y + 85, 15, 86, ink, "center")
 		pen.restore()
 		button(x, y, 189, 103, select.bind(i), "hero", i)
 	# The chosen hero's skill stays on screen under the cards, with its real numbers.
-	pen.text(toast, 210, 628, 15, GOLD)
-	_mastery_panel(646)
+	pen.text(toast, 210, 619, 15, GOLD)
+	_mastery_panel(630)
 	not_stored(812, 13)
 	if buying < 0:
 		return
@@ -1212,7 +1255,8 @@ func shop_ui() -> void:
 	pen.scale(1.56, 1.56)
 	pedestal(CAST[i][1], 0, 0, true)
 	pen.restore()
-	pen.text(CAST[i][3], 210, 407, 16, WHITE)
+	skill_line(i, 210, 399, 16, 330, "center")
+	fit(CAST[i][3], 210, 423, 13, 330, "#b0d4c4", "center")
 	pen.text("구매 후 잔액", 210, 451, 15, ICE)
 	pen.text("%d 코인" % (bank - price), 210, 484, 23, GOLD)
 	icon_button(50, 531, "close", _cancel_buy, "취소", 121)
@@ -1284,8 +1328,9 @@ func _trail_shop() -> void:
 		var held := down(x, y, 189, 64)
 		pen.box(x, y, 189, 64, 14, "#3d6759" if held else "#315b49" if on else "#1c3933", ICE if on else GOLD if trail_buying == i else null, 2)
 		pen.save()
-		pen.clip(x + 6, y + 6, 177, 52)
-		trail_sample(i, x + 14, y + 44, 158, 7)
+		# The sample keeps to the lower band, under the name and the price.
+		pen.clip(x + 6, y + 31, 177, 28)
+		trail_sample(i, x + 14, y + 46, 158, 7)
 		pen.restore()
 		fit(TRAILS[i][0], x + 16, y + 19, 18, 100, WHITE)
 		var state := "선택 중" if on else "선택" if have else "구매" if trail_buying == i else "%d 코인" % TRAILS[i][1]
@@ -1812,12 +1857,7 @@ func dia_text(x: float, y: float, n := 20.0) -> void:
 ## The capsule on the home screen. Its rim lights up once a draw is affordable.
 func _capsule_switch() -> void:
 	var ready := dia >= Capsule.COST_ONE
-	var held := down(16, 318, 66, 92)
-	panel_box(16, 318, 66, 92, 16, "#ffffff3d" if held else "#0d1f2399", GOLD if ready else "#ffffff38", 2.0 if ready else 1.5)
-	capsule_art(49, 352 + sin(ui_time * 3) * 2, 19, 2, sin(ui_time * 2.4) * .12)
-	pen.text("뽑기", 49, 394, 16, WHITE)
-	pen.restore()
-	button(16, 318, 66, 92, open_capsule)
+	home_tab(2, "뽑기", open_capsule, func() -> void: capsule_art(0, sin(ui_time * 3) * 2, 15, 2, sin(ui_time * 2.4) * .12), GOLD if ready else null)
 
 
 func _draw_pill(x: float, y: float, w: float, h: float, title: String, cost: int, n: int) -> void:
@@ -2230,11 +2270,12 @@ func _board_show(day: int) -> void:
 
 
 func _board_tab(x: float, label: String, on: bool, go: Callable, y := 78.0, w := 130.0) -> void:
-	var held := down(x, y, w, 30)
+	# Drawn 30 tall, tapped in 44 around it.
+	var held := down(x, y - 7, w, 44)
 	panel_box(x, y, w, 30, 10, ICE if on else "#41675b" if held else "#0d1f2399")
 	pen.text(label, x + w / 2, y + 15, 15, "#10302a" if on else WHITE)
 	pen.restore()
-	button(x, y, w, 30, go)
+	button(x, y - 7, w, 44, go)
 
 
 func board_ui() -> void:
@@ -2275,7 +2316,9 @@ func board_ui() -> void:
 
 func _camp() -> void:
 	draw_map(field)
-	pen.fade_rect(0, 0, W, 190, "#0b2420f0", "#0b242018")
+	# Dark enough behind the title and its line to read on the bright arenas, then open over the hero.
+	pen.fade_rect(0, 0, W, 124, "#0b2420f5", "#0b2420d6")
+	pen.fade_rect(0, 124, W, 66, "#0b2420d6", "#0b242018")
 	pen.fade_rect(0, 190, W, 70, "#0b242018", "#122a26")
 	pen.rect(0, 260, W, H - 260, "#122a26")
 	footing(210, 221, 34)
@@ -2320,7 +2363,8 @@ func _paused() -> void:
 	for i in cap:
 		pen.text("♥", 210 + (i - (cap - 1) / 2.0) * 29, 278, 23, "#ff8079" if i < hp else "#53655a")
 	pen.text("돌진 %d회     한 칸 충전 %.2f초" % [slots(), delay()], 210, 312, 16, CREAM)
-	pen.text(CAST[hero][3], 210, 340, 15, ICE)
+	skill_line(hero, 210, 338, 15, 370, "center")
+	fit(CAST[hero][3], 210, 360, 13, 370, "#b0d4c4", "center")
 	for i in perks.size():
 		var k: int = perks[i]
 		var x := 210 + (i % 4 - (mini(4, perks.size() - i / 4 * 4) - 1) / 2.0) * 94
@@ -2455,7 +2499,7 @@ func _confetti() -> void:
 func result_flow() -> Array:
 	var today: Dictionary = run_kit.get("daily", {})
 	var busy: bool = demise.size() > 0 or today.size() > 0
-	var c := 387.0 + (26.0 if busy else 0.0) + ((21.0 if busy else 26.0) if run_missions else 0.0)
+	var c := 390.0 + (22.0 if result_bits().size() else 0.0) + (26.0 if busy else 0.0) + ((21.0 if busy else 26.0) if run_missions else 0.0)
 	var end := c + 9
 	if not today.size():
 		end = c + 18 + 60
@@ -2466,6 +2510,24 @@ func result_flow() -> Array:
 	if evolved.size() or relics.size() or run_twists().size():
 		end += (22.0 if not today.size() else 17.0) + 12
 	return [c, end, maxf(0, (290 - (end - 272)) / 2 - 10), row]
+
+
+## The run's rarer counts for the line under the result tiles. Empty when there are none.
+func result_bits() -> Array:
+	var bits := []
+	if run_elites:
+		bits.append("왕관 %d" % run_elites)
+	if dodges:
+		bits.append("회피 %d" % dodges)
+	if clean_waves:
+		bits.append("무사 통과 %d" % clean_waves)
+	if sum_best:
+		bits.append("한 콤보 +%s" % commas(sum_best))
+	if run_buys:
+		bits.append("상인 %d번" % run_buys)
+	if run_dia:
+		bits.append("다이아 +%d" % run_dia)
+	return bits
 
 
 func _result() -> void:
@@ -2489,29 +2551,22 @@ func _result() -> void:
 	if at.size():
 		line = "%d위%s     " % [at.rank, " 신기록" if at.record else ""] + line
 	pen.text(line, 210, 332 + dy, 16, CREAM)
-	var counts := ["처치 %d" % kills, "돌진 %d" % swipes]
-	if run_elites:
-		counts.append("왕관 %d" % run_elites)
-	if dodges:
-		counts.append("회피 %d" % dodges)
-	counts.append("최고 %d콤보" % record)
-	fit(("    " if counts.size() > 3 else "     ").join(counts), 210, 361 + dy, 17, 380, WHITE, "center")
-	var bits := ["전투 %.1f초" % run_time]
-	if clean_waves:
-		bits.append("무사 통과 %d" % clean_waves)
-	if sum_best:
-		bits.append("한 콤보 +%s" % commas(sum_best))
-	if run_buys:
-		bits.append("상인 %d번" % run_buys)
-	bits.append("획득 +%d 코인" % earned)
-	if run_dia:
-		bits.append("다이아 +%d" % run_dia)
-	var line2 := ("    " if bits.size() > 2 else "     ").join(bits)
-	fit(line2, 210, 387 + dy, 16, 380, ICE, "center")
+	# The run's main numbers in one row of tiles: the number big, its name small under it.
+	var tiles := [["처치", commas(kills)], ["돌진", commas(swipes)], ["최고 콤보", str(record)], ["전투", "%.1f초" % run_time], ["획득 코인", "+" + commas(earned)]]
+	panel_box(19, 344 + dy, 382, 50, 14, "#0d1f23a6", "#ffffff22", 1)
+	for i in tiles.size():
+		var tx := 19 + 382 * (i + .5) / tiles.size()
+		fit(tiles[i][1], tx, 362 + dy, 20, 70, GOLD if i == tiles.size() - 1 else WHITE, "center")
+		pen.text(tiles[i][0], tx, 382 + dy, 13, "#b9cfc6")
+	# The rarer counts, only when there are any, in one quieter line.
+	var bits := result_bits()
+	if bits.size():
+		fit("     ".join(bits), 210, 412 + dy, 15, 380, ICE, "center")
+	var said := 390.0 + (22.0 if bits.size() else 0.0) + 26
 	if today.size() and not demise.size():
-		pen.text("오늘의 도전  %s" % ("성공" if room >= today.goal else "웨이브 %d까지" % today.goal), 210, 413 + dy, 16, GOLD)
+		pen.text("오늘의 도전  %s" % ("성공" if room >= today.goal else "웨이브 %d까지" % today.goal), 210, said + dy, 16, GOLD)
 	if demise.size():
-		pen.text("%s에 쓰러졌어요" % demise.why, 210, 413 + dy, 16, RED)
+		pen.text("%s에 쓰러졌어요" % demise.why, 210, said + dy, 16, RED)
 	if run_missions:
 		pen.text("오늘의 임무 %d개 완료  +%d 코인" % [run_missions, run_missions * MISSION_GOLD], 210, c + dy, 15, GOLD)
 	if not today.size():
@@ -2519,7 +2574,7 @@ func _result() -> void:
 	if run_mastery.size():
 		_mastery_result(flow[3] + dy)
 	# A long column pushes the buttons below down a little.
-	var low := clampf(end + dy - 554, 0, 40)
+	var low := clampf(end + dy - 554, 0, 48)
 	# Evolutions, this run's relics and its chapter twists share one line: the evolution names, or else 보물 (or the
 	# twist names when there is nothing else), then the relic icons, then the twist icons.
 	if kept:
@@ -3208,8 +3263,8 @@ func star_toast() -> void:
 	var u: float = ui_time - o.at
 	if u < 0:
 		return
-	# Below the fence, clear of the fight and of the notes at the top.
-	var y := 730.0
+	# Below the fence, clear of the fight and of the notes at the top. Over a pick, lower, under the screen's own tip.
+	var y := 764.0 if mode == "pick" else 730.0
 	pen.save()
 	pen.alpha = clampf(minf(u / .18, (STAR_NOTE_TIME - u) / .3), 0, 1)
 	pen.translate(0, 10 * (1 - smooth(u / .18)))

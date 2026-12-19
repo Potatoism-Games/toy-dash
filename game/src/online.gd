@@ -356,6 +356,7 @@ func close() -> void:
 
 func _settings(column: VBoxContainer) -> void:
 	column.add_child(_head("설정"))
+	_controls(column)
 	if not ready:
 		column.add_child(_label("Google 로그인  준비 중", 17, game.ICE))
 	elif signed_in:
@@ -372,6 +373,27 @@ func _settings(column: VBoxContainer) -> void:
 		column.add_child(_button("평가하기", false, open.bind("rate")))
 	column.add_child(_button("개인정보처리방침", false, func() -> void:
 		OS.shell_open(PRIVACY if OS.has_feature("web") else PRIVACY_FULL)))
+
+
+## Aim sensitivity in three steps (core.gd SENSE), and the easy aim switch. Both save at once.
+func _controls(column: VBoxContainer) -> void:
+	column.add_child(_label("조준 감도", 17, game.ICE))
+	var steps := HBoxContainer.new()
+	steps.alignment = BoxContainer.ALIGNMENT_CENTER
+	steps.add_theme_constant_override("separation", 8)
+	column.add_child(steps)
+	for i in game.SENSE.size():
+		var b := _button(game.SENSE[i][0], i == game.sense, func() -> void:
+			game.sense = i
+			game.save()
+			open("settings"))
+		b.custom_minimum_size = Vector2(93, 54)
+		steps.add_child(b)
+	column.add_child(_button("쉬운 조작  " + ("켜짐" if game.easy else "꺼짐"), false, func() -> void:
+		game.easy = not game.easy
+		game.save()
+		open("settings")))
+	column.add_child(_label("조준선이 가까운 적에 붙어요", 14, game.ICE))
 
 
 func _rate(column: VBoxContainer) -> void:

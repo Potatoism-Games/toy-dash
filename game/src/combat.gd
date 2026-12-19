@@ -44,6 +44,11 @@ func start(kit := {}) -> void:
 	quakes = []
 	piles = []
 	trunk = null
+	gauge = 0.0
+	armed = false
+	bombs = []
+	jet = {}
+	skill_uses = 0
 	traps = []
 	tracks = []
 	items = []
@@ -2653,6 +2658,7 @@ func _step_dash(dt: float) -> void:
 		p.y = seg.a.y + (seg.b.y - seg.a.y) * dash.pos / seg.d
 		trail.append(from)
 		collect(from if d > 0 else null, d)
+		_skill_trail(d)
 		if dash.pos < seg.d - .00001:
 			continue
 		dash.path.pop_front()
@@ -2680,6 +2686,7 @@ func _contact(seg: Seg) -> void:
 	if evo(3) and levels[15] and e.h > 0:
 		_arc(e)
 	var dead := e.h <= 0
+	skill_gain(2 if dead else 1)
 	bump(e.x + seg.nx * e.r, e.y + seg.ny * e.r, seg.nx, seg.ny, dash.contacts, "kill" if dead else "enemy")
 	# A pinned rattle must never stack hit stops.
 	if not seg.pinned:
@@ -2723,9 +2730,12 @@ func _bounce(seg: Seg) -> void:
 		haptic(7)
 	if levels[3] and seg.wall:
 		shoot(ceili(levels[3] / 2.0) * (2 if evo(1) else 1), true)
+	if armed and hero == 0 and not seg.exit:
+		_splash(Pt.new(p.x, p.y))
 
 
 func _land() -> void:
+	_skill_land()
 	# The dinosaur lands with a stomp after any dash that struck someone, and throws the close foes back.
 	if power() == 4 and dash.contacts:
 		shake = maxf(shake, 7)
@@ -2948,6 +2958,7 @@ func _stopped(o: Shot) -> bool:
 
 ## After the enemies and shots have moved: block piles age, and the elephant stamps back once it was hurt.
 func _hero_step(dt: float) -> void:
+	_skill_step(dt)
 	for b in piles:
 		b.t -= dt
 		b.age += dt
@@ -2965,6 +2976,263 @@ func _hero_step(dt: float) -> void:
 	shots = shots.filter(func(o: Shot) -> bool: return o.own or span(at, o) >= trunk_r())
 	act("ring", at.x, at.y, {"col": "#8fe0c8", "r": trunk_r()})
 	act("ring", at.x, at.y, {"col": "#fffbe6", "r": trunk_r() * .6, "delay": .08})
+
+
+# Hero signature skills
+
+## The gauge points the chosen hero's skill needs.
+func skill_need() -> float:
+	return float(SKILLS[hero][2])
+
+
+func skill_ready() -> bool:
+	return gauge >= skill_need() and not armed and hp > 0
+
+
+## A dash hit fills the gauge. It chimes once when it becomes full.
+func skill_gain(n: float) -> void:
+	if armed or gauge >= skill_need():
+		return
+	gauge = minf(skill_need(), gauge + n)
+	if gauge >= skill_need():
+		skill_lit = ui_time
+		chime([784, 1175], .05, .035)
+
+
+## The skill button. Only while a wave is on and the hero stands still.
+func use_skill() -> void:
+	if mode != "play" or dash or drag or first or not skill_ready():
+		return
+	gauge = 0.0
+	skill_uses += 1
+	skill_lit = ui_time
+	haptic(30)
+	pluck(660, .12, .05, "triangle", 0, 990)
+	act("ring", p.x, p.y, {"col": SKILL_INK[hero], "r": 60.0})
+	match hero:
+		0:
+			armed = true
+			note(SKILLS[0][0] + "  다음 돌진에", SKILL_INK[0])
+		1:
+			_hug()
+		2:
+			armed = true
+			bomb_run = 0.0
+			if charges < slots():
+				charges += 1
+				charge_pulse = .16
+			note(SKILLS[2][0] + "  다음 돌진에", SKILL_INK[2])
+		3:
+			_chain()
+		4:
+			_quake()
+		5:
+			_jet()
+		6:
+			_salvo()
+			act("muzzle", p.x, p.y - 20, {"a": -PI / 2, "size": 1.4})
+			beep(300, 900, .2, .05)
+		7:
+			_rain()
+
+
+## The soldier's volley: two homing shots for each of the closest SALVO / 2 foes, so they fall rather than scratch.
+func _salvo() -> void:
+	var targets := foes.filter(func(e: Foe) -> bool: return e.h > 0)
+	if targets.is_empty():
+		return
+	targets.sort_custom(func(a: Foe, b: Foe) -> bool: return span(a, p) < span(b, p))
+	@warning_ignore("integer_division")
+	targets = targets.slice(0, SALVO / 2)
+	for j in SALVO:
+		var t: Foe = targets[j % targets.size()]
+		var o := _shot(p, atan2(t.y - p.y, t.x - p.x) + (j - (SALVO - 1) / 2.0) * .2, 390)
+		o.own = true
+		o.target = t
+		o.magic = true
+
+
+## The feel of a big skill without the shared shake (that one draws random numbers).
+func _skill_thud(n: float) -> void:
+	feel_zoom = maxf(feel_zoom, .012 * n)
+	feel_y = clampf(feel_y + 4 * n, -16, 16)
+	haptic(int(20 * n))
+
+
+func _bomb(kind: String, x: float, y: float, t: float, r: float, n: int) -> void:
+	var b := Bomb.new(x, y)
+	b.kind = kind
+	b.t = t
+	b.fuse = t
+	b.r = r
+	b.n = n
+	bombs.append(b)
+
+
+## The duck's splash at a wall and where it lands.
+func _splash(at: Pt) -> void:
+	for e in foes:
+		if e.h > 0 and span(at, e) < SPLASH_R + e.r:
+			harm(e, SPLASH_HIT, at)
+			throw(e, at, 40, 0)
+	act("splash", at.x, at.y)
+	act("ring", at.x, at.y, {"col": SKILL_INK[0], "r": SPLASH_R})
+	beep(900, 300, .14, .04)
+	_skill_thud(1)
+
+
+## The bear pulls the close foes in, then slams where it stood.
+func _hug() -> void:
+	var at := Pt.new(p.x, p.y)
+	for e in foes:
+		var d := span(at, e)
+		if e.h > 0 and d < HUG_R + e.r and d > HUG_STOP:
+			throw(e, at, -(d - HUG_STOP), .4)
+	_bomb("slam", at.x, at.y, HUG_WAIT, HUG_SLAM_R, HUG_HIT)
+	beep(220, 520, .3, .05)
+
+
+## The golem's lightning runs from the hero through the nearest foes in turn.
+func _chain() -> void:
+	var from := Pt.new(p.x, p.y)
+	var reach := CHAIN_FIRST
+	var hit := {}
+	for k in CHAIN_FOES:
+		var best: Foe = null
+		for e in foes:
+			if e.h > 0 and not hit.has(e) and span(from, e) < reach + e.r and (not best or span(from, e) < span(from, best)):
+				best = e
+		if not best:
+			break
+		hit[best] = true
+		_bomb("link", from.x, from.y, .3, 0, 0)
+		bombs[-1].to = Pt.new(best.x, best.y)
+		act("ring", best.x, best.y, {"col": SKILL_INK[3], "r": best.r * 2.4, "delay": k * .04})
+		harm(best, CHAIN_HIT, from)
+		from = Pt.new(best.x, best.y)
+		reach = CHAIN_HOP
+	beep(1400, 200, .25, .05)
+	_skill_thud(1)
+
+
+## The dinosaur's big stomp.
+func _quake() -> void:
+	var at := Pt.new(p.x, p.y)
+	for e in foes:
+		if e.h > 0 and span(at, e) < QUAKE_R + e.r:
+			harm(e, QUAKE_HIT, at)
+			throw(e, at, QUAKE_PUSH, QUAKE_WAIT)
+	act("ring", at.x, at.y, {"col": SKILL_INK[4], "r": QUAKE_R})
+	act("ring", at.x, at.y, {"col": "#fffbe6", "r": QUAKE_R * .7, "delay": .07})
+	act("ring", at.x, at.y, {"col": SKILL_INK[4], "r": QUAKE_R * 1.15, "delay": .14})
+	act("dust", at.x - 30, at.y)
+	act("dust", at.x + 30, at.y)
+	act("dust", at.x, at.y + 10)
+	_bomb("quake", at.x, at.y, .45, QUAKE_R, 0)
+	beep(90, 36, .4, .09)
+	_skill_thud(2.2)
+
+
+## Where the elephant's jet goes: towards the nearest foe, or up the field.
+func jet_angle() -> float:
+	var best: Foe = null
+	for e in foes:
+		if e.h > 0 and (not best or span(p, e) < span(p, best)):
+			best = e
+	return atan2(best.y - p.y, best.x - p.x) if best else -PI / 2
+
+
+## The elephant's water jet: a lane that hits, throws and washes enemy shots away.
+func _jet() -> void:
+	var a := jet_angle()
+	var dx := cos(a)
+	var dy := sin(a)
+	var at := Pt.new(p.x, p.y)
+	var inside_jet := func(q: Pt, pad: float) -> bool:
+		var along := (q.x - at.x) * dx + (q.y - at.y) * dy
+		var side := absf((q.x - at.x) * dy - (q.y - at.y) * dx)
+		return along > -10 and along < JET_LONG + pad and side < JET_HALF + pad
+	for e in foes:
+		if e.h > 0 and inside_jet.call(e, e.r):
+			harm(e, JET_HIT, at)
+			throw(e, at, JET_PUSH, .3)
+	shots = shots.filter(func(o: Shot) -> bool: return o.own or not inside_jet.call(o, 6.0))
+	for i in 8:
+		var d := 30.0 + i * (JET_LONG - 30) / 7.0
+		act("splash", at.x + dx * d, at.y + dy * d, {"delay": i * .025})
+	jet = {"a": a, "x": at.x, "y": at.y, "t": time}
+	beep(500, 160, .35, .05)
+	_skill_thud(1.2)
+
+
+## The dump truck tips blocks onto the closest foes and leaves a big pile.
+func _rain() -> void:
+	var close := foes.filter(func(e: Foe) -> bool: return e.h > 0 and span(p, e) < RAIN_R + e.r)
+	close.sort_custom(func(a: Foe, b: Foe) -> bool: return span(a, p) < span(b, p))
+	var i := 0
+	for e: Foe in close.slice(0, RAIN_FOES):
+		_bomb("block", e.x, e.y, .3 + i * .06, e.r + 14, RAIN_HIT)
+		i += 1
+	var pile := Pile.new(p.x, p.y)
+	pile.n = RAIN_PILE
+	pile.t = RAIN_STAY
+	piles.append(pile)
+	if piles.size() > PILE_MAX:
+		piles.pop_front()
+	beep(160, 80, .3, .06)
+
+
+## The armed plane drops a bomb every BOMB_GAP of its dash.
+func _skill_trail(d: float) -> void:
+	if not armed or hero != 2:
+		return
+	bomb_run += d
+	while bomb_run >= BOMB_GAP:
+		bomb_run -= BOMB_GAP
+		_bomb("bomb", p.x, p.y, BOMB_FUSE, BOMB_R, BOMB_HIT)
+
+
+## The armed dash ends: the duck splashes where it lands, the plane drops a last bomb.
+func _skill_land() -> void:
+	if not armed:
+		return
+	armed = false
+	if hero == 0:
+		_splash(Pt.new(p.x, p.y))
+	elif hero == 2:
+		_bomb("bomb", p.x, p.y, BOMB_FUSE, BOMB_R, BOMB_HIT)
+
+
+## Skill blasts count down and go off.
+func _skill_step(dt: float) -> void:
+	if bombs.is_empty():
+		return
+	for b in bombs:
+		b.t -= dt
+	var due := bombs.filter(func(b: Bomb) -> bool: return b.t <= 0)
+	bombs = bombs.filter(func(b: Bomb) -> bool: return b.t > 0)
+	for b: Bomb in due:
+		for e in foes:
+			if b.n > 0 and e.h > 0 and span(b, e) < b.r + e.r:
+				harm(e, b.n, b)
+				if b.kind == "slam":
+					throw(e, b, 30, .5)
+		match b.kind:
+			"bomb":
+				act("blast", b.x, b.y, {"r": b.r * 1.7})
+				beep(140, 60, .18, .05)
+				_skill_thud(.6)
+			"block":
+				act("dust", b.x, b.y)
+				act("ring", b.x, b.y, {"col": SKILL_INK[7], "r": b.r * 1.6})
+				beep(260, 120, .08, .04)
+				_skill_thud(.4)
+			"slam":
+				act("ring", b.x, b.y, {"col": SKILL_INK[1], "r": b.r * 1.2})
+				act("ring", b.x, b.y, {"col": "#fffbe6", "r": b.r * .8, "delay": .06})
+				act("dust", b.x, b.y)
+				beep(110, 45, .3, .08)
+				_skill_thud(1.8)
 
 
 # Touch
@@ -3004,7 +3272,9 @@ func touch_move(id: int, at: Pt) -> void:
 		return
 	drag.b = at
 	# Each quarter of the pull clicks a little higher, so power is felt as well as seen.
-	var step := int(4 * minf(1, span(drag.a, drag.b) / 100) + .001)
+	var step := int(4 * minf(1, span(drag.a, drag.b) / full_pull()) + .001)
+	if is_nan(drag.turn) and span(drag.a, drag.b) >= 10:
+		drag.turn = atan2(drag.a.y - drag.b.y, drag.a.x - drag.b.x)
 	if step > drag.step:
 		pluck(440 + step * 120, .07, .03 if step == 4 else .018, "triangle", 0, 520 + step * 130)
 		if step == 4:
@@ -3015,6 +3285,69 @@ func touch_move(id: int, at: Pt) -> void:
 	drag.trace.append([at, ms])
 	while drag.trace.size() > 2 and ms - drag.trace[0][1] > 160:
 		drag.trace.pop_front()
+
+
+## Each frame of a pull: the aim line eases toward the finger's angle over SENSE's seconds, so a trembling thumb
+## no longer swings it. With easy aim it eases toward the best line within EASY_CONE instead.
+func aim_follow(dt: float) -> void:
+	var x := drag.a.x - drag.b.x
+	var y := drag.a.y - drag.b.y
+	var len := hypot(x, y)
+	if len < 10:
+		drag.turn = NAN
+		drag.lock = null
+		return
+	var want := atan2(y, x)
+	if is_nan(drag.turn):
+		drag.turn = want
+	var lag: float = SENSE[sense][2]
+	if not easy or not mode in ["play", "rest"]:
+		drag.lock = null
+	else:
+		want = _easy_turn(want, minf(1, len / full_pull()))
+		lag = maxf(lag, EASY_FOLLOW)
+	drag.turn = want if lag <= 0 else drag.turn + angle_difference(drag.turn, want) * (1 - exp(-dt / lag))
+
+
+## The angle within EASY_CONE of the finger's whose dash hits the most enemies, nearest the finger's on a tie, so a
+## line that already hits stays put. The enemy marked last frame keeps a small edge, so the mark does not flicker
+## between two equal lines. Only straight lines at enemies are tried; no dashes, reach or damage come with it.
+func _easy_turn(raw: float, power: float) -> float:
+	var tries := [raw]
+	for e in foes:
+		var far := span(p, e)
+		if e.h <= 0 or far < 1:
+			continue
+		# The middle, and a glancing line either side, since a dash bounces off whatever it hits.
+		var half := .6 * asin(minf(1, (e.r + width()) / far))
+		var mid := atan2(e.y - p.y, e.x - p.x)
+		for a in [mid, mid - half, mid + half]:
+			if absf(angle_difference(raw, a)) <= EASY_CONE:
+				tries.append(a)
+	var best := raw
+	var top := 0.0
+	var held := drag.lock
+	drag.lock = null
+	for a: float in tries:
+		var o := Step.new()
+		o.x = cos(a)
+		o.y = sin(a)
+		o.left = reach() * power
+		var hits := 0
+		var first: Foe = null
+		for s in path(o, p, false, 4):
+			if s.kind == "enemy":
+				hits += 1
+				if not first:
+					first = s.foe
+		if not first:
+			continue
+		var rank := hits - .9 * absf(angle_difference(raw, a)) / EASY_CONE + (.3 if first == held else 0.0)
+		if rank > top:
+			top = rank
+			best = a
+			drag.lock = first
+	return best
 
 
 ## A finger lifting off rolls a few pixels. Keep the aim the player held just before.

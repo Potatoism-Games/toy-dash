@@ -150,7 +150,8 @@ func _go_back() -> void:
 		"title": title_back()
 		"profile", "workshop": go_home()
 		"board": close_board()
-		"ready", "lost", "daily", "feats", "missions": go_home()
+		"feats": feats_back()
+		"ready", "lost", "daily", "missions": go_home()
 		"home": get_tree().quit()
 
 
@@ -388,6 +389,8 @@ func _warm_quiet() -> bool:
 
 func frame(dt: float) -> void:
 	ui_time += dt
+	if drag:
+		aim_follow(dt)
 	step_sound(dt)
 	step_card_out()
 	if finale.size() and mode != "pause":
@@ -572,11 +575,12 @@ func _sling() -> void:
 	if d < 10:
 		return
 	var r := dash_radius()
-	var draw := minf(1, d / 100)
+	var draw := minf(1, d / full_pull())
 	var tail := r + 11 + draw * 45
+	var eased := eased_turn()
 	pen.save()
 	pen.translate(p.x, p.y)
-	pen.rotate(atan2(dy, dx))
+	pen.rotate(atan2(dy, dx) if is_nan(eased) else eased + PI)
 	var band := PackedVector2Array([Vector2(r * .52, -r * .85)])
 	for i in 9:
 		var t := i / 8.0
@@ -601,9 +605,20 @@ func _lean() -> Array:
 	var d := hypot(dx, dy)
 	if d < 10:
 		return squash()
-	var draw := minf(1, d / 100)
+	var draw := minf(1, d / full_pull())
 	var k := .018 * sin(ui_time * 55) if draw >= 1 else 0.0
-	return [atan2(dy, dx), 1 + .13 * draw + k, 1 - .09 * draw - k]
+	var eased := eased_turn()
+	return [atan2(dy, dx) if is_nan(eased) else eased + PI, 1 + .13 * draw + k, 1 - .09 * draw - k]
+
+
+## Easy aim's mark: the reticle closes round the enemy the leaning line hits first, breathing a little.
+func _easy_mark(e: Foe) -> void:
+	var k := maxf(1, e.r / 19.0) * (1 + .05 * sin(ui_time * 8))
+	pen.save()
+	pen.translate(e.x, e.y)
+	pen.scale(k, k)
+	_reticle(0, 0, GOLD)
+	pen.restore()
 
 
 func _reticle(x: float, y: float, color: String) -> void:
@@ -1330,6 +1345,8 @@ func _draw_enemy(e: Foe, route: Array[Seg]) -> void:
 	draw_foe(e, p.x < e.x)
 	if shield(e):
 		shield_art(e, true)
+	if e.type == 6 and shield(e):
+		_crab_guard(e)
 	pen.restore()
 	if e.guard and e.dazed > 0:
 		_dizzy(e)
@@ -1381,6 +1398,17 @@ func _lord_crown(e: Foe) -> void:
 ## The spot the king will slam fills, then turns red and is gone when he lands.
 func _slam_mark(q: Timed) -> void:
 	tg_slam(q.x, q.y, SLAM_R, q.t, SLAM_TIME)
+
+
+## The crab robot's guard: a see-through blue bar just past its claws, over exactly the side that bounces a dash
+## back (field.gd guard_span), so the claws read as a shield and the bar is the whole of it.
+func _crab_guard(e: Foe) -> void:
+	var s := guard_span(e)
+	var r := CRAB_REACH + 24
+	var y := e.y - CRAB_LIFT
+	pen.arc(e.x, y, r, e.angle - s, e.angle + s, "#1d3f6a55", 11)
+	pen.arc(e.x, y, r, e.angle - s, e.angle + s, "#bfe8ffaa", 6)
+	pen.arc(e.x, y, r + 1.5, e.angle - s * .7, e.angle + s * .7, "#ffffffcc", 1.5)
 
 
 ## While dizzy the king's shield lies on the ground beside him.
@@ -1530,8 +1558,9 @@ func _flare() -> void:
 	if combo.is_empty() or combo.n < 2:
 		if combo_sum.size() and not drag:
 			var fade := minf(1, combo_sum.t / .4)
-			pen.box(-150 + 210, 749 - 22, 300, 44, 13, Color("#102823", .96 * fade))
-			pen.text("%d 콤보 끝   +%d" % [combo_sum.n, combo_sum.gain], 210, 749, 19, Color(GOLD, fade) if combo_sum.n >= 5 else Color(1, 1, 1, fade))
+			# Left of centre, so the hero skill button keeps the bottom right corner.
+			pen.box(-150 + 184, 749 - 22, 300, 44, 13, Color("#102823", .96 * fade))
+			pen.text("%d 콤보 끝   +%d" % [combo_sum.n, combo_sum.gain], 184, 749, 19, Color(GOLD, fade) if combo_sum.n >= 5 else Color(1, 1, 1, fade))
 			return
 		if pierce.size():
 			pen.text("%d 연타   +%d" % [pierce.n, pierce.gain], 210, 723, 14, GOLD)
@@ -1539,7 +1568,7 @@ func _flare() -> void:
 	var t := 1 - stamp_time / .32
 	var s := 1.0 if drag else 1 + .135 * sin(t * TAU) * (1 - t)
 	pen.save()
-	pen.translate(210, 749)
+	pen.translate(184, 749)
 	pen.scale(s, s)
 	pen.box(-150, -29, 300, 58, 13, "#102823f5")
 	pen.text("%d COMBO" % combo.n, -132, -2, 25, GOLD if combo.n >= 5 else WHITE, "left")
@@ -1635,6 +1664,7 @@ func _fight(guide: Array[Seg]) -> void:
 				_shot_lane(e, (e.fan if e.fan_set else e.angle) + TAU * i / fan if e.guard else e.angle + (i - (fan - 1) / 2.0) * .29, 148)
 	_draw_shots()
 	draw_piles()
+	draw_skill()
 	if first and not drag:
 		pen.box(14, 101, 392, 598, 20, "#10231827")
 		pen.dash = 3
@@ -1669,6 +1699,8 @@ func _fight(guide: Array[Seg]) -> void:
 		else:
 			_draw_hero(aim, col)
 	rail_upto(INF)
+	if drag and drag.lock:
+		_easy_mark(drag.lock)
 	for e in foes:
 		if e.aim and (e.type == 7 or e.type == 8 or e.type == 4 and e.bomb):
 			lob_art(e)
@@ -1862,6 +1894,7 @@ func _hud(route: Array[Seg]) -> void:
 		var y := 628 if p.y < 260 else 212
 		panel_box(96, y - 17, 228, 34, 10, "#11291ef5")
 		pen.text("%s   %s  +%d" % [prize.get("head", "완벽한 돌진"), prize.why, prize.get("n", 150)], 210, y, 15, GOLD if prize.get("head") != "아슬아슬" else ICE)
+	_skill_button()
 	_hit_bar()
 	if mode == "dying" or mode == "revive":
 		death_art()
@@ -1869,3 +1902,40 @@ func _hud(route: Array[Seg]) -> void:
 		revive_ui()
 	if mode == "pick":
 		pick_ui()
+
+
+## The hero skill button, bottom right under the field. Its ring fills with dash hits; full, a tap fires the skill.
+func _skill_button() -> void:
+	if first or hp <= 0 or not mode in ["play", "rest", "pick", "pause"]:
+		return
+	var x := 368.0
+	var y := 754.0
+	var ready := skill_ready()
+	var k := clampf(gauge / skill_need(), 0, 1)
+	var ink: String = SKILL_INK[hero]
+	var beat := maxf(0, 1 - (ui_time - skill_lit) / .3)
+	pen.save()
+	pen.alpha = .45 if drag else 1.0
+	var held := down(x - 34, y - 34, 68, 68)
+	if ready or armed:
+		var s := 1 + .08 * beat + .025 * sin(ui_time * 5)
+		pen.translate(x, y)
+		pen.scale(s, s)
+		pen.translate(-x, -y)
+	pen.disc(x, y + 3, 33, "#0a1a15")
+	pen.disc(x, y, 33, "#41675b" if held else "#294940" if ready else "#102620")
+	pen.ring(x, y, 28, "#35544b", 6)
+	if armed:
+		pen.ring(x, y, 28, ink, 6)
+	elif k > 0:
+		pen.arc(x, y, 28, -PI / 2, -PI / 2 + TAU * k, ink if ready else ICE, 6)
+	pen.alpha *= 1.0 if ready or armed else .7
+	unit(CAST[hero][1], x, y + 1, 42)
+	pen.restore()
+	var name: String = SKILLS[hero][0]
+	var w := pen.measure(name, 13) + 16
+	pen.box(x - w / 2, y + 33, w, 20, 10, "#102620")
+	pen.text(name, x, y + 43, 13, GOLD if ready or armed else CREAM)
+	pen.restore()
+	if ready and mode == "play" and not dash and not drag:
+		button(x - 34, y - 34, 68, 68, use_skill)

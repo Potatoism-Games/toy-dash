@@ -4,6 +4,8 @@ extends "res://tests/heroes_bot.gd"
 ## out the most, the way a player reads the aim line. Off, it plays exactly like the heroes bot.
 
 var smart := false
+## The hero skill: used as soon as it is full and a foe is up, the way a player taps it. Off with `noskill`.
+var skills := true
 
 
 func save() -> void:
@@ -12,6 +14,8 @@ func save() -> void:
 
 func _auto(i: int) -> void:
 	super(i)
+	if skills and mode == "play" and not dash and not drag and skill_ready() and foes.any(func(e: Foe) -> bool: return e.h > 0):
+		use_skill()
 	if smart and i % 26 == 0 and _down.size() and _was in ["play", "rest"]:
 		var best := -1.0
 		var jitter := (i * 7919 % 100) / 100.0

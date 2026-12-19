@@ -364,7 +364,7 @@ func hero_cell() -> int:
 	if demise.size():
 		return FALL + clampi(int((ui_time - demise.t - .1) * 12), 0, 15)
 	if drag:
-		return WIND + clampi(int(hypot(drag.b.x - drag.a.x, drag.b.y - drag.a.y) / 100 * 6), 0, 5)
+		return WIND + clampi(int(hypot(drag.b.x - drag.a.x, drag.b.y - drag.a.y) / full_pull() * 6), 0, 5)
 	var flying := dash != null
 	if flying != was_dashing:
 		was_dashing = flying

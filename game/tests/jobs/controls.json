@@ -1,0 +1,10 @@
+{"seed":5,"save":{"bank":100,"owned":[0,1],"hero":1,"best":12,"high":34567,"sound":true,"music":false},"steps":[
+{"frames":20},
+{"gd":"g.online.open(\"settings\")","frames":6,"shot":"settings"},
+{"gd":"g.online.close()\ng.hero=1\ng.start({})\ng.first=false\ng.room=6\ng.next_wave()\ng.foes.clear()\ng.portals.clear()\ng.spawn_left=0\ng.hp=99\ng.msg={}\ng.rocks.clear()\ng.p.x=210\ng.p.y=560\nfor xy in [[250, 300], [120, 420], [320, 470]]:\n\tg.enemy(1, xy[0], xy[1], .67, false, true)\n\tg.foes[-1].x = xy[0]\n\tg.foes[-1].y = xy[1]\ng.easy=true","frames":2},
+{"pull":[0,110],"frames":40,"shot":"easy_snap"},
+{"gd":"g.drag=null\ng.easy=false","frames":1},
+{"pull":[0,110],"frames":40,"shot":"easy_off"},
+{"gd":"g.drag=null\ng.easy=true","frames":1},
+{"pull":[0,110,true],"frames":24,"shot":"easy_dash"}
+]}

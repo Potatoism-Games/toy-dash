@@ -684,6 +684,7 @@ func _ready() -> void:
 	_workshop()
 	_heroes()
 	_mastery()
+	_skills()
 	_builds()
 	_chapters()
 	_bosses()
@@ -2883,12 +2884,12 @@ func _polish() -> void:
 	g.run_missions = 1
 	g.evolved = [0]
 	var full: Array = g.result_flow()
-	expect("a full result keeps its old places", full[0] == 434.0 and full[1] == 546.0 and full[2] == 0.0)
+	expect("a full result keeps its places under the tiles", full[0] == 437.0 and full[1] == 549.0 and full[2] == 0.0)
 	g.demise = {}
 	g.run_missions = 0
 	g.evolved = []
 	var plain: Array = g.result_flow()
-	expect("a plain result leaves no gap over the chapter panel", plain[0] == 387.0)
+	expect("a plain result leaves no gap over the chapter panel", plain[0] == 390.0)
 	expect("and sits in the middle above the retry button", plain[2] > 0 and absf((10 + plain[2]) - (552 - plain[1] - plain[2])) < 1)
 	g.give_up()
 	g.frame(.016)
@@ -3744,3 +3745,123 @@ func _balance_pass() -> void:
 	expect("강타 costs 5% reach a level and its card says so", is_equal_approx(far, g.BASE_REACH * .9) and strike[1][1] == "100%" and strike[1][2] == "95%")
 	drop(g)
 	clear()
+
+
+## Hero skills: the gauge fills from dash hits, the button fires once, and each hero's skill does what its line says.
+func _skills() -> void:
+	expect("every hero has a skill with a name and a line with a real number", Core.SKILLS.size() == Core.CAST.size() and Core.SKILLS.all(func(s: Array) -> bool: return s[0] != "" and RegEx.create_from_string("[0-9]").search(s[1]) != null and s[2] > 0))
+	var g := _hero_at(4)
+	expect("a run starts with an empty gauge", g.gauge == 0 and not g.skill_ready())
+	g.skill_gain(3)
+	g.use_skill()
+	expect("a gauge not yet full does nothing", g.gauge == 3 and g.skill_uses == 0)
+	var e := _foe(g, 270, 600, 3)
+	g.dash = Core.Dash.new()
+	var seg := Core.Seg.new()
+	seg.a = Core.Pt.new(200, 600)
+	seg.b = Core.Pt.new(270, 600)
+	seg.d = 70
+	seg.nx = 1
+	seg.foe = e
+	seg.kind = "enemy"
+	g._contact(seg)
+	expect("a dash hit fills 1 point", g.gauge == 4)
+	g.dash = null
+	g.skill_gain(99)
+	expect("the gauge stops at full", g.gauge == g.skill_need() and g.skill_ready())
+	g.mode = "rest"
+	g.use_skill()
+	expect("not between waves", g.skill_uses == 0)
+	g.mode = "play"
+	g.dash = Core.Dash.new()
+	g.use_skill()
+	expect("not mid-dash", g.skill_uses == 0)
+	g.dash = null
+	drop(g)
+	# Dinosaur: the big stomp hurts and throws what is in reach, and leaves the rest.
+	g = _hero_at(4)
+	var near := _foe(g, 300, 600, 5)
+	var far := _foe(g, 210, 380, 5)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("대지 쿵: %d damage in reach %d, thrown, the far foe untouched, the gauge empty" % [g.QUAKE_HIT, g.QUAKE_R], near.h == 5 - g.QUAKE_HIT and near.slide.x > 0 and far.h == 5 and g.gauge == 0 and g.skill_uses == 1)
+	drop(g)
+	# Bear: the close foes are pulled in, then the slam hits them.
+	g = _hero_at(1)
+	var out := _foe(g, 370, 600, 5)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("모아 쿵 pulls a foe in", out.slide.x < 0)
+	for i in 30:
+		g._step_foe(out, .016, false)
+		g._skill_step(.016)
+	expect("and slams it for %d once the pull is over" % g.HUG_HIT, out.h == 5 - g.HUG_HIT and out.x < 290 and g.bombs.is_empty())
+	drop(g)
+	# Duck: the next dash carries the splash; it goes off where the dash lands.
+	g = _hero_at(0)
+	var wet := _foe(g, 260, 600, 5)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("물보라 arms the next dash", g.armed and g.gauge == 0 and not g.skill_ready())
+	g.skill_gain(5)
+	expect("an armed skill does not fill", g.gauge == 0)
+	g._skill_land()
+	expect("the landing splash costs %d and disarms" % g.SPLASH_HIT, wet.h == 5 - g.SPLASH_HIT and not g.armed)
+	drop(g)
+	# Plane: a dash back now, and bombs along the next dash.
+	g = _hero_at(2)
+	g.charges = 0
+	var under := _foe(g, 210, 560, 7)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("폭격 비행 gives a dash back and arms", g.charges == 1 and g.armed)
+	g.p = Core.Pt.new(210, 560)
+	g._skill_trail(g.BOMB_GAP * 2 + 1)
+	g._skill_land()
+	expect("a bomb every %d px and one where it lands" % g.BOMB_GAP, g.bombs.size() == 3 and not g.armed)
+	for i in 30:
+		g._skill_step(.016)
+	expect("each bomb hurts %d" % g.BOMB_HIT, under.h == 7 - 3 * g.BOMB_HIT and g.bombs.is_empty())
+	drop(g)
+	# Golem: the lightning runs through the nearest foes in turn, CHAIN_FOES of them.
+	g = _hero_at(3)
+	var row: Array[Core.Foe] = []
+	for i in g.CHAIN_FOES + 1:
+		row.append(_foe(g, 210, 520 - i * 70, 5))
+	g.skill_gain(99)
+	g.use_skill()
+	expect("번개 사슬 hits %d foes for %d and stops" % [g.CHAIN_FOES, g.CHAIN_HIT], row.slice(0, g.CHAIN_FOES).all(func(o: Core.Foe) -> bool: return o.h == 5 - g.CHAIN_HIT) and row[-1].h == 5)
+	drop(g)
+	# Elephant: a jet towards the nearest foe hurts what is in its lane and washes enemy shots in it away.
+	g = _hero_at(5)
+	var front := _foe(g, 210, 480, 5)
+	var back := _foe(g, 210, 300, 5)
+	var side := _foe(g, 330, 600, 5)
+	side.x = 360
+	var bullet: Core.Shot = g._shot(Core.Pt.new(210, 400), PI / 2, 100, front)
+	var other: Core.Shot = g._shot(Core.Pt.new(60, 300), PI / 2, 100, front)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("물줄기 hurts the lane for %d and leaves the side alone" % g.JET_HIT, front.h == 5 - g.JET_HIT and back.h == 5 - g.JET_HIT and side.h == 5)
+	expect("and washes the shots in the lane away", not g.shots.has(bullet) and g.shots.has(other))
+	drop(g)
+	# Soldier: a volley of homing shots.
+	g = _hero_at(6)
+	_foe(g, 210, 400, 5)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("일제 사격 fires %d homing shots" % g.SALVO, g.shots.filter(func(o: Core.Shot) -> bool: return o.own and o.magic).size() == g.SALVO)
+	drop(g)
+	# Truck: blocks fall on the close foes and a big pile is left.
+	g = _hero_at(7)
+	var hit := _foe(g, 300, 600, 5)
+	var away := _foe(g, 210, 300, 5)
+	g.skill_gain(99)
+	g.use_skill()
+	expect("와르르 drops a block on each foe in reach and leaves %d blocks" % g.RAIN_PILE, g.bombs.size() == 1 and g.piles.size() == 1 and g.piles[0].n == g.RAIN_PILE)
+	for i in 30:
+		g._skill_step(.016)
+	expect("each block costs %d" % g.RAIN_HIT, hit.h == 5 - g.RAIN_HIT and away.h == 5)
+	g.start({})
+	expect("a new run empties the gauge and the skill state", g.gauge == 0 and not g.armed and g.bombs.is_empty() and g.skill_uses == 0)
+	drop(g)
