@@ -712,6 +712,7 @@ func _ready() -> void:
 	_tutor()
 	_nudge()
 	_signin_gift()
+	_screen_flow()
 	_sound_cues()
 	_fever()
 	_coin_rate()
@@ -6031,7 +6032,9 @@ func _nudge() -> void:
 	expect("nudge: never in a fight", g.mode == "play")
 	g.go_home()
 	g.frame(0)
-	expect("nudge: after the third run, in the lobby", not early and g.mode == "nudge" and g.nudge.n == 1)
+	var breath: bool = g.mode == "home"
+	_wait(g, 9)
+	expect("nudge: after the third run, in the lobby, a breath after it comes back", not early and breath and g.mode == "nudge" and g.nudge.n == 1)
 	_wait(g, 4)
 	_tap(g, 210, 616)
 	g.frame(0)
@@ -6042,7 +6045,7 @@ func _nudge() -> void:
 		var today: int = test_day() + k[1]
 		g.day_now = func() -> int: return today
 		g.go_home()
-		g.frame(0)
+		_wait(g, 9)
 		if g.mode == "nudge":
 			_wait(g, 4)
 			_tap(g, 210, 566)
@@ -6251,6 +6254,40 @@ func _impact() -> void:
 	expect("impact: none of it draws the fight's random numbers (%d drawn)" % (g.rolls - before), g.rolls == before)
 	drop(g)
 
+	# 화면 흔들림 in the settings: on in a new or old save, kept when turned off, and off keeps the fight's draws.
+	clear()
+	g = fresh()
+	expect("impact: screen shake is on in a new save", not g.calm_view)
+	g.calm_view = true
+	g.save()
+	drop(g)
+	g = fresh()
+	expect("impact: 화면 흔들림 off is kept in the save", g.calm_view)
+	drop(g)
+	put(SAVE, JSON.stringify({"bank": 5, "sound": true, "vibe": false}))
+	g = fresh()
+	expect("impact: an old save without the switch has the shake on", not g.calm_view and g.bank == 5)
+	g.online.open("settings")
+	var found := false
+	if g.online._layer:
+		for n in g.online._layer.find_children("*", "Label", true, false):
+			found = found or (n as Label).text == "화면 흔들림"
+	expect("impact: the settings show a 화면 흔들림 row", found)
+	g.online.close()
+	drop(g)
+	clear()
+	var draws := []
+	for calm in [false, true]:
+		g = _at(2)
+		g.calm_view = calm
+		var r0: int = g.rolls
+		for i in 10:
+			g.shake = 6
+			g.paint()
+		draws.append(g.rolls - r0)
+		drop(g)
+	expect("impact: with the shake off the fight draws the same random numbers (%d, %d)" % draws, draws[0] == draws[1] and draws[0] > 0)
+
 
 ## Controls: a pull that comes back to where the finger came down gives the aim up, and says so; a pull that starts on
 ## the skill button aims instead of firing the skill; the pause tap area reaches the corner.
@@ -6306,3 +6343,92 @@ func _aim_cancel() -> void:
 	expect("a tap on the skill button still uses it", g.skill_uses == 1)
 	drop(g)
 	clear()
+
+
+## Moving between screens: the back key everywhere it matters, sign-in failures in words, the lobby's popups one at a
+## time, and the guided run's one line.
+func _screen_flow() -> void:
+	var Online := preload("res://src/online.gd")
+	clear()
+	var g := fresh()
+	g.tutor = 2
+	g.go_home()
+	g._go_back()
+	expect("flow: one back on the lobby only says how to leave", g.mode == "home" and g.say_note.get("t") == "한 번 더 누르면 나가요")
+	g.online.ready = true
+	g.online.android = false
+	g.online.open("settings")
+	var opened: bool = g.online.showing()
+	g._go_back()
+	expect("flow: back closes the settings and stays in the lobby", opened and not g.online.showing() and g.name_box == null and g.mode == "home" and g.online._panel == "")
+	g.online._delete = "ask"
+	g.online.open("delete")
+	g._go_back()
+	var to_settings: bool = g.online._panel == "settings"
+	g._go_back()
+	expect("flow: back from 계정 삭제 goes to the settings, then closes", to_settings and g.online._panel == "")
+	g.online._delete = ""
+	g.start({})
+	g.first = false
+	g.give_up()
+	g.open_result_more()
+	g._go_back()
+	var more_shut: bool = not g.result_more and g.mode == "lost"
+	g._go_back()
+	expect("flow: back on the result closes 기록 보기 first, then goes home", more_shut and g.mode == "home")
+	g.start({})
+	g.mode = "revive"
+	g._go_back()
+	expect("flow: back on 다시 일어날까요 answers 그만하기", g.mode == "lost")
+	g.go_home()
+	g.frame(0)
+	expect("flow: sign-in failures read as short Korean", Online.sign_text("auth/popup-closed-by-user") == "로그인을 취소했어요" and Online.sign_text("auth/network-request-failed") == "인터넷 연결을 확인해 주세요" and Online.sign_text("auth/internal-error") == "로그인하지 못했어요. 잠시 뒤 다시 해 주세요")
+	g.online._sign_failed("auth/popup-closed-by-user")
+	var said: bool = g.say_note.get("t") == "로그인을 취소했어요"
+	g.open_missions()
+	g.frame(0)
+	expect("flow: a failure is said on its screen and ends when the screen changes", said and g.say_note.is_empty())
+	g.go_home()
+	g.online.open("settings")
+	g.online._sign_failed("auth/network-request-failed")
+	expect("flow: with the settings open the failure goes under the sign-in row", g.online.showing() and g.online.sign_note == "인터넷 연결을 확인해 주세요")
+	g.online.close()
+	drop(g)
+	# The lobby's popups: the attendance board on the visit, then after a breath the gift's note, then the nudge.
+	clear()
+	g = fresh()
+	g.tutor = 2
+	g.plays = 3
+	g.online.ready = true
+	g.online.android = false
+	g.online.signed_in = false
+	g.mode = "title"
+	g.enter_lobby()
+	g.frame(0)
+	var first_up: String = g.mode
+	g.signin_at = g.ui_time
+	g.go_home()
+	_wait(g, 5)
+	var after_board: String = g.mode
+	_wait(g, 37)
+	var noted: bool = g.signin_told == g.signin_at and g.mode == "home"
+	_wait(g, 8)
+	expect("flow: the lobby brings up the board, then the gift note, then the nudge, one at a time", first_up == "stamps" and after_board == "home" and noted and g.mode == "nudge")
+	drop(g)
+	clear()
+	g = fresh()
+	g.tutor = 2
+	g.plays = 3
+	g.online.ready = true
+	g.online.android = false
+	g.online.rate_plays = 3
+	g.go_home()
+	_wait(g, 12)
+	var waits: bool = g.mode == "home"
+	g.plays = 4
+	g.mode = "lost"
+	g.frame(0)
+	g.go_home()
+	_wait(g, 12)
+	expect("flow: the nudge waits a run when the rating was just asked", waits and g.mode == "nudge")
+	drop(g)

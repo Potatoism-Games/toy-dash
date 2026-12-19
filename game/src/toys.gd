@@ -745,7 +745,8 @@ func rail_push(at: Vector2) -> Vector2:
 
 static func flex_now(f: Dictionary) -> float:
 	var t: float = f.age
-	return f.power * exp(-t * 9.0) * sin(t * TAU * 5.5)
+	# Starts part way into the bulge, so the rail gives on the contact frame itself.
+	return f.power * exp(-t * 9.0) * sin(t * TAU * 5.5 + .6)
 
 
 ## The rail's shadow goes on the floor. Its blocks stand in depth order with the toys (rail_upto), so a toy behind

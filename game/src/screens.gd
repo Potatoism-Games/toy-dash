@@ -753,7 +753,7 @@ func title_back() -> void:
 	if title_panel:
 		title_panel = ""
 	else:
-		get_tree().quit()
+		quit_twice()
 
 
 func title_ui() -> void:
@@ -4119,9 +4119,15 @@ func boss_intro(wave: int, major := wave % 5 == 0) -> Array:
 func first_guide() -> void:
 	var u := fmod(clock, 1.8) / 1.8
 	# New players look for a spot to press (the hero, a button): the second line says any spot works.
-	pen.box(55, 500, 310, 66, 12, "#10291ee6")
-	pen.text("아래로 당겼다 놓아 두 적을 맞혀요", 210, 521, 17, WHITE)
-	pen.text("화면 어디를 눌러도 돼요", 210, 547, 15, CREAM)
+	if tut_run:
+		# The guided first run: one line for its first step (tutor_ui), where the time stop and the any-spot
+		# press are one thing.
+		pen.box(55, 506, 310, 46, 12, "#10291ee6")
+		fit("아무 곳이나 꾹 누르면 시간이 멈춰요", 210, 529.5, 17, 286, WHITE, "center")
+	else:
+		pen.box(55, 500, 310, 66, 12, "#10291ee6")
+		pen.text("아래로 당겼다 놓아 두 적을 맞혀요", 210, 521, 17, WHITE)
+		pen.text("화면 어디를 눌러도 돼요", 210, 547, 15, CREAM)
 	pen.save()
 	pen.alpha = 1 - maxf(0, (u - .78) / .22)
 	var y := 571 + 100 * smooth(u * 1.6)
@@ -4351,8 +4357,8 @@ var twist_heard := {"wave": 0, "at": -99.0}
 ## Whether hint id is drawn now. The first call ever starts it, marks it seen in the save and plays a soft note.
 ## Its time runs only while it is drawn, so a hint hidden by aiming waits. Drawing only: no rule, clock or rnd.
 func hint_up(id: String, hold := HINT_TIME) -> bool:
-	# The lobby drawn under the stamp popup starts and counts no hint.
-	if mode == "stamps":
+	# The lobby drawn under a popup starts and counts no hint.
+	if mode == "stamps" or mode == "nudge":
 		return false
 	if hint_on.get("id") == id:
 		hint_on.shown += minf(maxf(0, ui_time - hint_on.last), .1)
@@ -4794,6 +4800,28 @@ var tut_tap := {}
 var tut_reveal := -1.0
 var tut_point := -99.0
 var tut_stamps := -1.0
+## The lobby's queue (_home_queue): the mode last frame, no popup before home_calm, and the sign-in gift's note:
+## the payment last told, and when its note began.
+var home_was := ""
+var home_calm := 0.0
+var signin_told := -99.0
+## A short line over a menu screen for a moment (say): a sign-in that did not go through.
+var say_note := {}
+var signin_shown := -1.0
+
+
+## Back on the lobby or the title leaves the game only when pressed twice within 2 seconds.
+var quit_at := -99.0
+func quit_twice() -> void:
+	if ui_time - quit_at < 2.0:
+		get_tree().quit()
+		return
+	quit_at = ui_time
+	say("한 번 더 누르면 나가요")
+
+
+func say(t: String) -> void:
+	say_note = {"t": t, "at": ui_time, "mode": mode}
 
 
 func tut_shut(i: int) -> bool:
@@ -4898,10 +4926,22 @@ func tutor_ui() -> void:
 	if tut_run and mode in ["play", "rest", "pick"]:
 		_tut_draw()
 	elif ui_time - tut_end < 2.6 and mode in ["play", "rest"] and not drag:
-		_tut_line("다 배웠어요! 이제 마음껏 탐험해요", 104, ui_time - tut_end, 2.6)
+		_tut_top("다 배웠어요! 이제 마음껏 탐험해요", ui_time - tut_end, 2.6)
+	# The lobby's popups wait a breath each time the lobby comes back (a popup closed, a run ended).
+	if mode == "home" and home_was != "home":
+		home_calm = ui_time + .8
+	home_was = mode
 	if mode == "home":
 		_tut_home()
-		signin_note()
+	# It belongs to the screen it was said on: leaving the screen ends it.
+	if say_note.size() and say_note.mode != mode:
+		say_note = {}
+	if say_note.size() and not mode in TUT_FIGHT:
+		var u: float = ui_time - say_note.at
+		if u < 2.8:
+			_tut_line(say_note.t, 300.0 if mode == "home" else 778.0 if mode == "title" else 690.0, u, 2.8)
+		else:
+			say_note = {}
 
 
 ## The current step's hand, line and highlight.
@@ -4917,7 +4957,8 @@ func _tut_draw() -> void:
 			_tut_line("카드 하나를 골라요", 676 if n >= 3 else 556, ui_time - reveal - .5)
 			tut_hand(at.x, at.y, fmod(ui_time, 1.1) < .25, -.25)
 		return
-	if not drag and mode in ["play", "rest"]:
+	# Off while a fight note is up, which runs under it for a second or so.
+	if not drag and mode in ["play", "rest"] and not (msg.size() and msg.end > clock):
 		pill(316, 100, 94, 40, "건너뛰기", tut_skip, false)
 	match step:
 		"freeze":
@@ -4931,15 +4972,15 @@ func _tut_draw() -> void:
 				pen.restore()
 		"pull":
 			if drag:
-				_tut_line("놓으면 반대쪽으로 날아가요!", 104, ui_time - drag.t)
+				_tut_top("놓으면 반대쪽으로 날아가요!", ui_time - drag.t)
 		"two":
 			if not drag and not dash and mode == "play":
-				_tut_line("한 번에 두 적을 맞혀요", 104, age)
+				_tut_top("한 번에 두 적을 맞혀요", age)
 				_tut_glow_two()
 		"wall":
 			if not dash and mode == "play":
 				if not drag:
-					_tut_line("벽에 튕겨서 맞혀요", 104, age)
+					_tut_top("벽에 튕겨서 맞혀요", age)
 				_tut_walls()
 		"skill":
 			if skill_ready() and not dash and not drag and mode == "play":
@@ -4947,16 +4988,27 @@ func _tut_draw() -> void:
 				tut_hand(368, 754, fmod(ui_time, 1.1) < .25, -.5)
 
 
+## A step's line at the top of the field: left of 건너뛰기 while that shows, and under a fight note while one is up,
+## so the two never sit on each other.
+func _tut_top(t: String, age: float, hold := INF) -> void:
+	var skip: bool = tut_run and mode in ["play", "rest"] and not drag and not (msg.size() and msg.end > clock)
+	var y := 104.0
+	if msg.size() and msg.end > clock:
+		var chief := foes.any(func(e: Foe) -> bool: return leads(e))
+		y = (167.0 if chief else 109.0) + (24.0 if twist_now() >= 0 else 0.0) + (70.0 if msg.get("line", "") else 46.0)
+	_tut_line(t, y, age, hold, 160.0 if skip and y < 140 else 210.0, 292.0 if skip and y < 140 else 404.0)
+
+
 ## A short line in the hint look: a dark-green box with one white line, rising in.
-func _tut_line(t: String, y: float, age: float, hold := INF) -> void:
+func _tut_line(t: String, y: float, age: float, hold := INF, cx := 210.0, most := 404.0) -> void:
 	if age < 0:
 		return
-	var w := minf(pen.measure(t, 17) + 44, 404)
+	var w := minf(pen.measure(t, 17) + 44, most)
 	pen.save()
 	pen.alpha *= clampf(minf(age / .2, (hold - age) / .4), 0, 1)
 	pen.translate(0, 8 * (1 - smooth(clampf(age / .25, 0, 1))))
-	pen.box(210 - w / 2, y, w, 40, 13, "#10291ee8", "#ffffff2e", 1)
-	fit(t, 210, y + 20.5, 17, w - 30, WHITE, "center")
+	pen.box(cx - w / 2, y, w, 40, 13, "#10291ee8", "#ffffff2e", 1)
+	fit(t, cx, y + 20.5, 17, w - 30, WHITE, "center")
 	pen.restore()
 
 
@@ -5033,10 +5085,31 @@ func _tut_home() -> void:
 		tut_hand(344 - 6 * absf(sin(ui_time * 5)), y, false, PI / 2)
 		pen.restore()
 		_tut_line("코인으로 공방에서 강해져요!", y - 70, u, 4.0)
+		return
+	_home_queue()
+
+
+## What the lobby brings up by itself, one at a time and only over the plain lobby: the attendance board after the
+## menus open, the sign-in gift's note, then the sign-in nudge. Each waits a breath after the lobby comes back.
+## The board's own visit-time opening (stamps_on_entry from enter_lobby) comes first, before any of these.
+func _home_queue() -> void:
+	if ui_time < home_calm:
+		return
 	if tut_stamps > 0 and ui_time > tut_stamps:
 		tut_stamps = -1.0
 		stamps_on_entry()
-	elif nudge_due():
+		return
+	if signin_at > signin_told:
+		if signin_shown < 0:
+			signin_shown = ui_time
+		var u := ui_time - signin_shown
+		_tut_line("로그인 선물 다이아 %d개!" % SIGNIN_DIA, 300, u, 3.2)
+		if u >= 3.2:
+			signin_told = signin_at
+			signin_shown = -1.0
+			home_calm = ui_time + .5
+		return
+	if nudge_due():
 		open_nudge()
 
 
@@ -5053,6 +5126,9 @@ func tut_pop(i: int) -> float:
 ## two days after the last.
 func nudge_due() -> bool:
 	if not online.can_sign_in() or tutor < 2 or plays < 3 or nudge.n >= 3:
+		return false
+	# Not right after the rating was asked on this run's result screen: one ask per run.
+	if online.rate_plays == plays:
 		return false
 	return nudge.n == 0 or plays >= nudge.plays + 4 or day_now.call() >= nudge.day + 2
 
@@ -5105,8 +5181,3 @@ func nudge_login() -> void:
 	online.sign_in_google()
 
 
-## The sign-in gift's note in the lobby, for a moment after it is paid.
-func signin_note() -> void:
-	var u := ui_time - signin_at
-	if u < 3.2 and mode == "home":
-		_tut_line("로그인 선물 다이아 %d개!" % SIGNIN_DIA, 300, u, 3.2)

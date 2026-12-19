@@ -265,7 +265,7 @@ func bump(x: float, y: float, nx: float, ny: float, power: int, kind: String) ->
 	squash_angle = atan2(ny, nx)
 	squash_flat = BUMPS[kind].flat + .012 * mini(power, 6)
 	# The hero's spring: flat against what it hit, then it springs back past round (bumper car).
-	hero_k = squash_flat + .06 + .015 * mini(power, 6)
+	hero_k = squash_flat + .1 + .015 * mini(power, 6)
 	hero_kv = 0
 	bump_sound(kind, power, x)
 	var s := clampf(.5 + .1 * mini(power, 6) + (.35 if kind == "kill" else 0.0), .4, 1.4)
@@ -1580,7 +1580,7 @@ func fever_bar() -> void:
 # the frame's time (step_springs), so they also play while the field holds after a hit, and stop while aiming.
 
 ## The hero's squash spring (rad/s, damping ratio): about three wobbles, still in about .35 s.
-const HERO_SPRING := 34.0
+const HERO_SPRING := 28.0
 const HERO_DAMP := .26
 ## A struck toy springs off its spot along the blow and back, squashes and tips a little.
 const JOLT_SPRING := 16.0
@@ -1588,6 +1588,10 @@ const JOLT_DAMP := .34
 const JOLT_PUSH := 40.0
 const JOLT_MAX := 30.0
 const JOLT_TURN := 5.5
+## Share of the knock shown on the contact frame itself.
+const JOLT_START := .35
+## How long the big smack star sits on the contact point (no time is held for it).
+const SMACK_TIME := .09
 ## Knocked-out toys roll further than before and bounce off the rail.
 const ROLL_LIFE := .5
 const ROLL_DRAG := 3.6
@@ -1609,8 +1613,6 @@ var rolled := {}
 var bursts: Array[Dictionary] = []
 var dents: Array[Dictionary] = []
 var quake := 0.0
-## Off: no bumper shake (there is no settings switch yet; a menu toggle would set this).
-var calm_view := false
 ## Life of the multi-hit toys at the start of the frame, so a hit can show what it took.
 var seen_h := {}
 
@@ -1709,6 +1711,9 @@ func jolt(e: Foe, dir: Vector2, power: float) -> void:
 	var mass := clampf(e.r / 19.0, 1, 3) * (2.2 if e.type == 4 or e.guard or e.mini else 1.0)
 	var j: Dictionary = jolts.get(e, {"x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "k": 0.0, "kv": 0.0, "dir": 0.0, "a": 0.0, "av": 0.0, "age": 0.0})
 	var v := JOLT_PUSH * power / mass * JOLT_SPRING * 1.7
+	# With no hit stop the toy must already be off its spot on the contact frame: a third of the knock at once.
+	j.x += dir.x * JOLT_PUSH * power / mass * JOLT_START
+	j.y += dir.y * JOLT_PUSH * power / mass * JOLT_START
 	j.vx += dir.x * v
 	j.vy += dir.y * v
 	j.k = clampf(.3 * power / sqrt(mass), 0, .38)
@@ -1840,18 +1845,25 @@ const BURST_INK := {"star": ["#ffd84f", "#fff4cf", "#ff9f43"], "chip": ["#f3e2bf
 func bursts_art() -> void:
 	for o in bursts:
 		var t: float = o.age / o.life
-		var out := 1 - pow(1 - t, 3)
+		# Already a third of the way out on the contact frame, so the hit reads on that frame.
+		var out := .32 + .68 * (1 - pow(1 - t, 3))
 		var ink: Array = BURST_INK[o.kind]
 		var seed: float = o.seed
 		pen.save()
 		pen.alpha = (.3 if drag else 1.0) * minf(1, (1 - t) * 4)
+		if o.age < SMACK_TIME and o.kind != "chip":
+			# A big flat smack star on the contact point for the first few frames, sized to the blow.
+			var q: float = 1 - o.age / SMACK_TIME
+			var big: float = (11 + 11 * minf(o.s, 1.4)) * (.55 + .45 * q)
+			star(o.x, o.y, big, o.a + PI / 5, ink[1])
+			star(o.x, o.y, big * .58, o.a + PI / 5, ink[0])
 		for i in o.n:
 			var a: float = o.a + (spot(seed + i * 1.3) - .5) * o.spread
 			var d: float = (18 + 40 * o.s) * out * (.55 + .6 * spot(seed * 3 + i))
 			var lift := 9 * sin(t * PI) * spot(seed + i * 7)
 			var px: float = o.x + cos(a) * d
 			var py: float = o.y + sin(a) * d * .85 - lift
-			var r: float = (4.5 + 4 * minf(o.s, 1.2)) * (1 - t * .7) * (.7 + .5 * spot(seed + i * 5))
+			var r: float = (4.5 + 4 * minf(o.s, 1.2)) * (1.15 - t * .85) * (.7 + .5 * spot(seed + i * 5))
 			var col: String = ink[i % 3]
 			var turn: float = a + t * 5 * (1 if i % 2 else -1)
 			if o.kind == "star" or o.kind == "clack":

@@ -147,8 +147,11 @@ func _leave() -> void:
 ## The Android back button.
 func _go_back() -> void:
 	if name_box:
-		name_box.queue_free()
-		name_box = null
+		if online.showing():
+			online.back()
+		else:
+			name_box.queue_free()
+			name_box = null
 		return
 	match mode:
 		"play", "rest": pause()
@@ -160,8 +163,11 @@ func _go_back() -> void:
 		"profile", "workshop": go_home()
 		"board": board_back()
 		"feats": feats_back()
-		"ready", "lost", "daily", "missions", "stamps", "nudge": go_home()
-		"home": get_tree().quit()
+		"lost": close_result_more() if result_more else go_home()
+		# The popup asks a question; back answers it with 그만하기, as a closed popup would.
+		"revive": give_up()
+		"ready", "daily", "missions", "stamps", "nudge": go_home()
+		"home": quit_twice()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1730,13 +1736,17 @@ func _fight(guide: Array[Seg]) -> void:
 		pen.translate(p.x, p.y)
 		pen.scale(1 + zoom, 1 + zoom)
 		pen.translate(-p.x, -p.y)
+		# 화면 흔들림 off keeps the two random draws (the fight log depends on them) and drops the motion.
+		var still := 0.0 if calm_view else 1.0
 		var sx: float = (rnd.call() - .5) * shake
-		pen.translate(sx + punch_x, (rnd.call() - .5) * shake + punch_y)
+		var sy: float = (rnd.call() - .5) * shake
+		pen.translate((sx + punch_x) * still, (sy + punch_y) * still)
 	if feel:
 		pen.translate(p.x, p.y)
 		pen.scale(1 + feel_zoom, 1 + feel_zoom)
 		var q := quake_offset()
-		pen.translate(-p.x + feel_x + q.x, -p.y + feel_y + q.y)
+		var push := Vector2.ZERO if calm_view else Vector2(feel_x, feel_y)
+		pen.translate(-p.x + push.x + q.x, -p.y + push.y + q.y)
 	board_floor()
 	if drag:
 		_dim_for_aim()
@@ -2021,7 +2031,9 @@ func _hud(route: Array[Seg]) -> void:
 		_flare()
 	if first and not drag:
 		pen.fade_rect(0, 687, W, 133, "#10262000", "#102620ee")
-		pen.text("누르고 있으면 시간이 멈춰요", 210, 748, 16, WHITE)
+		# A guided run says one thing at a time, in first_guide.
+		if not tut_run:
+			pen.text("누르고 있으면 시간이 멈춰요", 210, 748, 16, WHITE)
 	elif drag:
 		_item_preview(route)
 		_cancel_mark()

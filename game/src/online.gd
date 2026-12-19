@@ -28,6 +28,10 @@ var user_name := ""
 var consent := true
 var runs := 0
 var asked := false
+## The run count when the rating was asked, so the lobby's sign-in nudge waits for another run (screens.gd nudge_due).
+var rate_plays := -1
+## The last sign-in failure, shown under the sign-in row while the settings stay open.
+var sign_note := ""
 var game: Node2D
 
 ## web/online.js on the web, src/rest.gd on Android. Both answer the same calls.
@@ -99,6 +103,7 @@ func tick(dt: float) -> void:
 			_lost_at = _clock
 		if ready and not asked and runs >= RATE_AFTER and not game.name_box and _clock - _lost_at > 1.4:
 			asked = true
+			rate_plays = game.plays
 			_store()
 			open("rate")
 	else:
@@ -162,6 +167,8 @@ func _read_events() -> void:
 				_store()
 			if _panel == "delete":
 				open("delete")
+		elif e is Dictionary and e.get("kind") == "error" and str(e.get("code", "")).begins_with("auth/"):
+			_sign_failed(str(e.code))
 		elif e is Dictionary and e.get("kind") == "feedback":
 			_sent = true
 			if _panel == "rate":
@@ -193,6 +200,24 @@ func _apply_cloud() -> void:
 	game.load_save()
 	game.save()
 	_gift()
+
+
+## A Google sign-in that did not go through, in a short line: in the settings under the sign-in row when they are
+## open, otherwise over the screen (screens.gd say). Other errors (a save, a list) retry by themselves and say nothing.
+func _sign_failed(code: String) -> void:
+	sign_note = sign_text(code)
+	if _panel == "settings" and _layer and is_instance_valid(_layer):
+		open("settings")
+	else:
+		game.say(sign_note)
+
+
+static func sign_text(code: String) -> String:
+	if code in ["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/user-cancelled"]:
+		return "로그인을 취소했어요"
+	if code == "auth/network-request-failed":
+		return "인터넷 연결을 확인해 주세요"
+	return "로그인하지 못했어요. 잠시 뒤 다시 해 주세요"
 
 
 ## The first sign-in gift (core.gd signin_gift), once this account's cloud save is in. Android's anonymous backup
@@ -547,6 +572,9 @@ func open(kind: String) -> void:
 	close()
 	if game.name_box:
 		return
+	# A sign-in failure stays under its row only while the same panel is rebuilt.
+	if kind != was:
+		sign_note = ""
 	_panel = kind
 	if kind == "rate" and was != "rate":
 		_stars = 0
@@ -623,6 +651,21 @@ func open(kind: String) -> void:
 		_spring_open(shade, box)
 
 
+## Whether the panel on screen is one of these (main.gd sends it the back key).
+func showing() -> bool:
+	return _layer != null and is_instance_valid(_layer) and game.name_box == _layer
+
+
+## The Android back key over a panel: 계정 삭제 goes back to the settings, anything else closes. Not while deleting.
+func back() -> void:
+	if _delete == "busy":
+		return
+	if _panel == "delete" and _delete in ["", "ask"]:
+		open("settings")
+	else:
+		close()
+
+
 func close() -> void:
 	if _layer:
 		if is_instance_valid(_layer):
@@ -648,6 +691,10 @@ func _settings(column: VBoxContainer) -> void:
 			if game.vibe:
 				game.buzz(25)
 			open("settings")))])
+	_group(column, "화면", [_row("shake", "화면 흔들림", _switch(not game.calm_view, func() -> void:
+		game.calm_view = not game.calm_view
+		game.save()
+		open("settings")))])
 	_controls(column)
 	var account: Array[Control] = []
 	if not ready:
@@ -668,7 +715,11 @@ func _settings(column: VBoxContainer) -> void:
 		account.append(_action("out", "로그아웃", func() -> void: sign_out()))
 		account.append(_action("trash", "계정 삭제", _ask_delete, "#ff9a8f"))
 	else:
-		account.append(_row("profile", "게스트", _small("Google 로그인", true, func() -> void: sign_in_google())))
+		account.append(_row("profile", "게스트", _small("Google 로그인", true, func() -> void:
+			sign_note = ""
+			sign_in_google())))
+		if sign_note:
+			account.append(_label(sign_note, 15, game.ICE))
 	_group(column, "계정", account)
 	var info: Array[Control] = [_row("chart", "플레이 기록 보내기", _switch(consent, func() -> void:
 		set_consent(not consent)
@@ -894,6 +945,16 @@ func _draw_glyph(c: Control, id: String, ink: Color) -> void:
 			c.draw_rect(Rect2(12, 20, 4, 2), Color.html("#1f4a40"))
 			for x: float in [4.0, 24.0]:
 				c.draw_line(Vector2(x, 9), Vector2(x, 19), ink, 2.5)
+		"shake":
+			# A little screen with motion marks either side.
+			var screen := StyleBoxFlat.new()
+			screen.bg_color = ink
+			screen.set_corner_radius_all(3)
+			c.draw_style_box(screen, Rect2(8, 6, 12, 16))
+			c.draw_rect(Rect2(10.5, 8.5, 7, 9), Color.html("#1f4a40"))
+			for x: float in [3.0, 25.0]:
+				c.draw_line(Vector2(x, 8), Vector2(x + (2.0 if x < 14 else -2.0), 14), ink, 2.5)
+				c.draw_line(Vector2(x + (2.0 if x < 14 else -2.0), 14), Vector2(x, 20), ink, 2.5)
 		"aim":
 			c.draw_line(Vector2(5, 23), Vector2(19, 9), ink, 3.5)
 			c.draw_colored_polygon(PackedVector2Array([Vector2(24, 4), Vector2(21.5, 15), Vector2(13, 6.5)]), ink)
