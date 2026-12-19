@@ -225,6 +225,24 @@ static func merge(mine: Dictionary, theirs: Dictionary, theirs_newer: bool, firs
 			if v is float or v is int:
 				lv[k] = maxf(float(lv.get(k, 0)) if lv.get(k) is float or lv.get(k) is int else 0.0, float(v))
 		out.talents = lv
+	# Treasure copies are only ever gained, so each keeps the larger count; star gifts taken stay taken on both sides.
+	# What is worn and the draw's pity come from the newer save.
+	if other.get("treasure") is Dictionary:
+		var tr: Dictionary = out.get("treasure") if out.get("treasure") is Dictionary else {}
+		if other.treasure.get("have") is Dictionary:
+			var have: Dictionary = tr.get("have") if tr.get("have") is Dictionary else {}
+			for k in other.treasure.have:
+				var v: Variant = other.treasure.have[k]
+				if v is float or v is int:
+					have[k] = maxf(float(have.get(k, 0)) if have.get(k) is float or have.get(k) is int else 0.0, float(v))
+			tr.have = have
+		if other.treasure.get("gifts") is Array:
+			var gifts: Array = tr.get("gifts") if tr.get("gifts") is Array else []
+			for v in other.treasure.gifts:
+				if not gifts.has(v):
+					gifts.append(v)
+			tr.gifts = gifts
+		out.treasure = tr
 	# Hints shown and items looked at stay seen on both sides.
 	if other.get("hints") is Dictionary:
 		var h: Dictionary = out.get("hints") if out.get("hints") is Dictionary else {}

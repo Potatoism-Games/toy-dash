@@ -661,6 +661,15 @@ const TALENT_COIN := .04
 ## About a tenth of the plain pickup range (width 13 + GEM_REACH 22) a level.
 const TALENT_REACH := 3.5
 var talents: Array = [0, 0, 0, 0, 0, 0, 0]
+## Treasures (src/treasure.gd): copies held by index, the ones worn, the draw's pity and count, and star gifts taken.
+const Treasure := preload("res://src/treasure.gd")
+var tre_have: Array = []
+var tre_on: Array = []
+var tre_pity := 0
+var tre_draws := 0
+var tre_gifts: Array = []
+## This run's worn treasures: index -> level, read once at the start. Empty leaves every rule as it was.
+var tre_lv := {}
 var owned: Array = [0]
 var hero := 0
 var best := 0
@@ -1010,6 +1019,47 @@ func delay() -> float:
 ## The charge time this run would have at workshop charge level lv, with the day and the twist.
 func delay_now(lv: int) -> float:
 	return delay_at(lv, hero) * (.5 if daily_rule() == "quick" else 1.0) * (TWIST_QUICK if twisted("quick") else TWIST_BANK_SLOW if twisted("bank") else 1.0)
+
+
+## A treasure's level in this run, 0 when it is not worn.
+func tre(i: int) -> int:
+	return tre_lv.get(i, 0)
+
+
+## A worn treasure's first or second value at its level (src/treasure.gd LIST), or 0 when it is not worn.
+func tre_value(i: int, second := false) -> float:
+	var lv := tre(i)
+	return float(Treasure.LIST[i][5 if second else 4][lv - 1]) if lv else 0.0
+
+
+## The treasures worn, as index -> level, for a run to read at its start.
+func tre_worn() -> Dictionary:
+	var out := {}
+	for i in tre_on.slice(0, tre_slots()):
+		var lv := Treasure.level(tre_have[i])
+		if lv:
+			out[i] = lv
+	return out
+
+
+## Slots open now: one, then more with chapter stars.
+func tre_slots() -> int:
+	var n := 0
+	var got := stars_lit()
+	for need in Treasure.SLOT_STARS:
+		if got >= need:
+			n += 1
+	return n
+
+
+## Every chapter star lit so far.
+func stars_lit() -> int:
+	var n := 0
+	for bits in stars:
+		for k in 3:
+			if int(bits) & 1 << k:
+				n += 1
+	return n
 
 
 ## A workshop talent's level, by id.
@@ -1479,7 +1529,7 @@ const BOON_REROLLS := 2
 ## Augments the start boon can hand out.
 const BOON_AUGS := [8, 11, 12, 13, 14, 15, 16, 17, 19, 20]
 var boon_aug := -1
-## Relics (보물): one of three after each chapter boss, kept to the end of the run, one copy each. Choices hold them
+## Relics (유물; 보물 are the kept treasures of src/treasure.gd): one of three after each chapter boss, kept to the end of the run, one copy each. Choices hold them
 ## as RELIC + index. Each is [name, what it gives, what it costs or "" for none, cell of art/ui/icons.webp].
 const RELIC := 200
 const RELIC_INFO := [
@@ -1647,6 +1697,7 @@ func load_save() -> void:
 	shop_seen = []
 	sense = SENSE_DEFAULT
 	easy = false
+	read_treasure(null)
 	var v: Variant = read_json(save_path)
 	if not v is Dictionary:
 		return
@@ -1662,6 +1713,7 @@ func load_save() -> void:
 	talents = []
 	for t in TALENTS:
 		talents.append(mini(whole(v.talents.get(t[0])), t[3].size()) if v.get("talents") is Dictionary else 0)
+	read_treasure(v.get("treasure"))
 	if v.get("capsule") is Dictionary:
 		pity = mini(whole(v.capsule.get("pity")), 9)
 		draws = whole(v.capsule.get("draws"))
@@ -1743,6 +1795,44 @@ func load_save() -> void:
 			gear_aug = aug
 
 
+## Treasures from a save: {"have": {id: copies}, "on": [ids], "pity", "draws", "gifts": [stars]}. A save from before
+## treasures, or a broken one, holds none. Unknown ids are dropped, copies stop at the top level, a worn one must be held.
+func read_treasure(t: Variant) -> void:
+	tre_have = []
+	tre_have.resize(Treasure.count())
+	tre_have.fill(0)
+	tre_on = []
+	tre_pity = 0
+	tre_draws = 0
+	tre_gifts = []
+	if not t is Dictionary:
+		return
+	if t.get("have") is Dictionary:
+		for id in t.have:
+			var i := Treasure.index_of(str(id))
+			if i >= 0:
+				tre_have[i] = mini(whole(t.have[id]), Treasure.LEVEL_AT[-1])
+	if t.get("on") is Array:
+		for id in t.on:
+			var i := Treasure.index_of(str(id)) if id is String else -1
+			if i >= 0 and tre_have[i] > 0 and not tre_on.has(i) and tre_on.size() < Treasure.SLOT_STARS.size():
+				tre_on.append(i)
+	tre_pity = mini(whole(t.get("pity")), Treasure.PITY - 1)
+	tre_draws = whole(t.get("draws"))
+	if t.get("gifts") is Array:
+		for g in Treasure.GIFTS:
+			if t.gifts.has(float(g[0])) or t.gifts.has(g[0]):
+				tre_gifts.append(g[0])
+
+
+func treasure_data() -> Dictionary:
+	var have := {}
+	for i in tre_have.size():
+		if tre_have[i] > 0:
+			have[Treasure.LIST[i][0]] = tre_have[i]
+	return {"have": have, "on": tre_on.map(func(i: int) -> String: return Treasure.LIST[i][0]), "pity": tre_pity, "draws": tre_draws, "gifts": tre_gifts}
+
+
 ## A count from a save file. Anything broken reads as 0.
 static func whole(n: Variant) -> int:
 	return int(n) if (n is float or n is int) and n >= 0 and n < 9e15 and n == floorf(n) else 0
@@ -1809,6 +1899,7 @@ func save() -> void:
 	data.talents = {}
 	for i in TALENTS.size():
 		data.talents[TALENTS[i][0]] = talents[i]
+	data.treasure = treasure_data()
 	data.attend = attend_day
 	data.boss_dia = boss_paid
 	data.stats = {"kills": life_kills, "bosses": life_bosses, "dodges": life_dodges, "elites": life_elites, "sweeps": life_sweeps, "buys": life_buys, "chests": life_chests, "pairs": best_pairs, "combo": best_combo, "dailies": daily_wins}

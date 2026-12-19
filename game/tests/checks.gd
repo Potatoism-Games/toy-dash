@@ -2,6 +2,7 @@ extends Node
 ## Saving, shop, names and broken files. Run: godot --headless --path . res://tests/checks.tscn
 
 const Core := preload("res://src/core.gd")
+const Tre := preload("res://src/treasure.gd")
 ## One file per run, so checks started by different sessions at once never share a save.
 var SAVE := "user://check_save_%d.json" % OS.get_process_id()
 var BOARD := "user://check_board_%d.json" % OS.get_process_id()
@@ -682,6 +683,7 @@ func _ready() -> void:
 	_flow()
 	_fence()
 	_workshop()
+	_treasure()
 	_heroes()
 	_mastery()
 	_skills()
@@ -759,6 +761,236 @@ func _workshop() -> void:
 	expect("without the magnet the same shard stays", g.gems.size() == 1 and g.xp == 0.0)
 	drop(g)
 	clear()
+
+
+## Treasures (src/treasure.gd): the save, the draw and its odds, slots and star gifts, and what each one does in a run.
+func _treasure() -> void:
+	clear()
+	put(SAVE, "{\"bank\":200,\"owned\":[0],\"hero\":0,\"best\":3,\"high\":500,\"sound\":true,\"music\":true}")
+	var g := fresh()
+	expect("an old save holds no treasures", g.tre_have.size() == Tre.count() and g.tre_have.all(func(n: int) -> bool: return n == 0) and g.tre_on.is_empty() and g.tre_pity == 0 and g.tre_gifts.is_empty())
+	expect("one slot before any star", g.tre_slots() == 1)
+	g.begin_run()
+	expect("nothing worn leaves the run as it was", g.tre_lv.is_empty() and g.tre_charge() == 1.0 and range(Tre.count()).all(func(i: int) -> bool: return g.tre_value(i) == 0.0))
+	drop(g)
+	expect("fourteen treasures, every line filled", Tre.count() == 14 and range(Tre.count()).all(func(i: int) -> bool: return range(1, 6).all(func(lv: int) -> bool: return Tre.line(i, lv).length() > 4)))
+	expect("levels from copies", [0, 1, 2, 3, 4, 5, 7, 8, 9].map(func(n: int) -> int: return Tre.level(n)) == [0, 1, 2, 3, 3, 4, 4, 5, 5] and Tre.to_next(3) == 2 and Tre.to_next(8) == 0)
+	var sum := 0.0
+	for i in Tre.count():
+		sum += Tre.percent(i)
+	expect("the odds add up to 100 and the grades to 60, 30, 10", is_equal_approx(sum, 100.0) and is_equal_approx(Tre.grade_percent(0), 60.0) and is_equal_approx(Tre.grade_percent(1), 30.0) and is_equal_approx(Tre.grade_percent(2), 10.0))
+	var rng := RandomNumberGenerator.new()
+	var sure := true
+	for k in 200:
+		rng.seed = k
+		sure = sure and Tre.LIST[Tre.roll(rng, Tre.PITY - 1)][2] == 2
+	expect("the pity draw is always 전설", sure)
+	var seen := {}
+	rng.seed = 5
+	for k in 4000:
+		var i := Tre.roll(rng, 0)
+		seen[i] = seen.get(i, 0) + 1
+	expect("every treasure can come out, the common ones most", seen.size() == Tre.count() and seen[Tre.WHEEL] > seen[Tre.BIRD] and seen[Tre.BIRD] > seen[Tre.DOLL])
+	# Broken values read safely.
+	put(SAVE, "{\"bank\":5,\"stars\":[7,7,0],\"treasure\":{\"have\":{\"bird\":99,\"zzz\":3,\"pig\":-1,\"key\":\"x\",\"doll\":2.5},\"on\":[\"pig\",\"bird\",\"bird\",5,\"zzz\"],\"pity\":999,\"draws\":\"x\",\"gifts\":[3,\"x\",7]}}")
+	g = fresh()
+	expect("broken treasure values read safely", g.tre_have[Tre.BIRD] == 8 and g.tre_have[Tre.PIG] == 0 and g.tre_have[Tre.KEY] == 0 and g.tre_have[Tre.DOLL] == 0 and g.tre_on == [Tre.BIRD] and g.tre_pity == Tre.PITY - 1 and g.tre_draws == 0 and g.tre_gifts == [3])
+	expect("six stars open the second slot", g.stars_lit() == 6 and g.tre_slots() == 2)
+	drop(g)
+	# Drawing: paid at once, saved, and a quick second tap is ignored.
+	clear()
+	put(SAVE, "{\"bank\":650,\"dia\":25}")
+	g = fresh()
+	g.ui_time = 10.0
+	g.tre_rng.seed = 3
+	var got: Array = g.draw_treasures(1, true)
+	var again: Array = g.draw_treasures(1, true)
+	expect("one coin draw pays once, a quick second tap is ignored", got.size() == 1 and again.is_empty() and g.bank == 350 and g.tre_draws == 1)
+	expect("the first treasure goes straight into the open slot", g.tre_on == [got[0].i] and got[0].new and got[0].to == 1)
+	g.ui_time += 1
+	g.draw_treasures(1, false)
+	expect("a diamond draw", g.dia == 5 and g.tre_draws == 2)
+	g.ui_time += 1
+	g.draw_treasures(10, true)
+	expect("too few coins is refused", g.bank == 350 and g.tre_draws == 2 and g.tre_note.contains("2350"))
+	g.ui_time += 1
+	g.draw_treasures(1, false)
+	expect("too few diamonds is refused", g.dia == 5 and g.tre_note.contains("15"))
+	drop(g)
+	g = fresh()
+	var saved: Variant = g.read_json(SAVE)
+	expect("draws survive a restart", g.tre_draws == 2 and g.bank == 350 and g.dia == 5 and saved.treasure.have is Dictionary and saved.treasure.on.size() == 1)
+	# Pity counts draws with no 전설.
+	g.tre_pity = Tre.PITY - 1
+	g.bank = 3000
+	g.ui_time += 1
+	var ten: Array = g.draw_treasures(10, true)
+	expect("ten draws, the first one past the pity is 전설", ten.size() == 10 and ten[0].grade == 2 and g.bank == 300)
+	# Copies past the top level are coins.
+	g.tre_have[Tre.PIG] = 8
+	var was: int = g.bank
+	var r: Dictionary = g.tre_gain(Tre.PIG)
+	expect("a copy past the top level pays coins", g.tre_have[Tre.PIG] == 8 and r.coins == Tre.SPARE_COINS[0] and g.bank - was == Tre.SPARE_COINS[0])
+	# Wearing: slots fill, a full row refuses, taking off frees one.
+	g.tre_on = []
+	g.tre_have[Tre.BIRD] = 1
+	g.tre_have[Tre.KEY] = 1
+	g.ui_time += 1
+	g.equip_treasure(Tre.BIRD)
+	g.ui_time += 1
+	g.equip_treasure(Tre.KEY)
+	expect("one slot holds one treasure", g.tre_on == [Tre.BIRD] and g.tre_bad)
+	g.ui_time += 1
+	g.equip_treasure(Tre.BIRD)
+	g.ui_time += 1
+	g.equip_treasure(Tre.KEY)
+	expect("taking one off frees the slot", g.tre_on == [Tre.KEY])
+	# Star gifts: once each, only with the stars.
+	g.stars[0] = 7
+	g.ui_time += 1
+	g.claim_gift(1)
+	expect("a gift waits for its stars", not g.tre_gifts.has(8))
+	var birds: int = g.tre_have[Tre.BIRD]
+	g.claim_gift(0)
+	g.ui_time += 1
+	g.claim_gift(0)
+	expect("three stars give the bird, once", g.tre_gifts == [3] and g.tre_have[Tre.BIRD] == birds + 1 and g.tre_gift_ready() == -1)
+	drop(g)
+	# The cloud merge keeps the larger copy count and every gift taken.
+	var Online := preload("res://src/online.gd")
+	var mixed: Dictionary = Online.merge({"treasure": {"have": {"bird": 3, "pig": 1}, "on": ["bird"], "gifts": [3]}}, {"treasure": {"have": {"bird": 1, "key": 2}, "on": ["key"], "gifts": [8]}}, true, false)
+	expect("the cloud merge keeps copies and gifts from both sides", mixed.treasure.have.bird == 3 and mixed.treasure.have.key == 2 and mixed.treasure.have.pig == 1 and mixed.treasure.gifts.has(3) and mixed.treasure.gifts.has(8) and mixed.treasure.on == ["key"])
+	# What each one does in a run.
+	g = _tre_run([[Tre.BIRD, 1]])
+	var e: Core.Foe = _foe(g, 210, 300, 5)
+	g.tre_step(3.9)
+	var before: int = g.shots.size()
+	g.tre_step(.2)
+	expect("the bird fires a homing star on its clock", g.shots.size() == before + 1 and g.shots[-1].own and g.shots[-1].target == e and g.tre_tick == 0.0)
+	drop(g)
+	g = _tre_run([[Tre.BOMB, 1]])
+	g.tre_dash()
+	expect("the bomb is left where the dash begins", g.bombs.size() == 1 and g.bombs[0].x == g.p.x and g.bombs[0].r == 44.0 and g.bombs[0].n == 1)
+	drop(g)
+	g = _tre_run([[Tre.HAMMER, 3]])
+	e = _foe(g, g.p.x + 80, g.p.y, 5)
+	g.dash = Core.Dash.new()
+	g.dash.contacts = 2
+	g.tre_land()
+	expect("the hammer waits for three in one dash", e.h == 5)
+	g.dash.contacts = 3
+	g.tre_land()
+	expect("three or more shake the floor", e.h == 3)
+	g.dash = null
+	drop(g)
+	g = _tre_run([[Tre.ROCKET, 1]])
+	var crown: Core.Foe = _foe(g, 210, 300, 0)
+	var near: Core.Foe = _foe(g, 260, 300, 5)
+	g.tre_pop(crown)
+	expect("the crown rocket bursts round a fallen crown", near.h == 3)
+	drop(g)
+	g = _tre_run([[Tre.THUNDER, 1]])
+	var hit: Core.Foe = _foe(g, 210, 300, 5)
+	var a: Core.Foe = _foe(g, 280, 300, 5)
+	var b: Core.Foe = _foe(g, 140, 300, 5)
+	var c: Core.Foe = _foe(g, 210, 380, 5)
+	var d: Core.Foe = _foe(g, 210, 200, 5)
+	g.tre_hit(hit)
+	g.tre_hit(hit)
+	expect("the wave's first hit sends thunder to the three closest, once", a.h == 4 and b.h == 4 and c.h == 4 and d.h == 5)
+	g.tre_wave()
+	g.tre_hit(hit)
+	expect("the next wave's first hit sends it again", a.h == 3 and d.h == 5)
+	drop(g)
+	g = _tre_run([[Tre.BUBBLE, 1]])
+	g.room = 1
+	g.tre_wave()
+	var hp: int = g.hp
+	g.hurt(false, "test", Core.Pt.new(g.p.x, g.p.y - 50))
+	expect("the bubble takes one blow", g.hp == hp and not g.tre_bubble and g.inv > 0)
+	g.room = 2
+	g.tre_wave()
+	expect("level 1 brings it back every third wave", not g.tre_bubble)
+	g.room = 4
+	g.tre_wave()
+	expect("on the fourth wave it is back", g.tre_bubble)
+	drop(g)
+	g = _tre_run([[Tre.DOLL, 3]])
+	g.hp = 1
+	g.hurt(false, "test", Core.Pt.new(g.p.x, g.p.y - 50))
+	expect("the doll stands the hero up with two hearts", g.hp == 2 and g.mode == "play" and g.tre_risen and is_equal_approx(g.inv, 2.5))
+	g.inv = 0
+	g.hp = 1
+	g.hurt(false, "test", Core.Pt.new(g.p.x, g.p.y - 50))
+	expect("only once a run", g.hp == 0 and g.mode == "dying")
+	drop(g)
+	g = _tre_run([[Tre.WHEEL, 1], [Tre.KEY, 1]])
+	g.hp = 1
+	g.tre_wave_at = g.time - 10
+	expect("the wheel speeds the charge on the last heart", is_equal_approx(g.tre_charge(), 1.3))
+	g.hp = 2
+	g.tre_wave_at = g.time - 1
+	expect("the key doubles it at a wave's start", is_equal_approx(g.tre_charge(), 2.0))
+	g.tre_wave_at = g.time - 4.5
+	expect("for four seconds at level 1", g.tre_charge() == 1.0)
+	drop(g)
+	g = _tre_run([[Tre.SPRING, 1]])
+	g.charges = 0
+	g.refill = 0
+	g.tre_bounce()
+	expect("the spring fills a tenth of a dash per wall", is_equal_approx(g.refill, g.delay() * .1))
+	drop(g)
+	g = _tre_run([[Tre.RATTLE, 5]])
+	g.chain(_foe(g, 210, 300, 0))
+	expect("the rattle holds the combo longer", is_equal_approx(g.combo.left, g.WINDOW_TIME + 1.2))
+	drop(g)
+	g = _tre_run([[Tre.PIG, 1]])
+	was = g.bank
+	g.tre_combo(4)
+	g.tre_combo(10)
+	expect("the piggy bank pays a tenth of a combo of five or more", g.bank - was == 1)
+	drop(g)
+	g = _tre_run([[Tre.MAGNET, 2]])
+	var o := Core.Gem.new(g.p.x + 300, g.p.y - 300)
+	o.v = 1.0
+	o.at = g.time - 1
+	g.gems.append(o)
+	g.xp = 0
+	g.tre_rest()
+	expect("the magnet pulls every shard in at the wave's end, with 3% more", g.gems.is_empty() and is_equal_approx(g.xp, 1.03))
+	drop(g)
+	g = _tre_run([[Tre.LUNCH, 3]])
+	g.boss = true
+	g.room = 5
+	g.hp = 1
+	g.tre_rest()
+	expect("the lunchbox heals after a chapter boss", g.hp == 3)
+	was = g.bank
+	g.tre_rest()
+	expect("at full hearts it pays coins", g.hp == 3 and g.bank - was == 10)
+	drop(g)
+	# Worn treasures reach the run through the save; slots past the open ones are not used.
+	clear()
+	put(SAVE, "{\"treasure\":{\"have\":{\"bird\":2,\"key\":1},\"on\":[\"bird\",\"key\"]}}")
+	g = fresh()
+	g.begin_run()
+	expect("a run reads what is worn, up to the open slots", g.tre_lv == {Tre.BIRD: 2})
+	drop(g)
+	clear()
+
+
+## A run past the tutorial with these [treasure, level] worn and an empty field.
+func _tre_run(worn: Array) -> Node2D:
+	var g := fresh()
+	g.start({})
+	g.first = false
+	g.foes.clear()
+	g.portals.clear()
+	g.spawn_left = 0
+	g.p = Core.Pt.new(210, 600)
+	for w: Array in worn:
+		g.tre_lv[w[0]] = w[1]
+	return g
 
 
 ## A game in the middle of a run on this wave, with no enemies on the field. Bosses keep the old order (no deal).
@@ -3918,7 +4150,7 @@ func _hitch() -> void:
 		for c in part:
 			letters[c] = true
 	expect("every big glyph is its own job, once", glyphs.size() == letters.size() and glyphs.all(func(job: String) -> bool: return job.length() == 8))
-	var titles := ["강화 선택", "보물 하나 고르기", "보물 상자 하나 열기", "떠돌이 상인", "다시 일어날까요?", "잠시 멈춤", "탐험 종료", "이번 판 보너스", "점"]
+	var titles := ["강화 선택", "유물 하나 고르기", "보물 상자 하나 열기", "떠돌이 상인", "다시 일어날까요?", "잠시 멈춤", "탐험 종료", "이번 판 보너스", "점"]
 	expect("the fight's big titles are warmed", titles.all(func(t: String) -> bool:
 		return Array(t.replace(" ", "").split("")).all(func(c: String) -> bool: return letters.has(c))))
 	drop(g)

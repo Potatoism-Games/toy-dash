@@ -91,6 +91,7 @@ func start(kit := {}) -> void:
 	boon_aug = -1
 	relics = []
 	relic_due = false
+	tre_start()
 	time = 0
 	first = not kit.get("skip", false)
 	if kit.get("skip", false):
@@ -183,6 +184,7 @@ func next_wave() -> void:
 	mode = "play"
 	room += 1
 	wave_hurt = false
+	tre_wave()
 	if room % CHAPTER_WAVES == 1:
 		chapter_from = run_time
 		# The dash count of a new chapter's twist counts from its first wave.
@@ -555,6 +557,7 @@ func rest_now() -> void:
 		relic_due = room % CHAPTER_WAVES == 0
 	if boss:
 		chapter_clear()
+	tre_rest()
 	# A wave cleared without a scratch pays a little extra.
 	if not wave_hurt and not first:
 		clean_waves += 1
@@ -589,6 +592,179 @@ func rest_now() -> void:
 ## Clean waves in a row pay one more each, up to the cap.
 func clean_gold() -> int:
 	return CLEAN_GOLD + mini(clean_run - 1, CLEAN_STEPS)
+
+
+# Treasures (src/treasure.gd). With none worn tre_lv is empty and every call below changes nothing.
+# They draw no shared random numbers: pictures go through act() and add_fx().
+
+## The doll was used, a bubble is up, this wave's first hit has struck, the bird's clock, when this wave began.
+var tre_risen := false
+var tre_bubble := false
+var tre_struck := false
+var tre_tick := 0.0
+var tre_wave_at := 0.0
+
+
+func tre_start() -> void:
+	tre_lv = tre_worn()
+	tre_risen = false
+	tre_bubble = false
+	tre_struck = false
+	tre_tick = 0.0
+	tre_wave_at = 0.0
+
+
+## A new wave: the bubble comes back on its waves, the thunder waits for the first hit again.
+func tre_wave() -> void:
+	tre_struck = false
+	tre_wave_at = time
+	if tre(Treasure.BUBBLE) and (room - 1) % int(tre_value(Treasure.BUBBLE)) == 0:
+		if not tre_bubble:
+			act("ring", p.x, p.y, {"col": "#9fe6ff", "r": 46.0})
+		tre_bubble = true
+
+
+## The charge speed: the wheel on the last heart, the key in a wave's first seconds. 1.0 with neither.
+func tre_charge() -> float:
+	var k := 1.0
+	if tre(Treasure.WHEEL) and hp == 1:
+		k *= 1 + tre_value(Treasure.WHEEL) / 100
+	if tre(Treasure.KEY) and time - tre_wave_at < tre_value(Treasure.KEY):
+		k *= 2
+	return k
+
+
+## The wind-up bird fires a homing star on its clock while there is a foe to chase.
+func tre_step(dt: float) -> void:
+	if not tre(Treasure.BIRD) or mode != "play":
+		return
+	tre_tick += dt
+	if tre_tick >= tre_value(Treasure.BIRD) and foes.any(func(e: Foe) -> bool: return e.h > 0):
+		tre_tick = 0.0
+		shoot(1)
+		act("ring", p.x, p.y - 40, {"col": GOLD, "r": 22.0})
+		chime([1319, 1760], .03, .02)
+
+
+## A dash leaves: the bomb stays where it began.
+func tre_dash() -> void:
+	if tre(Treasure.BOMB):
+		_bomb("bomb", p.x, p.y, Treasure.BOMB_FUSE, tre_value(Treasure.BOMB), int(tre_value(Treasure.BOMB, true)))
+
+
+## A dash strikes a foe. The wave's first strike sends the thunder to the closest others.
+func tre_hit(e: Foe) -> void:
+	if not tre(Treasure.THUNDER) or tre_struck:
+		return
+	tre_struck = true
+	var close := foes.filter(func(o: Foe) -> bool: return o != e and o.h > 0 and span(o, e) < ARC_REACH * 1.5)
+	close.sort_custom(func(a: Foe, b: Foe) -> bool: return span(a, e) < span(b, e))
+	for o: Foe in close.slice(0, int(tre_value(Treasure.THUNDER))):
+		add_fx("bolt", e.x, e.y).to = Pt.new(o.x, o.y)
+		harm(o, int(tre_value(Treasure.THUNDER, true)), e)
+	act("ring", e.x, e.y, {"col": "#ffe066", "r": 60.0})
+	chime([1047, 1568, 2093], .03, .03)
+
+
+## A wall bounce puts charge back into the next dash.
+func tre_bounce() -> void:
+	if not tre(Treasure.SPRING) or charges >= slots():
+		return
+	refill += delay() * tre_value(Treasure.SPRING) / 100
+	charge_pulse = .1
+	if refill >= delay():
+		gain(0)
+
+
+## A landing after three or more foes struck in the dash shakes the floor.
+func tre_land() -> void:
+	if not tre(Treasure.HAMMER) or dash.contacts < Treasure.HAMMER_HITS:
+		return
+	var r := tre_value(Treasure.HAMMER)
+	for e in foes:
+		if e.h > 0 and span(p, e) < r + e.r:
+			harm(e, int(tre_value(Treasure.HAMMER, true)), p)
+	act("ring", p.x, p.y, {"col": "#ff9d7a", "r": r})
+	act("ring", p.x, p.y, {"col": "#fffbe6", "r": r * .6, "delay": .06})
+	act("dust", p.x, p.y)
+	shake = maxf(shake, 7)
+	beep(110, 45, .3, .08)
+
+
+## A crowned foe or a mini boss falls and bursts.
+func tre_pop(e: Foe) -> void:
+	if not tre(Treasure.ROCKET):
+		return
+	var r := tre_value(Treasure.ROCKET)
+	act("blast", e.x, e.y, {"r": r * .8})
+	act("ring", e.x, e.y, {"col": "#ff93ad", "r": r})
+	beep(150, 60, .2)
+	for o in foes:
+		if o != e and o.h > 0 and span(o, e) < r + o.r:
+			harm(o, int(tre_value(Treasure.ROCKET, true)), e)
+
+
+## A blow about to cost a heart. The bubble takes it instead and pops. True when it was taken.
+func tre_block() -> bool:
+	if not tre_bubble:
+		return false
+	tre_bubble = false
+	inv = .85
+	hp_time = 2
+	act("ring", p.x, p.y, {"col": "#9fe6ff", "r": 64.0})
+	act("ring", p.x, p.y, {"col": "#fffbe6", "r": 40.0, "delay": .05})
+	chime([1175, 880], .04, .03)
+	var n := int(tre_value(Treasure.BUBBLE, true))
+	if n:
+		for e in foes:
+			if e.h > 0 and span(p, e) < Treasure.BUBBLE_R + e.r:
+				harm(e, n, p)
+	note("%s  막았어요" % Treasure.LIST[Treasure.BUBBLE][1], "#9fe6ff")
+	return true
+
+
+## The last heart is gone. The doll stands the hero back up once a run. True when it did.
+func tre_rise() -> bool:
+	if not tre(Treasure.DOLL) or tre_risen:
+		return false
+	tre_risen = true
+	hp = mini(int(tre_value(Treasure.DOLL)), cap)
+	hp_time = 2
+	inv = tre_value(Treasure.DOLL, true)
+	shots = shots.filter(func(o: Shot) -> bool: return o.own)
+	impact(p.x, p.y, 4, GOLD)
+	act("ring", p.x, p.y, {"col": GOLD, "r": 90.0})
+	note("%s  다시 일어나요" % Treasure.LIST[Treasure.DOLL][1], GOLD)
+	chime([523, 659, 784, 1046], .06, .04)
+	return true
+
+
+## A wave is cleared: the magnet pulls in what is left, the lunchbox feeds the hero after a chapter boss.
+func tre_rest() -> void:
+	if tre(Treasure.MAGNET) and gems.size():
+		_item(p, 0, Pt.new(p.x, p.y))
+		items[-1].born = -1
+		collect()
+	if tre(Treasure.LUNCH) and boss and room % CHAPTER_WAVES == 0 and not first:
+		var n := int(tre_value(Treasure.LUNCH))
+		if hp < cap:
+			var had := hp
+			hp = mini(cap, hp + n)
+			hp_time = 2
+			note("%s  ♥ +%d" % [Treasure.LIST[Treasure.LUNCH][1], hp - had], "#ff8079")
+		else:
+			var coins := int(tre_value(Treasure.LUNCH, true))
+			pay(coins)
+			note("%s  +%d 코인" % [Treasure.LIST[Treasure.LUNCH][1], coins], GOLD)
+
+
+## A combo ends: the piggy bank pays part of it.
+func tre_combo(n: int) -> void:
+	if not tre(Treasure.PIG) or n < Treasure.PIG_FROM:
+		return
+	var coins := maxi(1, floori(n * tre_value(Treasure.PIG) / 100))
+	pay(coins)
+	note("%s  +%d 코인" % [Treasure.LIST[Treasure.PIG][1], coins], GOLD, "", 1.2)
 
 
 ## Count towards today's missions. Kinds that keep a best value pass top = true.
@@ -633,7 +809,7 @@ func pay(n: float) -> void:
 
 func gain(dt: float) -> void:
 	if (not dash or dt == 0) and charges < slots():
-		refill += dt
+		refill += dt * tre_charge()
 		if refill >= delay():
 			refill -= delay()
 			charges += 1
@@ -652,7 +828,7 @@ func chain(e: Foe) -> void:
 	if dash:
 		burst += 1
 	var from: int = combo.get("from", score) if n > 1 else score
-	combo = {"n": n, "left": WINDOW_TIME, "multi": burst if dash else 0, "from": from}
+	combo = {"n": n, "left": WINDOW_TIME + tre_value(Treasure.RATTLE), "multi": burst if dash else 0, "from": from}
 	record = maxi(n, record)
 	if engine_stars() and n % engine_step() == 0:
 		shoot(engine_stars(), false, base_damage())
@@ -697,6 +873,8 @@ func _badge_position(e: Foe, angle: float, n: int) -> Pt:
 
 ## Close the combo and, if it was a good one, show what it earned.
 func end_combo() -> void:
+	if combo.size():
+		tre_combo(combo.n)
 	if combo.size() and combo.n >= COMBO_SUM:
 		combo_sum = {"n": combo.n, "gain": score - combo.from, "t": 1.4}
 		sum_best = maxi(sum_best, combo_sum.gain)
@@ -833,7 +1011,7 @@ func collect(a: Pt = null, d := 0.0) -> void:
 		popup = add_fx("xp", p.x, p.y)
 		popup.vy = -65
 	popup.amount += 4 * n
-	xp += n * (1 + TALENT_XP * talent("xp")) * (1 + BOON_XP_MORE if boon() == BOON_XP else 1.0) * (2.0 if relic(RELIC_LOW) and hp < cap else 1.0)
+	xp += n * (1 + TALENT_XP * talent("xp")) * (1 + BOON_XP_MORE if boon() == BOON_XP else 1.0) * (2.0 if relic(RELIC_LOW) and hp < cap else 1.0) * (1 + tre_value(Treasure.MAGNET) / 100)
 	streak = (streak + 1) % 8 if time - last_chirp < .28 else 0
 	last_chirp = time
 	sample("item_gem_01", .076, 1.06 + .085 * streak, .035, "pickup")
@@ -1165,7 +1343,7 @@ func take_relic(i: int) -> void:
 	elif i == RELIC_BEAT:
 		charges = mini(charges, slots())
 	var info: Array = RELIC_INFO[i]
-	note("보물  %s" % info[0], GOLD, info[1], 2.2)
+	note("유물  %s" % info[0], GOLD, info[1], 2.2)
 	sample("reveal", .6, 1.25)
 	chime([523, 784, 1047, 1568], .06, .04)
 	if stock:
@@ -1248,6 +1426,8 @@ func hurt(moving: bool, why := "알 수 없는 공격", src: Pt = null, poison :
 		chime([880, 1175], .04, .025)
 	if moving or phase > 0 or inv > 0 or hp <= 0:
 		return
+	if tre_block():
+		return
 	hp -= 1
 	buzz(70)
 	wave_hurt = true
@@ -1271,6 +1451,8 @@ func hurt(moving: bool, why := "알 수 없는 공격", src: Pt = null, poison :
 		note("물웅덩이  −1", "#dda0ff")
 	if hp == 1:
 		note("마지막 하트", RED)
+	if not hp and tre_rise():
+		return
 	if not hp:
 		demise = {"x": p.x, "y": p.y, "src": Pt.new(src.x, src.y) if src else null, "why": why, "t": ui_time}
 		mode = "dying"
@@ -1418,6 +1600,8 @@ func harm(e: Foe, n: int, source: Pt, direct := false) -> void:
 		_split_up(e)
 	if e.elite and e.rank == 4:
 		_embers(e)
+	if e.elite or e.mini:
+		tre_pop(e)
 	var big := e.type == 4 or e.mini
 	var speed := 260.0 if big else 470.0 + 30 * mini(5, burst)
 	if corpses.size() < 8:
@@ -3071,6 +3255,7 @@ func update(dt: float) -> void:
 	if not hp:
 		return
 	_hero_step(dt)
+	tre_step(dt)
 	foes = foes.filter(func(e: Foe) -> bool: return e.h > 0)
 	if mode == "play" and not dash:
 		var over := foes.is_empty() and portals.is_empty() and not spawn_left
@@ -3147,6 +3332,7 @@ func _contact(seg: Seg) -> void:
 	hero_hit(e)
 	if levels[5] and dash.contacts == 1:
 		_slam(e)
+	tre_hit(e)
 	if levels[17] and not dash.split:
 		_split(e, seg)
 	if evo(3) and levels[15] and e.h > 0:
@@ -3194,6 +3380,8 @@ func _bounce(seg: Seg) -> void:
 		bump(p.x - seg.nx * 18, p.y - seg.ny * 18, seg.nx, seg.ny, dash.contacts + 1, "shield" if seg.kind == "shield" else "wall")
 		kick(-seg.nx, -seg.ny, 3)
 		haptic(7)
+	if seg.wall:
+		tre_bounce()
 	if levels[3] and seg.wall:
 		shoot(ceili(levels[3] / 2.0) * (2 if evo(1) else 1), true)
 	if armed and hero == 0 and not seg.exit:
@@ -3236,6 +3424,7 @@ func _land() -> void:
 		var wave := add_fx("ring", p.x, p.y)
 		wave.col = GOLD
 		wave.r = area()
+	tre_land()
 	collect()
 	finish_dash()
 	if dash.crowned >= 2:
@@ -3863,6 +4052,7 @@ func touch_up(id: int, at: Pt) -> void:
 	dash = Dash.new()
 	dash.path = [route[0]]
 	swipes += 1
+	tre_dash()
 	if relic(RELIC_BEAT) and swipes % RELIC_BEAT_EVERY == 0:
 		charges += 1
 		charge_pulse = .16

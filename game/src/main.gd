@@ -147,6 +147,7 @@ func _go_back() -> void:
 		"pause": _resume()
 		"shop": _cancel_buy() if buying >= 0 else close_shop()
 		"capsule": capsule_back()
+		"treasure": treasure_back()
 		"title": title_back()
 		"profile", "workshop": go_home()
 		"board": close_board()
@@ -190,7 +191,7 @@ const FIGHT_MODES := ["play", "rest", "pick", "dying", "revive", "pause", "lost"
 ## In the rest it first lets go of what the fight is done with (art.gd release_for), and back in the lobby of the run's.
 ## Text the fight and its pick screens draw big. A new distance field glyph takes about 2 ms on a PC.
 ## On a phone the level up, chest, merchant, revive, boon and pause titles are big too (over 25 px at sharp 2.6).
-const BIG_GLYPHS := ["01234", "56789", "COMB", "WAVE", "연타킬", "강화선택", "보물하나", "고르기", "상자열", "떠돌이인",
+const BIG_GLYPHS := ["01234", "56789", "COMB", "WAVE", "연타킬", "강화선택", "유물하나", "고르기", "상자열", "떠돌이인",
 	"다시일어날까요?", "잠멈춤", "탐험종료", "번판보너스", "점", " ,"]
 
 
@@ -437,6 +438,7 @@ func paint() -> void:
 		"missions": missions_ui()
 		"shop": shop_ui()
 		"capsule": capsule_ui()
+		"treasure": treasure_ui()
 		"title": title_ui()
 		"profile": profile_ui()
 		"workshop": workshop_ui()
@@ -1745,6 +1747,7 @@ func _fight(guide: Array[Seg]) -> void:
 		else:
 			_draw_hero(aim, col)
 	rail_upto(INF)
+	draw_treasure()
 	if drag and drag.lock:
 		_easy_mark(drag.lock)
 	for e in foes:

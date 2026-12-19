@@ -238,27 +238,30 @@ func home_ui() -> void:
 	_profile_switch()
 	# Every menu is one tab in the row along the bottom. A dot marks something new or waiting inside.
 	home_tab(1, "상점", open_shop, _tab_icon.bind("bag"), null, unseen(shop_keys(0) + shop_keys(1), shop_seen))
-	home_tab(3, "오늘의 도전", open_daily, _tab_icon.bind("calendar"), null, not daily_paid)
-	home_tab(4, "랭킹", open_board, _tab_icon.bind("rank"))
+	_treasure_switch()
+	home_tab(4, "오늘의 도전", open_daily, _tab_icon.bind("calendar"), null, not daily_paid)
+	home_tab(5, "랭킹", open_board, _tab_icon.bind("rank"))
 	not_stored(812)
 
 
-## One tab of the lobby's bottom row: slot 0-4 from the left, a picture drawn around (0, 0), and its name under it.
-## Slot 1 keeps the old shop button's spot (x 92-168, y 750-814).
+## One tab of the lobby's bottom row: slot 0-5 from the left, a picture drawn around (0, 0), and its name under it.
+## Six slots of 64; slot 1 (x 75-139) still holds the old shop button's tap at (110, 760).
 const TAB_Y := 750.0
+const TAB_X := 6.0
+const TAB_W := 64.0
 func home_tab(i: int, label: String, go: Callable, art: Callable, edge: Variant = null, dot := false) -> void:
-	var x := 12.0 + i * 80
-	var held := down(x, TAB_Y, 76, 64)
-	panel_box(x, TAB_Y, 76, 64, 16, "#ffffff3d" if held else "#0d1f23cc", edge if edge else "#ffffff38", 2.0 if edge else 1.5)
+	var x := TAB_X + i * (TAB_W + 5)
+	var held := down(x, TAB_Y, TAB_W, 64)
+	panel_box(x, TAB_Y, TAB_W, 64, 16, "#ffffff3d" if held else "#0d1f23cc", edge if edge else "#ffffff38", 2.0 if edge else 1.5)
 	pen.save()
-	pen.translate(x + 38, TAB_Y + 25)
+	pen.translate(x + TAB_W / 2, TAB_Y + 25)
 	art.call()
 	pen.restore()
-	fit(label, x + 38, TAB_Y + 50, 14, 68, WHITE, "center")
+	fit(label, x + TAB_W / 2, TAB_Y + 50, 14, TAB_W - 6, WHITE, "center")
 	if dot:
-		new_dot(x + 69, TAB_Y + 7)
+		new_dot(x + TAB_W - 7, TAB_Y + 7)
 	pen.restore()
-	button(x, TAB_Y, 76, 64, go)
+	button(x, TAB_Y, TAB_W, 64, go)
 
 
 func _tab_icon(id: Variant) -> void:
@@ -680,8 +683,9 @@ func ready_ui() -> void:
 	_gear_hero_card(19 + 2 * 129, 376)
 	var cost := _gear_total()
 	var warn := gear_note if gear_note else "시작까지 %d 코인 부족해요" % (cost - bank) if cost > bank else ""
-	fit(warn, 210, 512, 16, 380, GEAR_RED, "center")
-	unit(CAST[hero][1], 210, 572, 150)
+	_tre_ready_row(494)
+	fit(warn, 210, 570, 16, 380, GEAR_RED, "center")
+	unit(CAST[hero][1], 210, 634, 116)
 	icon_button(50, 690, "play", begin_run, "출발" + ("   %d 코인" % cost if cost else ""), 320, bank >= cost)
 
 
@@ -2256,6 +2260,464 @@ func _cap_ten(show: Dictionary, t: float) -> void:
 	pill(110, 760, 200, 46, "확인", cap_done)
 
 
+# Treasures (보물, src/treasure.gd): kept for good, worn in a few slots, drawn with coins or diamonds, given for stars.
+# Their art drops in as one sheet, art/ui/treasure/icons.webp: 8 across, 192 px cells, cell = index in Treasure.LIST
+# (release/보물_작업지시서.md). Until it is there each has a stand-in from the toy icon sheet.
+
+## "" the collection, "draw" the draw, "odds" the odds, "gifts" the star gifts.
+var tre_panel := ""
+var tre_pick := -1
+var tre_from := "home"
+var tre_note := ""
+var tre_bad := false
+## The last draw on screen: when it began and what came out.
+var tre_show := {}
+var tre_at := -9.0
+var tre_sheet: Texture2D
+var tre_sheet_read := false
+## The draw's own random source. The fight's rnd is never used for a draw.
+var tre_rng := RandomNumberGenerator.new()
+const TRE_GUARD := .35
+const TRE_SHEET := "res://art/ui/treasure/icons.webp"
+
+
+func open_treasure(from := "home") -> void:
+	sample("bookFlip1", .15)
+	buttons = []
+	tre_from = from
+	tre_panel = ""
+	tre_note = ""
+	tre_show = {}
+	if tre_pick < 0 and tre_on.size():
+		tre_pick = tre_on[0]
+	mode = "treasure"
+
+
+func close_treasure() -> void:
+	buttons = []
+	tre_panel = ""
+	tre_show = {}
+	if tre_from == "ready":
+		go_ready()
+	else:
+		go_home()
+
+
+## Back closes an open panel first.
+func treasure_back() -> void:
+	if tre_panel:
+		_tre_panel("")
+	else:
+		close_treasure()
+
+
+func _tre_panel(which: String) -> void:
+	buttons = []
+	tre_panel = which
+	tre_note = ""
+	if which != "draw":
+		tre_show = {}
+	sample("bookFlip1", .12)
+
+
+## A treasure's picture centred on (x, y), size across: its cell of the treasure sheet when it is there,
+## else a toy icon or prop.
+func tre_icon(i: int, x: float, y: float, size: float) -> void:
+	if not tre_sheet_read:
+		tre_sheet_read = true
+		tre_sheet = load(TRE_SHEET) if ResourceLoader.exists(TRE_SHEET) else null
+	if tre_sheet:
+		var cell := tre_sheet.get_width() / 8.0
+		@warning_ignore("integer_division")
+		pen.part(tre_sheet, Rect2(i % 8 * cell, i / 8 * cell, cell, cell), x - size / 2, y - size / 2, size, size)
+		return
+	var cell: Variant = Treasure.LIST[i][6]
+	if cell is String:
+		prop(cell, int(ui_time * 8) % 8, x, y + size * .42, size / 40)
+		return
+	if icon_sheet == null:
+		icon_sheet = load("res://art/ui/icons.webp")
+	var edge := icon_sheet.get_width() / 8.0
+	toon("ui/icons")
+	@warning_ignore("integer_division")
+	pen.part(icon_sheet, Rect2(int(cell) % 8 * edge, int(cell) / 8 * edge, edge, edge), x - size / 2, y - size / 2, size, size)
+	pen.shader(RID())
+
+
+func tre_level(i: int) -> int:
+	return Treasure.level(tre_have[i])
+
+
+## The first star gift that can be taken now, or -1.
+func tre_gift_ready() -> int:
+	var got := stars_lit()
+	for k in Treasure.GIFTS.size():
+		var g: Array = Treasure.GIFTS[k]
+		if got >= g[0] and not tre_gifts.has(g[0]):
+			return k
+	return -1
+
+
+## One copy of treasure i: a new one, a level up, or past the top, coins. Returns what happened.
+func tre_gain(i: int) -> Dictionary:
+	var grade: int = Treasure.LIST[i][2]
+	var r := {"i": i, "grade": grade, "new": tre_have[i] == 0, "from": tre_level(i), "to": 0, "coins": 0}
+	if tre_have[i] >= Treasure.LEVEL_AT[-1]:
+		r.coins = Treasure.SPARE_COINS[grade]
+		bank += r.coins
+	else:
+		tre_have[i] += 1
+	r.to = tre_level(i)
+	# The first treasure ever goes straight into the open slot.
+	if r.new and tre_on.size() < tre_slots():
+		tre_on.append(i)
+	return r
+
+
+func claim_gift(k: int) -> void:
+	var g: Array = Treasure.GIFTS[k]
+	if stars_lit() < g[0] or tre_gifts.has(g[0]) or ui_time - tre_at < TRE_GUARD:
+		return
+	tre_at = ui_time
+	tre_gifts.append(g[0])
+	var r := tre_gain(g[1])
+	save()
+	tre_pick = g[1]
+	tre_note = "%s  %s" % [Treasure.LIST[g[1]][1], "획득" if r.new else "Lv.%d" % r.to if r.to > r.from else "+%d 코인" % r.coins]
+	tre_bad = false
+	chime([523, 659, 784, 1046], .061, .034)
+
+
+## n draws, paid in coins or diamonds. Paid and saved before anything shows, so closing the game loses nothing.
+func draw_treasures(n: int, coins: bool) -> Array:
+	if ui_time - tre_at < TRE_GUARD:
+		return []
+	var cost: int = (Treasure.COIN_TEN if n >= 10 else Treasure.COIN_ONE) if coins else (Treasure.DIA_TEN if n >= 10 else Treasure.DIA_ONE)
+	var have := bank if coins else dia
+	if have < cost:
+		tre_note = "코인이 %d 모자라요" % (cost - have) if coins else "다이아가 %d개 모자라요" % (cost - have)
+		tre_bad = true
+		sample("error_001", .105, 1.08)
+		return []
+	tre_at = ui_time
+	if coins:
+		bank -= cost
+	else:
+		dia -= cost
+	var out := []
+	for k in n:
+		var i := Treasure.roll(tre_rng, tre_pity)
+		tre_draws += 1
+		tre_pity = 0 if Treasure.LIST[i][2] == 2 else tre_pity + 1
+		out.append(tre_gain(i))
+	save()
+	tre_show = {"t0": ui_time, "list": out}
+	tre_note = ""
+	tre_bad = false
+	tre_pick = out[0].i
+	sample("handleCoins", .16)
+	chime([523, 659, 784, 1046] if out.any(func(r: Dictionary) -> bool: return r.grade == 2) else [659, 880], .061, .034)
+	return out
+
+
+func equip_treasure(i: int) -> void:
+	if ui_time - tre_at < TRE_GUARD:
+		return
+	tre_at = ui_time
+	if tre_on.has(i):
+		tre_on.erase(i)
+		tre_note = "%s  해제" % Treasure.LIST[i][1]
+	elif tre_on.size() >= tre_slots():
+		tre_note = "칸이 가득해요. 하나를 빼요"
+		tre_bad = true
+		sample("error_001", .105, 1.08)
+		return
+	else:
+		tre_on.append(i)
+		tre_note = "%s  장착" % Treasure.LIST[i][1]
+	tre_bad = false
+	save()
+	chime([659, 880], .061, .034)
+
+
+## A worn slot shows its treasure below.
+func _tre_slot_tap(s: int) -> void:
+	if s < tre_on.size() and s < tre_slots():
+		_tre_pick(tre_on[s])
+
+
+func _tre_pick(i: int) -> void:
+	tre_pick = i
+	tre_note = ""
+	sample("bookFlip1", .1, 1.1)
+
+
+## The lobby tab. Gold while a coin draw is affordable; a dot while a star gift waits.
+func _treasure_switch() -> void:
+	home_tab(3, "보물", open_treasure.bind("home"), _tab_icon.bind("chest"), GOLD if bank >= Treasure.COIN_ONE else null, tre_gift_ready() >= 0)
+
+
+## One wearing slot: the treasure worn there, an open slot, or a lock with the stars it needs.
+func _tre_slot(s: int, x: float, y: float, w: float, h: float, go: Callable) -> void:
+	var open := s < tre_slots()
+	var i: int = tre_on[s] if s < tre_on.size() and open else -1
+	var held := down(x, y, w, h)
+	var ink: String = Capsule.GRADE_INK[Treasure.LIST[i][2]] if i >= 0 else "#ffffff30"
+	panel_box(x, y, w, h, 14, "#ffffff30" if held else "#0d1f23a6", ink, 2.0 if i >= 0 else 1.5)
+	var size := minf(h - 14, 44)
+	if i >= 0:
+		tre_icon(i, x + 10 + size / 2, y + h / 2, size)
+		fit(Treasure.LIST[i][1], x + 18 + size, y + h / 2 - 9, 14, w - size - 24, WHITE)
+		pen.text("Lv.%d" % tre_level(i), x + 18 + size, y + h / 2 + 11, 13, GOLD, "left")
+	elif open:
+		pen.text("빈 칸", x + w / 2, y + h / 2, 15, "#b9cfc6")
+	else:
+		pen.save()
+		pen.translate(x + 22, y + h / 2)
+		pen.scale(.42, .42)
+		icon("lock", 0, 0, CREAM)
+		pen.restore()
+		pen.save()
+		pen.translate(x + 50, y + h / 2)
+		star(0, 0, 7, 0, GOLD, "#7a4c14")
+		pen.restore()
+		pen.text(str(Treasure.SLOT_STARS[s]), x + 61, y + h / 2, 15, CREAM, "left")
+	pen.restore()
+	button(x, y, w, h, go)
+
+
+## A treasure in the collection: picture, name and level; dim until it is found.
+func _tre_card(i: int, x: float, y: float, w: float, h: float) -> void:
+	var lv := tre_level(i)
+	var grade: int = Treasure.LIST[i][2]
+	var ink: String = Capsule.GRADE_INK[grade]
+	var held := down(x, y, w, h)
+	var on := tre_pick == i
+	panel_box(x, y, w, h, 14, "#ffffff3d" if held or on else "#0d1f23a6", ink if lv else "#ffffff22", 2.5 if on else 1.5 if lv else 1.0)
+	pen.alpha = 1.0 if lv else .35
+	tre_icon(i, x + w / 2, y + 36, 50)
+	pen.alpha = 1
+	fit(Treasure.LIST[i][1], x + w / 2, y + h - 30, 14, w - 10, WHITE if lv else "#b9cfc6", "center")
+	if lv:
+		for k in Treasure.LEVEL_AT.size():
+			pen.disc(x + w / 2 + (k - 2) * 11, y + h - 12, 3.5, GOLD if k < lv else "#35544b")
+	else:
+		pen.text("미획득", x + w / 2, y + h - 12, 12, "#8fa89f")
+	if tre_on.has(i):
+		pen.box(x + w - 40, y + 6, 34, 18, 9, ICE)
+		pen.text("장착", x + w - 23, y + 15, 11, "#12352c")
+	pen.restore()
+	button(x, y, w, h, _tre_pick.bind(i))
+
+
+## The chosen treasure: what it does now and at the next level, and the button to wear or take it off.
+func _tre_detail(y: float) -> void:
+	panel_box(19, y, 382, 90, 16, "#0d1f23cc", "#ffffff22")
+	if tre_pick < 0:
+		pen.text("보물을 눌러 보세요", 210, y + 45, 16, CREAM)
+		return
+	var i := tre_pick
+	var lv := tre_level(i)
+	var grade: int = Treasure.LIST[i][2]
+	tre_icon(i, 58, y + 45, 60)
+	var name: String = Treasure.LIST[i][1]
+	pen.text(name, 98, y + 19, 19, WHITE, "left")
+	var tag := "%s  %s" % [Treasure.GRADES[grade], Treasure.LIST[i][3]]
+	pen.text(tag, 98 + pen.measure(name, 19) + 10, y + 20, 13, Capsule.GRADE_INK[grade], "left")
+	var said := ("Lv.%d  " % lv if lv else "Lv.1  ") + Treasure.line(i, maxi(1, lv))
+	# A long line breaks at its double space, so the numbers keep their size.
+	var cut := said.find("  ", 6)
+	if pen.measure(said, 14) > 200 and cut > 0:
+		fit(said.left(cut), 98, y + 42, 14, 200, "#e4efe8")
+		fit(said.substr(cut + 2), 98, y + 60, 14, 200, "#e4efe8")
+	else:
+		fit(said, 98, y + 46, 14, 200, "#e4efe8")
+	var next := ""
+	if lv >= Treasure.LEVEL_AT.size():
+		next = "최고 레벨"
+	elif lv:
+		next = "다음 Lv.%d  %d개 더" % [lv + 1, Treasure.to_next(tre_have[i])]
+	else:
+		next = "뽑기나 별 보상에서 나와요"
+	fit(next, 98, y + 79, 13, 200, ICE if lv else "#b9cfc6")
+	if lv:
+		var worn := tre_on.has(i)
+		pill(310, y + 21, 80, 48, "해제" if worn else "장착", equip_treasure.bind(i), not worn)
+
+
+func treasure_ui() -> void:
+	menu_back(true)
+	back_button(close_treasure)
+	coin_text(74, 39)
+	pen.text("보물", 210, 96, 36, WHITE)
+	pen.text("장착하면 모든 판에 적용돼요", 210, 130, 15, CREAM)
+	for s in Treasure.SLOT_STARS.size():
+		var x := 19.0 + s * 129
+		_tre_slot(s, x, 150, 124, 64, _tre_slot_tap.bind(s))
+	for i in Treasure.count():
+		@warning_ignore("integer_division")
+		_tre_card(i, 19 + i % 4 * 96.0, 228 + i / 4 * 102.0, 90, 96)
+	_tre_detail(642)
+	if tre_note:
+		fit(tre_note, 210, 744, 15, 380, GEAR_RED if tre_bad else GOLD, "center")
+	icon_button(19, 756, "chest", _tre_panel.bind("draw"), "보물 뽑기", 236, true)
+	icon_button(265, 758, "gift", _tre_panel.bind("gifts"), "별 보상", 136, false, true, tre_gift_ready() >= 0)
+	if tre_gift_ready() >= 0:
+		new_dot(394, 764)
+	not_stored(812)
+	match tre_panel:
+		"draw":
+			_tre_draw_panel()
+		"odds":
+			_tre_odds_panel()
+		"gifts":
+			_tre_gift_panel()
+
+
+func _tre_buy(x: float, y: float, w: float, title: String, n: int, coins: bool) -> void:
+	var cost: int = (Treasure.COIN_TEN if n >= 10 else Treasure.COIN_ONE) if coins else (Treasure.DIA_TEN if n >= 10 else Treasure.DIA_ONE)
+	var can := (bank if coins else dia) >= cost
+	var h := 60.0
+	var held := down(x, y, w, h)
+	pen.box(x, y, w, h, 12, ("#edac54" if held else "#ffcb70") if can else "#41675b" if held else "#294940")
+	pen.text(title, x + w / 2, y + 20, 18, "#26221c" if can else WHITE)
+	var t := str(cost)
+	var tw := pen.measure(t, 17) + 24
+	if coins:
+		pen.save()
+		pen.translate(x + w / 2 - tw / 2 + 9, y + 42)
+		pen.scale(.36, .36)
+		icon("gold", 0, 0, GOLD)
+		pen.restore()
+	else:
+		dia_icon(x + w / 2 - tw / 2 + 9, y + 42, 8)
+	pen.text(t, x + w / 2 - tw / 2 + 24, y + 42, 17, "#26221c" if can else (GOLD if coins else DIA_INK), "left")
+	pen.restore()
+	button(x, y, w, h, draw_treasures.bind(n, coins), "buy")
+
+
+func _tre_draw_panel() -> void:
+	buttons = []
+	pen.rect(0, 0, W, H, "#0a1415e6")
+	pen.box(20, 60, 380, 720, 18, "#1d3d35")
+	pen.text("보물 뽑기", 210, 100, 28, WHITE)
+	coin_text(46, 136)
+	pen.text("%s %s%%   %s %s%%   %s %s%%" % [Treasure.GRADES[0], num(Treasure.grade_percent(0)), Treasure.GRADES[1], num(Treasure.grade_percent(1)), Treasure.GRADES[2], num(Treasure.grade_percent(2))], 210, 170, 15, CREAM)
+	pen.text("전설 확정까지 %d번" % (Treasure.PITY - tre_pity), 210, 194, 15, GOLD)
+	_tre_buy(36, 214, 168, "1번 뽑기", 1, true)
+	_tre_buy(216, 214, 168, "10번 뽑기", 10, true)
+	_tre_buy(36, 284, 168, "1번 뽑기", 1, false)
+	_tre_buy(216, 284, 168, "10번 뽑기", 10, false)
+	var list: Array = tre_show.get("list", [])
+	if list.is_empty():
+		pen.save()
+		pen.translate(210, 440 + sin(ui_time * 2.4) * 4)
+		pen.scale(2.2, 2.2)
+		icon("chest", 0, 0, CREAM)
+		pen.restore()
+		pen.text("같은 보물이 또 나오면 레벨이 올라요", 210, 540, 15, CREAM)
+		pen.text("최고 레벨 뒤에는 코인으로 바뀌어요", 210, 564, 15, CREAM)
+	else:
+		var t: float = ui_time - tre_show.t0
+		var ten := list.size() > 1
+		for k in list.size():
+			var r: Dictionary = list[k]
+			@warning_ignore("integer_division")
+			var at := Vector2(210, 450) if not ten else Vector2(68 + k % 5 * 71, 392 + k / 5 * 118)
+			var u := clampf((t - k * .07) / .22, 0, 1)
+			var size := (110.0 if not ten else 54.0) * (.6 + .4 * (1 - pow(1 - u, 3)))
+			pen.alpha = u
+			var ink: String = Capsule.GRADE_INK[r.grade]
+			pen.disc(at.x, at.y, size * .62, ink + "33")
+			pen.ring(at.x, at.y, size * .62, ink, 2)
+			tre_icon(r.i, at.x, at.y, size)
+			var label := "새 보물" if r.new else "Lv.%d → %d" % [r.from, r.to] if r.to > r.from else "+%d 코인" % r.coins if r.coins else "Lv.%d +1개" % r.to
+			if ten:
+				fit(Treasure.LIST[r.i][1], at.x, at.y + 44, 13, 68, WHITE, "center")
+				fit(label, at.x, at.y + 62, 12, 68, GOLD if r.new else ICE, "center")
+			else:
+				pen.text(Treasure.LIST[r.i][1], 210, 540, 22, WHITE)
+				pen.text(Treasure.GRADES[r.grade], 210, 568, 15, ink)
+				pen.text(label, 210, 594, 17, GOLD if r.new else ICE)
+			pen.alpha = 1
+	if tre_note:
+		fit(tre_note, 210, 640, 15, 340, GEAR_RED if tre_bad else GOLD, "center")
+	icon_button(36, 660, "odds", _tre_panel.bind("odds"), "확률 보기", 348)
+	pill(110, 718, 200, 48, "닫기", _tre_panel.bind(""), false)
+
+
+## Every treasure and its chance, the pity rule and what a copy past the top turns into. One tap before any draw.
+func _tre_odds_panel() -> void:
+	buttons = []
+	pen.rect(0, 0, W, H, "#0a1415e6")
+	pen.box(20, 40, 380, 760, 18, "#1d3d35")
+	pen.text("보물 확률", 210, 76, 26, WHITE)
+	pen.text("한 번 뽑을 때마다 같은 확률이에요", 210, 106, 14, CREAM)
+	for i in Treasure.count():
+		var o: Array = Treasure.LIST[i]
+		var y := 140.0 + i * 31
+		tre_icon(i, 54, y, 26)
+		pen.text(o[1], 76, y, 16, WHITE, "left")
+		pen.text(Treasure.GRADES[o[2]], 262, y, 14, Capsule.GRADE_INK[o[2]])
+		pen.text("%s%%" % num(Treasure.percent(i)), 372, y, 16, GOLD, "right")
+	pen.text("%s %s%%   %s %s%%   %s %s%%" % [Treasure.GRADES[0], num(Treasure.grade_percent(0)), Treasure.GRADES[1], num(Treasure.grade_percent(1)), Treasure.GRADES[2], num(Treasure.grade_percent(2))], 210, 584, 15, CREAM)
+	pen.text("%d번 안에 전설이 없으면" % Treasure.PITY, 210, 614, 15, GOLD)
+	pen.text("%d번째는 전설 확정, 전설 넷 각 %s%%" % [Treasure.PITY, num(Treasure.percent(Treasure.HAMMER, true))], 210, 636, 15, GOLD)
+	pen.text("최고 레벨 보물이 또 나오면 코인", 210, 668, 15, CREAM)
+	pen.text("일반 %d   에픽 %d   전설 %d 코인" % [Treasure.SPARE_COINS[0], Treasure.SPARE_COINS[1], Treasure.SPARE_COINS[2]], 210, 690, 14, GOLD)
+	pill(110, 718, 200, 52, "닫기", _tre_panel.bind("draw"), false)
+
+
+## Gifts for chapter stars, and the slots that open with them.
+func _tre_gift_panel() -> void:
+	buttons = []
+	var got := stars_lit()
+	pen.rect(0, 0, W, H, "#0a1415e6")
+	pen.box(20, 60, 380, 720, 18, "#1d3d35")
+	pen.text("별 보상", 210, 100, 28, WHITE)
+	star(170, 136, 9, 0, GOLD, "#7a4c14")
+	pen.text("모은 별 %d개" % got, 184, 137, 16, CREAM, "left")
+	for k in Treasure.GIFTS.size():
+		var g: Array = Treasure.GIFTS[k]
+		var y := 160.0 + k * 74
+		var taken: bool = tre_gifts.has(g[0])
+		var ready: bool = got >= g[0] and not taken
+		panel_box(36, y, 348, 64, 14, "#0d1f23a6", GOLD if ready else "#ffffff22", 2.0 if ready else 1.0)
+		star(62, y + 32, 10, 0, GOLD if got >= g[0] else "#35544b", "#7a4c14")
+		pen.text(str(g[0]), 80, y + 33, 16, WHITE, "left")
+		tre_icon(g[1], 132, y + 32, 44)
+		fit(Treasure.LIST[g[1]][1], 162, y + 24, 16, 120, WHITE)
+		pen.text(Treasure.GRADES[Treasure.LIST[g[1]][2]], 162, y + 44, 12, Capsule.GRADE_INK[Treasure.LIST[g[1]][2]], "left")
+		if ready:
+			pill(296, y + 10, 78, 44, "받기", claim_gift.bind(k))
+		else:
+			pen.text("받음" if taken else "별 %d개 더" % (g[0] - got), 335, y + 32, 15, ICE if taken else "#b9cfc6")
+	var slots := []
+	for s in range(1, Treasure.SLOT_STARS.size()):
+		slots.append("별 %d개  %d번째 칸" % [Treasure.SLOT_STARS[s], s + 1])
+	fit("   ".join(slots), 210, 620, 15, 340, ICE, "center")
+	if tre_note:
+		fit(tre_note, 210, 650, 15, 340, GOLD, "center")
+	pill(110, 700, 200, 52, "닫기", _tre_panel.bind(""), false)
+
+
+## The ready screen's row: the treasures going on this run. Tapping it opens the treasures.
+func _tre_ready_row(y: float) -> void:
+	pen.text("보물", 36, y + 26, 17, WHITE, "left")
+	for s in Treasure.SLOT_STARS.size():
+		_tre_slot(s, 86 + s * 106.0, y, 100, 52, open_treasure.bind("ready"))
+
+
+## Over the fight: the bubble round the hero while it is up.
+func draw_treasure() -> void:
+	if not tre_bubble or hp <= 0:
+		return
+	var wob := sin(ui_time * 4) * 1.5
+	pen.disc(p.x, p.y - 26, 44 + wob, "#9fe6ff1f")
+	pen.ring(p.x, p.y - 26, 44 + wob, "#cff4ffb0", 2.5)
+	pen.disc(p.x - 16, p.y - 46, 6, "#ffffff8c")
+
+
 # Leaderboard
 
 func open_board() -> void:
@@ -2680,11 +3142,11 @@ func _result() -> void:
 		_mastery_result(flow[3] + dy)
 	# A long column pushes the buttons below down a little.
 	var low := clampf(end + dy - 554, 0, 48)
-	# Evolutions, this run's relics and its chapter twists share one line: the evolution names, or else 보물 (or the
+	# Evolutions, this run's relics and its chapter twists share one line: the evolution names, or else 유물 (or the
 	# twist names when there is nothing else), then the relic icons, then the twist icons.
 	if kept:
 		var ty := end - 12 + dy
-		var label := "진화  " + "   ".join(evolved.map(func(i: int) -> String: return EVOLVE[i][2])) if evolved.size() else "보물" if relics.size() else "  ".join(seen.map(func(i: int) -> String: return TWISTS[i][1]))
+		var label := "진화  " + "   ".join(evolved.map(func(i: int) -> String: return EVOLVE[i][2])) if evolved.size() else "유물" if relics.size() else "  ".join(seen.map(func(i: int) -> String: return TWISTS[i][1]))
 		# A long run packs its badges closer and smaller.
 		var step := minf(22.0, 300.0 / maxf(1, relics.size() + seen.size()))
 		var r := minf(10.0, step / 2 - .5)
@@ -3105,13 +3567,13 @@ func _relic_card(i: int, x: float, y: float, held: bool) -> void:
 		fit(lines[1], x + 86, y + 172, 14, 148, CARD_TEXT, "center")
 	if info[2]:
 		fit(info[2], x + 86, y + 201, 13, 120, GEAR_RED, "center")
-	_card_tag("보물", x, y, ink)
+	_card_tag("유물", x, y, ink)
 
 
 ## After a chapter boss: three relic cards over the frozen field.
 func _relic_ui(t: float) -> void:
 	pen.text("챕터 %d 돌파" % chapter_of(room), 210, 138, 17, GOLD)
-	pen.text("보물 하나 고르기", 210, 170, 30, WHITE)
+	pen.text("유물 하나 고르기", 210, 170, 30, WHITE)
 	for i in choices.size():
 		var k: int = choices[i]
 		var at := card_spot(i, choices.size())
