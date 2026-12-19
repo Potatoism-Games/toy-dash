@@ -640,11 +640,13 @@ func open(kind: String) -> void:
 		else:
 			_rate(column)
 	whole.add_child(body)
-	# A tap on the veil outside the panel closes it, except while an account is being deleted.
+	# A tap on the veil outside the panel closes it, except while an account is being deleted. A finger comes as a
+	# screen touch (the project does not turn touches into mouse clicks), a mouse as a click.
 	shade.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT \
-				and not box.get_global_rect().has_point(ev.position) and _delete != "busy":
+		var tap: bool = ev is InputEventScreenTouch and ev.pressed or ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT
+		if tap and not box.get_global_rect().has_point(ev.position) and _delete != "busy":
 			close())
+	fit_taps(_layer)
 	game.name_box = _layer
 	game.add_child(_layer)
 	if was != kind:
@@ -745,7 +747,8 @@ func _settings(column: VBoxContainer) -> void:
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 6)
 	var shield := _glyph("shield")
-	shield.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# The link draws its line at its top, and its tap area reaches below it (fit_taps), so the shield sits at the top too.
+	shield.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	foot.add_child(shield)
 	foot.add_child(link)
 	column.add_child(foot)
@@ -897,6 +900,7 @@ func _action(glyph: String, text: String, go: Callable, color := "#ffffff") -> B
 	var mark := _glyph(glyph, color if color != "#ffffff" else "")
 	mark.position = Vector2(0, 9)
 	b.add_child(mark)
+	b.resized.connect(func() -> void: mark.position.y = (b.size.y - 28) / 2)
 	b.custom_minimum_size = Vector2(0, 46)
 	b.add_theme_font_override("font", game.pen.font)
 	b.add_theme_font_size_override("font_size", 18)
@@ -1128,6 +1132,29 @@ func _label(text: String, size: int, color: String) -> Label:
 
 ## A button gives the same soft press as the drawn ones: a little squash while held, a spring past full size and
 ## a wobble when let go. Only the look moves; the press itself is the button's own.
+## Every button in a layer of controls gets at least game.MIN_TAP (44 CSS px on a 360 x 640 phone) to tap, in
+## height, and in width where it has a set width. The boxes are drawn inset by what was added, so they look the same.
+func fit_taps(n: Node) -> void:
+	for c in n.get_children():
+		fit_taps(c)
+		if not c is BaseButton:
+			continue
+		var b: BaseButton = c
+		var least: Vector2 = b.custom_minimum_size
+		var add := Vector2(maxf(0, game.MIN_TAP - least.x) if least.x > 0 else 0.0, maxf(0, game.MIN_TAP - least.y))
+		if add == Vector2.ZERO:
+			continue
+		b.custom_minimum_size = least + add
+		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+			if b.has_theme_stylebox_override(state) and b.get_theme_stylebox(state) is StyleBoxFlat:
+				var face: StyleBoxFlat = b.get_theme_stylebox(state).duplicate()
+				face.expand_margin_left -= add.x / 2
+				face.expand_margin_right -= add.x / 2
+				face.expand_margin_top -= add.y / 2
+				face.expand_margin_bottom -= add.y / 2
+				b.add_theme_stylebox_override(state, face)
+
+
 func _boing(b: BaseButton) -> void:
 	b.resized.connect(func() -> void: b.pivot_offset = b.size / 2)
 	b.button_down.connect(func() -> void:

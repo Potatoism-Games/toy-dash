@@ -130,7 +130,7 @@ func pill(x: float, y: float, w: float, h: float, label: String, go: Callable, l
 
 
 ## The names under the round icon buttons. The fight's pause has none: the HUD is tight and its icon is known.
-const ICON_NAMES := {"back": "뒤로", "gear": "설정", "sound": "소리", "music": "음악", "profile": "프로필", "home": "홈", "rank": "랭킹", "retry": "다시"}
+const ICON_NAMES := {"back": "뒤로", "gear": "설정", "sound": "소리", "music": "음악", "profile": "프로필", "home": "홈", "rank": "랭킹", "retry": "다시", 5: "공방"}
 
 
 ## A button with a toy icon. (x, y) is its top-left corner.
@@ -141,7 +141,7 @@ func icon_button(x: float, y: float, id: Variant, go: Callable, label := "", w :
 		# The round icon sits in the top of the square and its name under it, both inside the 52px tap area, so
 		# nothing below the top row moves.
 		var held := down(x - 2, y - 2, 52, 52)
-		var name: String = ICON_NAMES.get(id, "") if id is String else ""
+		var name: String = ICON_NAMES.get(id, "")
 		var cy := y + 19.0 if name else y + 24.0
 		var r := 19.0 if name else 24.0
 		if ui_skin == "toy":
@@ -219,9 +219,9 @@ func _switch(x: float, id: String, on: bool, go: Callable, y := 15.0) -> void:
 	icon_button(x - 1, y, id, go, "", 0, false, on)
 
 
-func sound_switches(x := 306.0, y := 15.0) -> void:
+func sound_switches(x := 301.0, y := 15.0) -> void:
 	_switch(x, "sound", sound, toggle_sound, y)
-	_switch(x + 52, "music", music, toggle_music, y)
+	_switch(x + 57, "music", music, toggle_music, y)
 
 
 ## The round back arrow in the top-left corner of a menu.
@@ -245,7 +245,7 @@ func home_ui() -> void:
 	menu_back(false)
 	_home_purse(74)
 	sound_switches()
-	online.draw_switch(254)
+	online.draw_switch(244)
 	for i in TITLE.size():
 		pen.text(TITLE[i], 210, 112 + 68 * i, 66, WHITE)
 	if best:
@@ -773,10 +773,12 @@ func title_ui() -> void:
 	var hop0 := absf(sin(ui_time * 2.2)) * 7
 	pen.oval(210, 508, 76 - hop0, 17, "#0c2a2266")
 	unit(CAST[hero][1], 210, 400 - hop0, 290)
-	var blink := .55 + .45 * sin(ui_time * 3.4)
-	pen.alpha = blink
-	pen.text("터치해서 시작", 210, 556, 22, CREAM)
-	pen.alpha = 1
+	# With the sign-in buttons up, they say how to start; the blinking line only shows without them.
+	var signs := online.signed_in or not account or online.ready
+	if not signs:
+		pen.alpha = .55 + .45 * sin(ui_time * 3.4)
+		pen.text("터치해서 시작", 210, 556, 22, CREAM)
+		pen.alpha = 1
 	# Google sign-in works only on the web build once Firebase is loaded. Elsewhere it opens "준비 중".
 	if online.signed_in:
 		_brand_button(40, 656, 340, 54, "google", "%s 님으로 계속" % online.user_name, enter_lobby)
@@ -1217,6 +1219,10 @@ func _mastery_panel(y: float) -> void:
 		return
 	shard_meter(hero, 33, by, 244, false)
 	_level_button(hero, 289, by - 23, 98, 46)
+	# Said once, over the skill line inside this panel: above it, it covered the last card row. The result only
+	# says the shards are in, so two notes never stack there.
+	if hint_up("level"):
+		hint_box("조각을 모아 영웅 Lv 업. Lv 5와 10엔 스킬 강화", y + 40)
 
 
 ## The hero whose detail card is open over the shop, or -1.
@@ -1299,8 +1305,6 @@ func _mastery_up(m: Dictionary) -> void:
 	panel_box(210 - pw / 2, 111, pw, 30, 15, "#1d4a3fe6", GOLD, 1.5)
 	fit(line, 210, 126, 15, pw - 26, WHITE, "center")
 	pen.restore()
-	if hint_up("level"):
-		hint_box("조각을 모아 영웅 Lv 업. Lv 5와 10엔 스킬 강화", 147)
 
 
 # Character shop
@@ -1358,7 +1362,8 @@ func select(i: int, confirm := false) -> void:
 
 ## The hero cards: two across, four rows a page, one page a grade.
 const HERO_CARD_H := 96.0
-const HERO_CARD_TOP := 206.0
+## 211 leaves the grade tabs above 57 to tap (44 CSS px on a 360 x 640 phone).
+const HERO_CARD_TOP := 211.0
 const HERO_CARD_STEP := 103.0
 
 
@@ -1421,14 +1426,14 @@ func shop_ui() -> void:
 	pen.text("탐험대 상점", 26, 89, 31, WHITE, "left")
 	back_button(close_shop)
 	coin_text(74, 39)
-	_board_tab(22, "캐릭터", shop_tab == 0, _shop_show.bind(0), 117, 80)
-	_board_tab(108, "꼬리", shop_tab == 1, _shop_show.bind(1), 117, 80)
+	_board_tab(22, "캐릭터", shop_tab == 0, _shop_show.bind(0), 117, 80, 10)
+	_board_tab(108, "꼬리", shop_tab == 1, _shop_show.bind(1), 117, 80, 10)
 	# The other tab gets a dot for what is new there; the open one counts as seen.
 	var other := 1 - shop_tab
 	if unseen(shop_keys(other), shop_seen):
 		new_dot(96 + 86 * other, 121)
 	look(shop_keys(shop_tab), shop_seen)
-	_board_tab(194, "뽑기", false, open_capsule, 117, 80)
+	_board_tab(194, "뽑기", false, open_capsule, 117, 80, 10)
 	if shop_tab == 1:
 		_trail_shop()
 		return
@@ -2997,6 +3002,7 @@ func edit_name() -> void:
 		online._boing(b)
 		row.add_child(b)
 	input.text_submitted.connect(done)
+	online.fit_taps(name_box)
 	add_child(name_box)
 	input.grab_focus()
 	input.select_all()
@@ -3140,13 +3146,13 @@ func board_rows() -> Dictionary:
 	return {"rows": b.rows, "mine": b.mine, "note": "" if online.signed_in else "Google 로그인하면 내 기록도 올라가요"}
 
 
-func _board_tab(x: float, label: String, on: bool, go: Callable, y := 78.0, w := 130.0) -> void:
-	# Drawn 30 tall, tapped in 44 around it.
-	var held := down(x, y - 7, w, 44)
+func _board_tab(x: float, label: String, on: bool, go: Callable, y := 78.0, w := 130.0, up := 7.0) -> void:
+	# Drawn 30 tall, tapped in 44 around it (up above it; more where a row sits close under it).
+	var held := down(x, y - up, w, 44)
 	panel_box(x, y, w, 30, 10, ICE if on else "#41675b" if held else "#0d1f2399")
 	pen.text(label, x + w / 2, y + 15, 15, "#10302a" if on else WHITE)
 	pen.restore()
-	button(x, y - 7, w, 44, go)
+	button(x, y - up, w, 44, go)
 
 
 func board_ui() -> void:
@@ -3308,6 +3314,8 @@ func _paused() -> void:
 	button(0, top + h, W, H - top - h, _resume)
 	button(0, top, 24, h, _resume)
 	button(396, top, 24, h, _resume)
+	for b in buttons.slice(-4):
+		b.reach = false
 	pen.restore()
 
 
@@ -3472,13 +3480,13 @@ func _result() -> void:
 		icon_button(214, 558, "play", ads.show.bind("coins", double_coins), "코인 2배" if ads.no_ads() else "광고 보고 2배", 136)
 	else:
 		icon_button(70, 558, "retry", again, "한 번 더", 280, true)
-	# With coins for a workshop talent, a way there sits beside home and ranking.
+	# One row of round buttons, 70 apart; with coins for a workshop talent, 공방 joins them with a dot.
 	var shop := talent_ready()
-	icon_button(90 if shop else 152, 622, "home", go_home)
-	icon_button(150 if shop else 220, 622, "rank", open_board)
+	var x0 := 116.0 if shop else 151.0
+	icon_button(x0, 622, "home", go_home)
+	icon_button(x0 + 70, 622, "rank", open_board)
 	if shop:
-		icon_button(210, 622, 5, open_workshop, "공방", 120)
-		pen.disc(322, 626, 7, "#ff6b5e")
+		icon_button(x0 + 140, 622, 5, open_workshop, "", 0, false, true, true)
 	pen.text(feat_line(), 210, 688, 15, ICE if feats_ready() else CREAM)
 	if result_more:
 		_result_card()
@@ -4119,15 +4127,16 @@ func boss_intro(wave: int, major := wave % 5 == 0) -> Array:
 func first_guide() -> void:
 	var u := fmod(clock, 1.8) / 1.8
 	# New players look for a spot to press (the hero, a button): the second line says any spot works.
+	# Above the two foes, in the empty field: lower down, the box covered the left foe and the aim.
 	if tut_run:
 		# The guided first run: one line for its first step (tutor_ui), where the time stop and the any-spot
 		# press are one thing.
-		pen.box(55, 506, 310, 46, 12, "#10291ee6")
-		fit("아무 곳이나 꾹 누르면 시간이 멈춰요", 210, 529.5, 17, 286, WHITE, "center")
+		pen.box(55, 378, 310, 46, 12, "#10291ee6")
+		fit("아무 곳이나 꾹 누르면 시간이 멈춰요", 210, 401.5, 17, 286, WHITE, "center")
 	else:
-		pen.box(55, 500, 310, 66, 12, "#10291ee6")
-		pen.text("아래로 당겼다 놓아 두 적을 맞혀요", 210, 521, 17, WHITE)
-		pen.text("화면 어디를 눌러도 돼요", 210, 547, 15, CREAM)
+		pen.box(55, 368, 310, 66, 12, "#10291ee6")
+		pen.text("아래로 당겼다 놓아 두 적을 맞혀요", 210, 389, 17, WHITE)
+		pen.text("화면 어디를 눌러도 돼요", 210, 415, 15, CREAM)
 	pen.save()
 	pen.alpha = 1 - maxf(0, (u - .78) / .22)
 	var y := 571 + 100 * smooth(u * 1.6)
@@ -4471,9 +4480,9 @@ func _home_purse(x: float) -> void:
 	pen.scale(.5, .5)
 	icon("gold", 0, 0, GOLD)
 	pen.restore()
-	fit(str(bank), x + 26, 29, 18, 248 - x - 26, GOLD)
+	fit(str(bank), x + 26, 29, 18, 238 - x - 26, GOLD)
 	dia_icon(x + 11, 54, 9.5)
-	fit(str(dia), x + 26, 55, 18, 248 - x - 26, DIA_INK)
+	fit(str(dia), x + 26, 55, 18, 238 - x - 26, DIA_INK)
 
 
 # Attendance stamp board (board.gd STAMP_GIFTS, stamp, stamp_board). Opens by itself once a day from the title.

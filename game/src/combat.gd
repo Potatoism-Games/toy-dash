@@ -4234,18 +4234,63 @@ func _skill_step(dt: float) -> void:
 
 # Touch
 
-func inside(a: Pt, b: Hit) -> bool:
+## The smallest tap area in game units: 57 is 44 CSS px on a 360 x 640 phone (scale .78).
+## A smaller button takes taps around its picture: on each side, by all it lacks, so a side with a neighbour close
+## by is made up for on the other; where two reach, the nearer one takes the tap. The picture stays as it is.
+const MIN_TAP := 57.0
+
+
+func _exact(a: Pt, b: Hit) -> bool:
 	return a.x >= b.x and a.x < b.x + b.w and a.y >= b.y and a.y < b.y + b.h
+
+
+## The button's rect grown on each side by what it lacks of MIN_TAP.
+func inside(a: Pt, b: Hit) -> bool:
+	if not b.reach:
+		return _exact(a, b)
+	var px := maxf(0, MIN_TAP - b.w)
+	var py := maxf(0, MIN_TAP - b.h)
+	return a.x >= b.x - px and a.x < b.x + b.w + px and a.y >= b.y - py and a.y < b.y + b.h + py
+
+
+## A "tap anywhere" layer: a button that holds another whole button.
+func _layer(b: Hit) -> bool:
+	for o in buttons:
+		if o != b and o.x >= b.x and o.y >= b.y and o.x + o.w <= b.x + b.w and o.y + o.h <= b.y + b.h:
+			return true
+	return false
+
+
+## What a touch presses: a button's own rect first, in order; then the nearest small button whose grown area
+## holds the touch; a "tap anywhere" layer last.
+func hit_at(at: Pt) -> Hit:
+	var layers: Array[Hit] = []
+	for b in buttons:
+		if _exact(at, b):
+			if not _layer(b):
+				return b
+			layers.append(b)
+	var best: Hit = null
+	var near := INF
+	for b in buttons:
+		if inside(at, b) and not _layer(b):
+			var d := Vector2(maxf(maxf(b.x - at.x, at.x - b.x - b.w), 0), maxf(maxf(b.y - at.y, at.y - b.y - b.h), 0)).length()
+			if d < near:
+				near = d
+				best = b
+	if best:
+		return best
+	return layers[0] if layers.size() else null
 
 
 func touch_down(id: int, at: Pt) -> void:
 	if drag or pressed.size():
 		return
-	for b in buttons:
-		if inside(at, b):
-			pressed = {"id": id, "b": b, "in": true, "mode": mode, "t": ui_time, "at": at}
-			ui_press(b.kind, b.row)
-			return
+	var b := hit_at(at)
+	if b:
+		pressed = {"id": id, "b": b, "in": true, "mode": mode, "t": ui_time, "at": at}
+		ui_press(b.kind, b.row)
+		return
 	_begin_aim(id, at)
 
 

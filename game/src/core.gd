@@ -692,6 +692,8 @@ class Hit:
 	var go: Callable
 	var kind := "normal"
 	var row := 0
+	## False for a strip that only catches taps outside a popup: it never grows into the popup (combat.gd inside).
+	var reach := true
 
 
 var pen: Pen

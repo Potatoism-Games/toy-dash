@@ -2077,7 +2077,9 @@ func _skill_button() -> void:
 	elif k > 0:
 		pen.arc(x, y, 28, -PI / 2, -PI / 2 + TAU * k, ink if ready else ICE, 6)
 	pen.alpha *= 1.0 if ready or armed else .7
-	unit(CAST[hero][1], x, y + 1, 42)
+	# The fight sheet, not the lobby one: the rest lets the lobby sheet go every frame (release_for), and drawing it
+	# here read it back each frame and drew a white square on the web.
+	toy(CAST[hero][1], IDLE + int(ui_time * 8) % 12, x, y + 1, 42)
 	pen.restore()
 	var name: String = SKILLS[hero][0]
 	var w := pen.measure(name, 13) + 16

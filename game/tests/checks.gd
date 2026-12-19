@@ -4245,7 +4245,9 @@ func _hints() -> void:
 	g.hero_shards[g.hero] = 4
 	g.give_up()
 	_wait(g, 25)
-	expect("the first full shard bar shows its hint", g.mode == "lost" and g.hint_on.get("id") == "level" and g.hero_shards[g.hero] >= 5 and g.mastery_level() == 1)
+	expect("the first full shard bar says so on the result, with no second note", g.mode == "lost" and g.run_mastery.has("up_at") and g.hint_on.get("id") != "level" and g.hero_shards[g.hero] >= 5 and g.mastery_level() == 1)
+	g._mastery_panel(640)
+	expect("the shard hint shows in the shop panel instead", g.hint_on.get("id") == "level")
 	drop(g)
 	# The workshop: a hint the first time a level is in reach, and a dot only for a level not looked at.
 	g = fresh()
