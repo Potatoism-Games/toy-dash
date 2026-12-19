@@ -10,7 +10,7 @@ const SCRIPT := "res://web/online.js"
 ## and the account whose cloud save this device has merged before.
 const PREFS := "user://online.json"
 const PRIVACY := "privacy.html"
-const PRIVACY_FULL := "https://gammja17.github.io/toy-dash/privacy.html"
+const PRIVACY_FULL := "https://potatoism-games.github.io/toy-dash/privacy.html"
 const VERSION := "web-2026.12"
 ## Uploads wait this long after the last save, so a burst of saves sends one write.
 const SAVE_WAIT := 4.0
