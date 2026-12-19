@@ -57,6 +57,10 @@ var toy_faces := {}
 var mob_sheets := {}
 var rails := {}
 var rail_sheets := {}
+## The rail blocks of this frame in depth order, which of them are drawn, and whose sheet they use.
+var rail_now: Array = []
+var rail_next := 0
+var rail_look := 0
 var was_dashing := false
 var fly_from := -9.0
 var back_from := -9.0
@@ -442,19 +446,8 @@ func _rail_layout() -> Array:
 
 ## The themed rail of an arena, drawn from its sheet. Each part uses the nearest of the 16 sides it was shot from,
 ## and a block stretches along its own side when the side does not hold a whole number of them.
-func _rail_art(id: int, parts: Array) -> void:
-	var name: String = RAIL_SHEETS[id]
-	if not rail_sheets.has(name):
-		rail_sheets[name] = load("res://art/props/rail_%s.webp" % name)
-	var sheet: Texture2D = rail_sheets[name]
-	# Two passes: first the whole rail in ink and a little wider, then the blocks without a line on top,
-	# so only the outer edge of the rail as a whole keeps a line and the seams between blocks stay clean.
-	for look_id in ["props/rail_%s#ink" % name, "props/rail_" + name]:
-		toon(look_id)
-		_rail_parts(sheet, parts)
-	pen.shader(RID())
-
-
+## Two passes: first the whole rail in ink and a little wider (_rail_ink), then the blocks without a line on top
+## (rail_upto), so only the outer edge of the rail as a whole keeps a line and the seams between blocks stay clean.
 func _rail_parts(sheet: Texture2D, parts: Array) -> void:
 	var w: float = RAIL_CELL[0]
 	var h: float = RAIL_CELL[1]
@@ -475,16 +468,46 @@ func _rail_parts(sheet: Texture2D, parts: Array) -> void:
 		pen.part_at(sheet, o[5], o[4], to)
 
 
+## The rail's shadow goes on the floor. Its blocks stand in depth order with the toys (rail_upto), so a toy behind
+## the near side is covered by it and a toy in front of the far side covers it.
 func draw_rail() -> void:
+	rail_next = 0
 	if morph.is_empty():
 		if not rails.has(field):
 			rails[field] = _rail_layout()
 		var plan: Array = rails[field]
 		pen.stamp(plan[0])
-		_rail_art(field, plan[1])
+		rail_now = plan[1]
+		rail_look = field
+		_rail_ink()
 		return
 	# While the arena bends, the parts follow the moving sides and the old rail gives way to the new one halfway.
 	var k := morph_ease()
 	var bent := _rail_layout()
 	pen.mesh_once(bent[0])
-	_rail_art(morph.from if k < .5 else field, bent[1])
+	rail_now = bent[1]
+	rail_look = morph.from if k < .5 else field
+	_rail_ink()
+
+
+## The ink of the whole rail goes down with the floor in one piece, so the outer line never breaks where toys
+## stand between blocks; the blocks themselves come later, in depth order.
+func _rail_ink() -> void:
+	var name: String = RAIL_SHEETS[rail_look]
+	if not rail_sheets.has(name):
+		rail_sheets[name] = load("res://art/props/rail_%s.webp" % name)
+	toon("props/rail_%s#ink" % name)
+	_rail_parts(rail_sheets[name], rail_now)
+	pen.shader(RID())
+
+
+## Draws the rail blocks that stand further up the screen than y and are not drawn yet.
+func rail_upto(y: float) -> void:
+	var from := rail_next
+	while rail_next < rail_now.size() and rail_now[rail_next][0].y * DEPTH < y:
+		rail_next += 1
+	if rail_next > from:
+		var name: String = RAIL_SHEETS[rail_look]
+		toon("props/rail_" + name)
+		_rail_parts(rail_sheets[name], rail_now.slice(from, rail_next))
+		pen.shader(RID())

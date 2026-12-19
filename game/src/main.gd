@@ -1661,12 +1661,14 @@ func _fight(guide: Array[Seg]) -> void:
 	if aim and first:
 		_reticle(aim.x, aim.y, GOLD)
 	for o: Pt in stand:
+		rail_upto(o.y)
 		if o is Foe:
 			_draw_enemy(o, route)
 		elif o is Rock:
 			pillar_art(o)
 		else:
 			_draw_hero(aim, col)
+	rail_upto(INF)
 	for e in foes:
 		if e.aim and (e.type == 7 or e.type == 8 or e.type == 4 and e.bomb):
 			lob_art(e)
