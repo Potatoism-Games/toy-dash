@@ -70,6 +70,7 @@ const SFX := {
 	"hero_down": [.6, 0.0, 1, .5], "hero_revive": [.6, 0.0, 1, .5], "hero_level": [.3, 0.0, 1, .2],
 	"hit_wall": [.34, .06, 3, .045], "hit_enemy": [.45, .07, 4, .045], "hit_kill": [.6, .06, 4, .045],
 	"hit_shield": [.3, .05, 2, .065], "hit_boss": [.45, .05, 2, .06], "hit_shot": [.3, .06, 3, .05],
+	"bump_boing": [.26, .05, 3, .04], "ball_clack": [.3, .08, 3, .04], "fence_boing": [.24, .06, 2, .06],
 	"boss_down": [.6, 0.0, 1, .3], "pickup_gem": [.12, .02, 3, .035], "pickup_heart": [.3, .03, 1, .2],
 	# Skills: the button, the ready gauge, then one or two per hero
 	"skill_ready": [.25, 0.0, 1, .3], "skill_button": [.3, .02, 1, .1],
@@ -503,17 +504,27 @@ func step_sound(dt: float) -> void:
 			o.player.stop()
 
 
+## Into and out of the fever tune the swap is quicker, and the tune it left picks up where it was.
+const FEVER_FADE := .3
+
+
 func play_tune(title: String, level: float) -> void:
+	var fade := .6
 	if lane != title:
+		var quick := title == "bgm_fever" or lane == "bgm_fever"
+		fade = FEVER_FADE if quick else .6
 		if lane:
-			lanes[lane].gain.to(0, .6)
+			lanes[lane].gain.to(0, fade)
+			if title == "bgm_fever":
+				lanes[lane].resume = lanes[lane].player.get_playback_position()
 		lane = title
 		lanes[title].gain.value = 0.0
 		lanes[title].level = 0.0
-		lanes[title].player.play()
+		lanes[title].player.play(lanes[title].get("resume", 0.0) if quick else 0.0)
+		lanes[title].erase("resume")
 	if lanes[title].get("level", 0.0) == level:
 		return
-	lanes[title].gain.to(level, .12 if lanes[title].level else .6)
+	lanes[title].gain.to(level, .12 if lanes[title].level else fade)
 	lanes[title].level = level
 
 
@@ -629,6 +640,33 @@ func bump_sound(kind: String, power: int, x: float) -> void:
 			pluck(142, .085, .095, "sine", 0, 58)
 	if kind != "wall":
 		duck()
+
+
+## The bumper layer over every bounce: a rubber boing that climbs with the dash (power is the hit number) and
+## sits a little lower and louder on a harder blow (strength .4 to 1.5), or a fence twang off the rail. Each plays
+## its recorded cue once the file is there, else a short rising synth sweep.
+func boing_sound(kind: String, power: int, strength: float, x: float) -> void:
+	var pan := (x - 210) / 540
+	var step := mini(power, 8) - 1
+	var pitch := (1 + step * .06) * (1.1 - .15 * clampf(strength - .5, 0, 1))
+	var gain := clampf(.55 + .35 * strength, .5, 1.1)
+	if kind == "wall":
+		if not cue("fence_boing", pan, pitch, gain):
+			pluck(185 * pitch, .16, .03 * gain, "triangle", 0, 300 * pitch)
+	elif kind == "shield":
+		if not cue("bump_boing", pan, pitch * .8, gain * .8):
+			pluck(250 * pitch, .1, .025 * gain, "sine", 0, 470 * pitch)
+	elif not cue("bump_boing", pan, pitch, gain):
+		pluck(230 * pitch, .13, .04 * gain, "sine", 0, 600 * pitch)
+
+
+## A knocked-out toy rolling into another, or into the rail (n 0): a wooden billiard clack that climbs with each
+## toy it hits in a row.
+func clack_sound(strength: float, x: float, n: int) -> void:
+	var pan := (x - 210) / 540
+	if not cue("ball_clack", pan, 1 + .08 * n, clampf(.5 + .5 * strength, .4, 1.1)):
+		sample("wood_02", .1 + .1 * strength, 1.3 + .08 * n, .035, "clack", pan)
+		pluck(1200 + 120 * n, .03, .02 * strength, "triangle", 0, 850)
 
 
 ## Weight under a body blow: a low thump that deepens down the dash, a crack on a kill that climbs with each one,

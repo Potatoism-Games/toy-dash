@@ -15,6 +15,7 @@ extends Node
 ##   smart      aim by the dash preview (tests/balance_bot.gd) instead of at the first foe
 ##   noskill    never use the hero skill (the bot taps it when full otherwise)
 ##   tre=i.lv   wear treasure i (src/treasure.gd LIST) at level lv (default 1) in the first slot
+##   nofever    a combo of 20 starts no fever, to measure what the fever adds
 ##   work=a.b.c workshop levels in TALENTS order (heart.charge.xp.coin.reroll.reach.dash), e.g. work=2.4.2.2.1.1.1
 ## One JSON line per run.
 
@@ -62,6 +63,7 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 	DirAccess.remove_absolute(g.board_path)
 	g.smart = opt.has("smart")
 	g.skills = not opt.has("noskill")
+	g.no_fever = opt.has("nofever")
 	add_child(g)
 	g.hero = hero
 	if not g.owned.has(hero):
@@ -124,6 +126,9 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 	var dash_frames := 0
 	var hits := {}
 	var cur: Object = null
+	var fever_waves := []
+	var fever_secs := []
+	var first_score := 0
 	while frames < FRAME_CAP and g.room <= top:
 		if force_twist >= 0 and g.room > 5:
 			@warning_ignore("integer_division")
@@ -163,6 +168,9 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 		if cur and g.dash != cur:
 			hits[cur.contacts] = hits.get(cur.contacts, 0) + 1
 		cur = g.dash
+		if g.fevers > fever_waves.size():
+			fever_waves.append(g.room)
+			fever_secs.append(snappedf(g.time, .1))
 		if not wave_at.has(g.room):
 			wave_at[g.room] = snappedf(g.time, .1)
 			score_at[g.room] = g.score
@@ -181,6 +189,7 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 				first = g.room
 				first_coins = g.earned
 				first_kills = g.kills
+				first_score = g.score
 			g.mode = "play"
 			g.hp = g.cap
 			last_hp = g.hp
@@ -204,7 +213,8 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 		"coins_all": g.earned, "kills1": first_kills if first else g.kills, "kills": g.kills, "secs": snappedf(g.time, .1),
 		"wave_at": wave_at, "rank_at": rank_at, "picks": picks, "offers": offers, "levels": g.levels, "evolved": g.evolved,
 		"relics": g.relics, "relic_picks": relic_picks, "slots": slots_seen, "rank": g.rank, "cap": g.cap,
-		"hits": hits, "skills": g.skill_uses, "dash_share": snappedf(dash_frames / maxf(1, frames), .001), "frames": frames, "score": g.score, "run_time": snappedf(g.run_time, .1), "score_at": score_at, "run_at": run_at, "kills_at": kills_at}
+		"hits": hits, "skills": g.skill_uses, "dash_share": snappedf(dash_frames / maxf(1, frames), .001), "frames": frames, "score": g.score, "run_time": snappedf(g.run_time, .1), "score_at": score_at, "run_at": run_at, "kills_at": kills_at,
+		"fevers": g.fevers, "fever_waves": fever_waves, "fever_secs": fever_secs, "best_combo": g.record, "score1": first_score if first else g.score}
 	DirAccess.remove_absolute(g.save_path)
 	DirAccess.remove_absolute(g.board_path)
 	remove_child(g)

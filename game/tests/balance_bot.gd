@@ -6,10 +6,17 @@ extends "res://tests/heroes_bot.gd"
 var smart := false
 ## The hero skill: used as soon as it is full and a foe is up, the way a player taps it. Off with `noskill`.
 var skills := true
+## With `nofever` a combo of 20 starts no fever (the combo still stops at 20), to compare against.
+var no_fever := false
 
 
 func save() -> void:
 	pass
+
+
+func start_fever() -> void:
+	if not no_fever:
+		super()
 
 
 func _auto(i: int) -> void:

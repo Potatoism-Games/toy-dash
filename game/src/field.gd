@@ -365,6 +365,7 @@ func path(state: Step, origin: Pt, preview := false, most := 1) -> Array[Seg]:
 	var ric := state.ric
 	var banks := state.banks
 	var touch := state.near
+	var through: Array = state.through.duplicate()
 	var limit := 18 if preview else most
 	for j in 18:
 		if left <= .01 or out.size() >= limit:
@@ -404,7 +405,7 @@ func path(state: Step, origin: Pt, preview := false, most := 1) -> Array[Seg]:
 					ny = h[2]
 		var wide := width()
 		for e in foes:
-			if health.get(e, e.h) <= 0:
+			if health.get(e, e.h) <= 0 or through.has(e):
 				continue
 			var h := _touch(a, x, y, e, e.r + wide, .001, d)
 			if h.size():
@@ -435,7 +436,12 @@ func path(state: Step, origin: Pt, preview := false, most := 1) -> Array[Seg]:
 		left -= d
 		if kind.is_empty() or left < .001:
 			break
-		if kind == "gate":
+		if kind == "enemy" and fever > 0:
+			# A fever dash strikes the foe and runs on straight through it, losing a little.
+			through.append(foe)
+			banks = 0
+			left *= 1 - FEVER_DRAG
+		elif kind == "gate":
 			warped = true
 			touch = null
 			var g := gates[0] if gates[0] != rock else gates[1]
@@ -461,6 +467,8 @@ func path(state: Step, origin: Pt, preview := false, most := 1) -> Array[Seg]:
 				var dot := x * nx + y * ny
 				x -= 2 * dot * nx
 				y -= 2 * dot * ny
+			# Only a straight run passes through: after a bounce the same foe can be struck again.
+			through = []
 			touch = Near.new()
 			touch.nx = nx
 			touch.ny = ny
@@ -483,6 +491,7 @@ func path(state: Step, origin: Pt, preview := false, most := 1) -> Array[Seg]:
 		next.ric = ric
 		next.banks = banks
 		next.near = touch
+		next.through = through
 		seg.next = next
 	return out
 

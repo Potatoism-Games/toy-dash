@@ -152,6 +152,7 @@ func _read_events() -> void:
 				_synced = true
 				_link()
 				game.save()
+				_gift()
 		elif e is Dictionary and e.get("kind") == "deleted":
 			_delete = ("done" if is_same(e.get("auth"), true) else "half") if is_same(e.get("ok"), true) else "failed"
 			if _delete != "failed":
@@ -180,6 +181,7 @@ func _apply_cloud() -> void:
 	_link()
 	if not cloud is Dictionary:
 		game.save()
+		_gift()
 		return
 	var mine: Variant = _read(game.save_path)
 	var local_at := float(FileAccess.get_modified_time(game.save_path)) if mine is Dictionary else 0.0
@@ -190,6 +192,20 @@ func _apply_cloud() -> void:
 	game.write_json(game.save_path, merged)
 	game.load_save()
 	game.save()
+	_gift()
+
+
+## The first sign-in gift (core.gd signin_gift), once this account's cloud save is in. Android's anonymous backup
+## account is not a sign-in and gets none.
+func _gift() -> void:
+	if signed_in and _uid:
+		game.signin_gift(_uid)
+
+
+## A real sign-in can be offered here: the web build with its online pieces working. Android has no Google
+## sign-in yet (src/rest.gd).
+func can_sign_in() -> bool:
+	return ready and not android and not signed_in
 
 
 func _link() -> void:
@@ -218,13 +234,13 @@ static func merge(mine: Dictionary, theirs: Dictionary, theirs_newer: bool, firs
 		return mine.duplicate(true)
 	var out: Dictionary = (theirs if theirs_newer else mine).duplicate(true)
 	var other: Dictionary = mine if theirs_newer else theirs
-	var peaks := ["best", "high", "attend", "boss_dia", "stamps"]
+	var peaks := ["best", "high", "attend", "boss_dia", "stamps", "tutor"]
 	if first_link:
 		peaks.append_array(["bank", "dia"])
 	for k in peaks:
 		if other.get(k) is float or other.get(k) is int:
 			out[k] = maxf(float(out.get(k, 0)) if out.get(k) is float or out.get(k) is int else 0.0, float(other[k]))
-	for k in ["owned", "trails", "feats", "paid", "bought"]:
+	for k in ["owned", "trails", "feats", "paid", "bought", "signin"]:
 		if other.get(k) is Array:
 			var list: Array = out.get(k) if out.get(k) is Array else []
 			for v in other[k]:
@@ -400,7 +416,7 @@ static func _bits(v: Variant) -> int:
 # The API the game calls
 
 func sign_in_google() -> void:
-	if ready and not signed_in:
+	if ready and not signed_in and _js:
 		_js.call("signIn")
 
 
@@ -655,6 +671,9 @@ func _settings(column: VBoxContainer) -> void:
 	var info: Array[Control] = [_row("chart", "플레이 기록 보내기", _switch(consent, func() -> void:
 		set_consent(not consent)
 		open("settings")))]
+	info.append(_action("aim", "튜토리얼 다시 보기", func() -> void:
+		close()
+		game.tutor_again()))
 	if ready:
 		info.append(_action("star", "평가하기", open.bind("rate")))
 	_group(column, "정보", info)

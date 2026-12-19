@@ -709,8 +709,13 @@ func _ready() -> void:
 	_balance_pass()
 	_stamps()
 	_ladders()
+	_tutor()
+	_nudge()
+	_signin_gift()
 	_sound_cues()
+	_fever()
 	_coin_rate()
+	_impact()
 	clear()
 	print("failed ", failed)
 	get_tree().quit(failed)
@@ -1876,7 +1881,11 @@ func _flow() -> void:
 	g._title_soon("apple")
 	g._title_soon("")
 	g.enter_lobby()
-	expect("a tap on the title goes to the lobby as a guest, the stamp board on top on a new day", g.mode == "stamps" and g.account == "guest")
+	expect("a tap on the title goes to the lobby as a guest; a new player's stamp board waits for the first run", g.mode == "home" and g.account == "guest" and g.tutor == 0)
+	g.tutor = 2
+	g.mode = "title"
+	g.enter_lobby()
+	expect("after the first run the stamp board is on top on a new day", g.mode == "stamps")
 	drop(g)
 	g = fresh()
 	var saved: Variant = g.read_json(SAVE)
@@ -4748,11 +4757,18 @@ func _heroes2() -> void:
 	g.open_shop()
 	expect("the shop opens on the chosen hero's page", g.shop_grade == 2)
 	var all_own := range(8).all(func(i: int) -> bool: return g.toy_art(Core.CAST[i][1]) == Core.CAST[i][1] and g.toy_tint(Core.CAST[i][1]) == Color.WHITE)
+	# A newer hero draws its own sheets once all six files are in (art/toys/<id>, _light, _face, _face_light, _menu,
+	# _menu_light), else a tinted stand-in that exists.
 	var stands := true
 	for i in range(8, n):
 		var id: String = Core.CAST[i][1]
-		stands = stands and g.toy_art(id) != id and g.TOYS.has(id) and g.toy_tint(id) != Color.WHITE and ResourceLoader.exists("res://art/toys/%s.webp" % g.toy_art(id))
-	expect("the first eight draw their own sheets, the new ones a tinted stand-in until their sheets are in", all_own and stands)
+		var own := ["", "_light", "_face", "_face_light", "_menu", "_menu_light"].all(func(part: String) -> bool: return ResourceLoader.exists("res://art/toys/%s%s.webp" % [id, part]))
+		if own:
+			stands = stands and g.toy_art(id) == id and g.toy_tint(id) == Color.WHITE
+		else:
+			stands = stands and g.toy_art(id) != id and g.toy_tint(id) != Color.WHITE and ResourceLoader.exists("res://art/toys/%s.webp" % g.toy_art(id))
+		stands = stands and g.TOYS.has(id)
+	expect("the first eight draw their own sheets, a newer one its own once all six files are in, else a tinted stand-in", all_own and stands)
 	drop(g)
 	# Penguin: a struck foe freezes, neither stepping nor counting down; the blizzard hurts and freezes what is in reach.
 	g = _hero_at(8)
@@ -5075,6 +5091,7 @@ func _stamps() -> void:
 	# Opens by itself once a day, from the title.
 	clear()
 	g = fresh()
+	g.tutor = 2
 	g.mode = "title"
 	g.enter_lobby()
 	expect("stamps: the board opens by itself on the first visit of the day", g.mode == "stamps" and g.stamp_seen == day)
@@ -5407,7 +5424,7 @@ func _ladders() -> void:
 	# A month of normal play: 30 days, 4 runs a day (about 200 kills, 150 coins and 5 skills a run, best wave 25).
 	var month := {"kills": 24000, "wave": 25, "combo": 12, "bosses": 240, "elites": 240, "dodges": 120, "sweeps": 24,
 		"skills": 600, "pairs": 2, "coins": 18000, "chests": 60, "buys": 120, "heroes": 8, "levels": 10, "draws": 20,
-		"dailies": 15, "runs": 120, "stamps": 30}
+		"dailies": 15, "runs": 120, "stamps": 30, "fevers": 120}
 	var paid := 0
 	var every := 0
 	for l in g.LADDERS:
@@ -5600,6 +5617,254 @@ func _sound_cues() -> void:
 	drop(g)
 
 
+## Fever: a combo of FEVER_AT starts it and holds the combo there, every blow passes, points count double, dashes
+## charge faster and run through foes (a shield still turns them), the music swaps and swaps back, the ladders and
+## stats still count, and none of it takes a roll from the fight's random source or the global one.
+func _fever() -> void:
+	clear()
+	var g := _tre_run([])
+	g.room = 3
+	g.sound = true
+	g.audible = true
+	var rolls := [0]
+	g.rnd = func() -> float:
+		rolls[0] += 1
+		return .37
+	seed(777)
+	var want := randf()
+	seed(777)
+	var target := _foe(g, 210, 300, 5)
+	var played: int = g.cues_played
+	g.cues.erase("fever_start")
+	g.cues.erase("fever_end")
+	for i in g.FEVER_AT - 1:
+		g.chain(target)
+	expect("fever: a combo of 19 is not yet a fever", g.combo.n == g.FEVER_AT - 1 and g.fever == 0 and g.fevers == 0)
+	var score0: int = g.score
+	g.chain(target)
+	var start_rolls: int = rolls[0]
+	expect("fever: the 20th starts it", g.combo.n == g.FEVER_AT and is_equal_approx(g.fever, g.FEVER_TIME) and g.fevers == 1 and g.life_fevers == 1)
+	expect("fever: with its bonus, not doubled", g.score - score0 == g.FEVER_BONUS * g.room)
+	expect("fever: without its sound file the old notes play", g.cues_played == played)
+	g.chain(target)
+	g.chain(target)
+	expect("fever: the combo holds at 20 and the bests stop there", g.combo.n == g.FEVER_AT and g.best_combo == g.FEVER_AT and g.record == g.FEVER_AT)
+	expect("fever: the combo ladder and its stat still count", g.feat_value("combo") == g.FEVER_AT and g.feat_ready(g.ladder_of("combo"))
+		and g.ladder_of("combo")[3][-1] == g.FEVER_AT)
+	expect("fever: and it has a ladder of its own", g.feat_value("fevers") == 1 and g.feat_ready(g.ladder_of("fevers")))
+	# Every blow passes: a plain hit, a puddle, a telegraphed slam from a foe, a bullet.
+	var hp: int = g.hp
+	var inv: float = g.inv
+	g.stun = 0
+	g.hurt(false, "test", Core.Pt.new(g.p.x, g.p.y - 50))
+	g.hurt(false, "test", null, true)
+	g.hurt(false, "test", target, false, 1.0)
+	var bullet: Core.Shot = g._shot(Core.Pt.new(g.p.x, g.p.y), 0.0, 1.0, target)
+	g._step_shots(1 / 120.0, false)
+	expect("fever: no blow takes a heart, knocks back or stops the field", g.hp == hp and g.inv == inv and g.stun == 0
+		and g.shove.is_empty() and g.mode == "play" and g.run_hits == 0)
+	expect("fever: a bullet passes through", not bullet.dead)
+	g.shots.clear()
+	score0 = g.score
+	g.add_score(100)
+	expect("fever: points count double", g.score - score0 == 200)
+	g.charges = 0
+	g.refill = 0
+	g.gain(.1)
+	expect("fever: dashes charge twice as fast", is_equal_approx(g.refill, .1 * g.FEVER_CHARGE))
+	# A struck foe makes no hit stop.
+	g.dash = Core.Dash.new()
+	var tough := _foe(g, 210, 450, 9)
+	g._contact(_seg(210, 600, 210, 450 + tough.r + 13, "enemy", tough))
+	expect("fever: a dash hit makes no hit stop", g.stun == 0 and tough.h < 9)
+	g.dash = null
+	# The dash runs on through a foe; out of fever it bounces back.
+	g.foes.clear()
+	var wall := _foe(g, 210, 400, 50)
+	var through: Array = g.path(g._step_of(0, -1, 400, false), Core.Pt.new(210, 600), true)
+	expect("fever: a dash runs straight on through a foe", through.size() >= 2 and through[0].kind == "enemy"
+		and absf(through[1].b.x - 210) < .01 and through[1].b.y < wall.y - wall.r)
+	var shield := _foe(g, 210, 250, 50, 6)
+	var turned: Array = g.path(g._step_of(0, -1, 600, false), Core.Pt.new(210, 600), true)
+	expect("fever: a shield still turns it", turned.size() >= 3 and turned[1].foe == shield and turned[1].kind == "shield" and turned[2].b.y > turned[2].a.y)
+	g.foes.erase(shield)
+	var left_wall: float = g.fever
+	g.fever = 0
+	var back: Array = g.path(g._step_of(0, -1, 400, false), Core.Pt.new(210, 600), true)
+	expect("fever: out of fever the same dash bounces back", back.size() >= 2 and back[0].kind == "enemy" and back[1].b.y > back[1].a.y)
+	g.fever = left_wall
+	g.foes.clear()
+	# The hit that starts a fever was planned as a bounce before it began: it runs on through instead.
+	var hold: float = g.fever
+	var held_combo: Dictionary = g.combo
+	g.fever = 0
+	g.combo = {"n": g.FEVER_AT - 1, "left": 1.0, "multi": 0, "from": g.score}
+	g.foes.clear()
+	var twentieth := _foe(g, 210, 400, 1)
+	g.p = Core.Pt.new(210, 600)
+	g.dash = Core.Dash.new()
+	g.dash.path = g.path(g._step_of(0, -1, 500, false), g.p)
+	var planned_back: bool = g.dash.path[0].bounced and g.dash.path[0].next.y > 0
+	for i in 40:
+		if not g.dash or twentieth.h <= 0:
+			break
+		g._step_dash(1 / 120.0)
+	expect("fever: the hit that starts it runs on through, not back", planned_back and g.fever > 0 and g.dash and g.dash.path.size()
+		and g.dash.path[0].b.y < g.dash.path[0].a.y)
+	g.dash = null
+	g.fever = hold
+	g.combo = held_combo
+	g.foes.clear()
+	g.p = Core.Pt.new(210, 600)
+	# A wave's end does not close the held combo.
+	g.next_wave()
+	expect("fever: a new wave keeps the held combo", g.combo.size() and g.combo.n == g.FEVER_AT and g.fever > 0)
+	g.foes.clear()
+	g.portals.clear()
+	g.spawn_left = 0
+	# The clock runs out; the last second blinks.
+	var lit_early := true
+	var lit_late := {}
+	var steps := 0
+	var tick_from: int = rolls[0]
+	while g.fever > 0 and steps < 2000:
+		g.tick_chain(1 / 60.0)
+		steps += 1
+		if g.fever > g.FEVER_WARN:
+			lit_early = lit_early and g.fever_lit() == 1.0
+		elif g.fever > 0:
+			lit_late[g.fever_lit()] = true
+	var tick_rolls: int = rolls[0] - tick_from
+	expect("fever: it lasts %.1f seconds" % g.FEVER_TIME, absi(steps - roundi(g.FEVER_TIME * 60)) <= 1)
+	expect("fever: steady until its last second, then it blinks", lit_early and lit_late.size() == 2)
+	expect("fever: then the held combo closes and shows what it earned", g.combo.is_empty() and g.combo_sum.get("n", 0) == g.FEVER_AT)
+	g.chain(target)
+	expect("fever: the next kill starts a new combo", g.combo.n == 1 and g.fever == 0)
+	# Pictures: drawn with fever on and off, the same rolls (none of its own).
+	g.shake = 0
+	g.zoom = 0
+	g.punch_x = 0
+	g.punch_y = 0
+	g.combo = {}
+	g.trail.clear()
+	for i in 6:
+		var t := Core.Trail.new(210, 600 - i * 20)
+		t.index = i
+		t.t = .2
+		g.trail.append(t)
+	g.rnd = func() -> float:
+		rolls[0] += 1
+		return .37
+	var off_from: int = rolls[0]
+	g.paint()
+	var off: int = rolls[0] - off_from
+	g.fever = 3.0
+	g.fever_from = g.time - .5
+	g.fever_step(1 / 60.0)
+	g.fever_step(1 / 60.0)
+	var on_from: int = rolls[0]
+	g.paint()
+	g.fever = .5
+	g.paint()
+	var on: int = rolls[0] - on_from
+	expect("fever: its pictures draw sparkles and take no roll (%d, %d)" % [off, on], g.fever_sparks.size() >= 1 and on == 2 * off)
+	g.fever = 0
+	# Music: starting the fever turns its tune on, which takes over quickly; the end gives the arena tune back
+	# where it was. The real files are dropped first, so the check reads the same with or without them.
+	g.music = true
+	g.cues = {}
+	g.tune_wait = {}
+	for t in g.TUNES:
+		g.lanes.erase(t)
+	g.add_tune("bgm_forest", _quiet_wav(3.0))
+	g.add_tune("bgm_fever", _quiet_wav(3.0))
+	g.mode = "play"
+	g.boss = false
+	g.field = 0
+	g.drag = null
+	g.soundtrack()
+	var before: String = g.lane
+	g.combo = {"n": g.FEVER_AT, "left": 1.0, "multi": 0, "from": g.score}
+	g.start_fever()
+	var tune_on: bool = g.fever_tune
+	g.soundtrack()
+	var during: String = g.lane
+	var fade_out: Array = g.lanes.bgm_forest.gain.points
+	var kept: bool = g.lanes.bgm_forest.has("resume")
+	# Its tick comes once, as one second is left.
+	var ticks0: int = g.cues_played
+	g.add_cue("fever_tick", _quiet_wav(.2))
+	g.now += 5
+	var tick_at := -1.0
+	while g.fever > 0:
+		var n0: int = g.cues_played
+		g.tick_chain(1 / 60.0)
+		if g.cues_played > n0 and g.last_cue[0] == "fever_tick":
+			tick_at = g.fever if g.fever > 0 else 0.0
+			if g.fever > 0:
+				g.now += 1
+	var ticked: int = g.cues_played - ticks0
+	g.soundtrack()
+	expect("fever: the music swaps to the fever tune and back", before == "bgm_forest" and tune_on and during == "bgm_fever"
+		and not g.fever_tune and g.lane == "bgm_forest")
+	expect("fever: with a short fade, and the arena tune picks up where it was", fade_out.size() == 1 and fade_out[0][0] == 0
+		and fade_out[0][1] == g.FEVER_FADE and kept and not g.lanes.bgm_forest.has("resume") and g.lanes.bgm_fever.gain.points[0][0] == 0)
+	expect("fever: its tick sounds once, with a second left (%.2f)" % tick_at, tick_at > g.FEVER_WARN - .05 and tick_at <= g.FEVER_WARN and ticked >= 1)
+	g.lanes.erase("bgm_fever")
+	g.fever_tune = true
+	expect("fever: with no fever tune the arena tune plays on", g.tune_for() == "bgm_forest")
+	g.fever_tune = false
+	g.fever = 0
+	g.add_cue("fever_start", _quiet_wav(.3))
+	g.add_cue("fever_end", _quiet_wav(.3))
+	g.now += 5
+	g.start_fever()
+	var start_cue: String = g.last_cue[0]
+	# The hero's own sprite steps through the colours, quickly, then slower and blinking in the last second.
+	var seen := {}
+	var lit_steps := 0
+	for i in 60:
+		g.ui_time += 1 / 60.0
+		var tint: Array = g.fever_tint()
+		seen[tint[0]] = true
+		lit_steps += 1 if tint[1] > .5 else 0
+	g.fever = .6
+	var dark := 0
+	var slow := {}
+	for i in 60:
+		g.ui_time += 1 / 60.0
+		var tint: Array = g.fever_tint()
+		dark += 1 if tint[1] == 0 else 0
+		if tint[1] > 0:
+			slow[tint[0]] = true
+	expect("fever: the hero steps through %d colours a second, strongly" % seen.size(), seen.size() >= 8 and lit_steps == 60)
+	expect("fever: slower and blinking in its last second", slow.size() <= 3 and dark >= 20 and dark <= 40)
+	g.fever = 2.0
+	g.now += 5
+	g.end_fever()
+	expect("fever: its start and end sounds play once their files are there", start_cue == "fever_start" and g.last_cue[0] == "fever_end")
+	# Kept for life, merged by the cloud.
+	g.save()
+	var life: int = g.life_fevers
+	drop(g)
+	g = fresh()
+	expect("fever: the fever count survives a restart", g.life_fevers == life and life == 4 and g.feat_value("fevers") == life)
+	drop(g)
+	put(SAVE, "{\"tiers\":{\"combo\":7},\"stats\":{\"combo\":30}}")
+	g = fresh()
+	expect("fever: an old save past the new combo top reads as done", g.feat_step(g.ladder_of("combo")) == g.ladder_of("combo")[3].size()
+		and g.feat_goal(g.ladder_of("combo")) == 0 and not g.feat_ready(g.ladder_of("combo")))
+	drop(g)
+	var On := preload("res://src/online.gd")
+	var m: Dictionary = On.merge({"stats": {"fevers": 3}}, {"stats": {"fevers": 5}}, true, false)
+	expect("fever: a cloud merge keeps the larger count", m.stats.fevers == 5)
+	var face: Font = load("res://fonts/GongGothicBold.woff")
+	expect("fever: the font has every letter it shows", Array("피버타임무적점수배".split("")).all(func(c: String) -> bool: return face.has_char(c.unicode_at(0))))
+	expect("fever: starting, holding, timing and ending it take no roll from the fight's random source", start_rolls == 0 and tick_rolls == 0)
+	expect("fever: nor from the global one", randf() == want)
+	clear()
+
+
 ## Fight coins pay at COIN_RATE (12-20: three quarters), the workshop costs 1.6 times the old prices.
 func _coin_rate() -> void:
 	clear()
@@ -5610,4 +5875,375 @@ func _coin_rate() -> void:
 	g.pay(4)
 	expect("coin rate: four coins picked up pay three", g.bank - was == 3 and g.COIN_RATE == .75)
 	expect("coin rate: the first heart talent costs 320", g.TALENTS[0][3][0] == 320 and g.TALENTS[6][3][1] == 4800)
+	drop(g)
+
+
+## The center of the lobby tile in slot i (screens.gd TAB_SLOTS).
+func _tile(g: Node2D, i: int) -> Vector2:
+	return Vector2(g.TAB_COLS[g.TAB_SLOTS[i][0]] + g.TAB_W / 2, g.TAB_TOP + g.TAB_SLOTS[i][1] * (g.TAB_W + g.TAB_GAP) + 32)
+
+
+## The first run: locked lobby tiles, the guided run, 건너뛰기, the menus opening, old saves and the replay.
+func _tutor() -> void:
+	var Online := preload("res://src/online.gd")
+	clear()
+	var g := fresh()
+	expect("tutor: a fresh install starts before its first run", g.tutor == 0)
+	g.mode = "title"
+	g.enter_lobby()
+	_wait(g, 1, .016)
+	expect("tutor: the stamp board waits until the first run is over", g.mode == "home" and g.stamp_seen == 0)
+	var shut := true
+	for i in g.TUT_LOCKED:
+		var at := _tile(g, i)
+		_tap(g, at.x, at.y)
+		shut = shut and g.mode == "home" and g.tut_tap.get("i") == i
+	expect("tutor: 오늘의 도전, 업적, 상점, 뽑기, 공방, 보물 stay shut and say when they open", shut)
+	_tap(g, 210, 450)
+	expect("tutor: the hero does not open the shop either", g.mode == "home")
+	var rank := _tile(g, 5)
+	_tap(g, rank.x, rank.y)
+	expect("tutor: 랭킹 is open", g.mode == "board")
+	g.go_home()
+	var stamp := _tile(g, 6)
+	_wait(g, 1, .016)
+	_tap(g, stamp.x, stamp.y)
+	expect("tutor: 출석 is open", g.mode == "stamps")
+	g.go_home()
+	_wait(g, 1, .016)
+	_tap(g, 210, 766)
+	expect("tutor: 탐험 시작 goes straight into the guided first run", g.mode == "play" and g.tut_run and g.first and g.plays == 1 and g.tut_step() == "freeze")
+	_wait(g, 2, .016)
+	_tap(g, 363, 120)
+	expect("tutor: 건너뛰기 ends the guide, opens the menus and the run goes on", not g.tut_run and g.tutor == 1 and g.mode == "play")
+	drop(g)
+	g = fresh()
+	expect("tutor: a skip is saved", g.tutor == 1 and g.plays == 1)
+	g.go_home()
+	_wait(g, 2, .016)
+	var mid: float = g.tut_pop(0)
+	_wait(g, 14)
+	expect("tutor: the tiles open one after another, then the lobby remembers", mid >= 0 and mid < 1 and g.tutor == 2 and g.hints_seen.has("work"))
+	var shop := _tile(g, 1)
+	_tap(g, shop.x, shop.y)
+	expect("tutor: open tiles work", g.mode == "shop")
+	g.go_home()
+	_wait(g, 45)
+	expect("tutor: the stamp board opens a moment after the menus", g.mode == "stamps")
+	drop(g)
+	# Every step, in order, then the card.
+	clear()
+	g = fresh()
+	g.go_home()
+	g.begin_run()
+	_wait(g, 1, .016)
+	var order := []
+	g.drag = Core.Drag.new()
+	g.drag.a = Core.Pt.new(286, 571)
+	g.drag.b = g.drag.a
+	_wait(g, 1, .016)
+	order.append(g.tut_step())
+	g.drag = null
+	g.first = false
+	g.land = {"x": 200.0, "y": 400.0, "t": g.time + 1, "count": 1}
+	_wait(g, 1, .016)
+	order.append(g.tut_step())
+	g.land = {"x": 200.0, "y": 400.0, "t": g.time + 2, "count": 2}
+	_wait(g, 1, .016)
+	order.append(g.tut_step())
+	var bump := Core.Seg.new()
+	bump.wall = true
+	g.dash = Core.Dash.new()
+	g.dash.history.append(bump)
+	g.frame(0)
+	g.dash = null
+	g.mode = "play"
+	g.frame(0)
+	order.append(g.tut_step())
+	var full: bool = g.skill_ready()
+	g.use_skill()
+	g.frame(0)
+	order.append(g.tut_step())
+	expect("tutor: freeze, pull, two in one dash, wall, skill, then the card", order == ["pull", "two", "wall", "skill", "card"])
+	expect("tutor: the skill comes full as a gift once the wall is learned", full)
+	expect("tutor: the first run still holds the menus", g.tutor == 0 and g.tut_run)
+	g.mode = "pick"
+	g.frame(0)
+	g.mode = "play"
+	g.frame(0)
+	expect("tutor: picking cards ends the guide", not g.tut_run and g.tut_end == g.ui_time)
+	g.give_up()
+	g.frame(0)
+	expect("tutor: the first run's end opens the menus", g.tutor == 1)
+	drop(g)
+	# Saves from before: any run means no guide and no locks.
+	put(SAVE, "{\"bank\":40,\"plays\":3,\"best\":2,\"high\":500}")
+	g = fresh()
+	expect("tutor: an old save with runs is past the first run", g.tutor == 2 and not g.tut_shut(1))
+	g.go_home()
+	g.begin_run()
+	expect("tutor: and its runs are not guided", not g.tut_run and g.mode == "pick")
+	drop(g)
+	put(SAVE, "{\"bank\":40,\"best\":4}")
+	g = fresh()
+	var best_only: int = g.tutor
+	drop(g)
+	put(SAVE, "{\"tutor\":9,\"plays\":0}")
+	g = fresh()
+	var big: int = g.tutor
+	drop(g)
+	put(SAVE, "{\"tutor\":1}")
+	g = fresh()
+	expect("tutor: saved values read back, and too big is done", best_only == 2 and big == 2 and g.tutor == 1)
+	# 튜토리얼 다시 보기: a guided run now, the menus left open.
+	g.tutor = 2
+	g.go_home()
+	g.tutor_again()
+	expect("tutor: 다시 보기 starts a guided run from the lobby", g.mode == "play" and g.tut_run and g.tutor == 2 and not g.tut_shut(1))
+	g.give_up()
+	g.frame(0)
+	g.go_home()
+	g.begin_run()
+	expect("tutor: and only that one run", not g.tut_run)
+	drop(g)
+	expect("tutor: a merge keeps the furthest", Online.merge({"tutor": 2.0}, {"tutor": 0.0}, true, false).tutor == 2.0)
+
+
+## The guest nudge: when it comes, its cap, and never in a fight.
+func _nudge() -> void:
+	clear()
+	var g := fresh()
+	g.tutor = 2
+	g.plays = 3
+	g.online.android = false
+	g.online.ready = false
+	expect("nudge: not where sign-in is impossible", not g.nudge_due())
+	g.online.ready = true
+	g.online.signed_in = false
+	g.plays = 2
+	var early: bool = g.nudge_due()
+	g.plays = 3
+	g.mode = "play"
+	g.frame(0)
+	expect("nudge: never in a fight", g.mode == "play")
+	g.go_home()
+	g.frame(0)
+	expect("nudge: after the third run, in the lobby", not early and g.mode == "nudge" and g.nudge.n == 1)
+	_wait(g, 4)
+	_tap(g, 210, 616)
+	g.frame(0)
+	expect("nudge: 나중에 closes it and it stays away for now", g.mode == "home")
+	var shows := [g.nudge.n]
+	for k in [[6, 0], [7, 0], [7, 1], [7, 2], [40, 2], [80, 30]]:
+		g.plays = k[0]
+		var today: int = test_day() + k[1]
+		g.day_now = func() -> int: return today
+		g.go_home()
+		g.frame(0)
+		if g.mode == "nudge":
+			_wait(g, 4)
+			_tap(g, 210, 566)
+			g.frame(0)
+		shows.append(g.nudge.n)
+	expect("nudge: again after 4 more runs or 2 days, 3 times at most", shows == [1, 1, 2, 2, 3, 3, 3])
+	expect("nudge: 로그인 goes back to the lobby", g.mode == "home")
+	drop(g)
+	g = fresh()
+	expect("nudge: its count is saved", g.nudge.n == 3)
+	g.nudge = {"n": 0, "plays": 0, "day": 0}
+	g.tutor = 2
+	g.plays = 5
+	g.online.ready = true
+	g.online.android = true
+	var phone: bool = g.nudge_due()
+	g.online.android = false
+	g.online.signed_in = true
+	expect("nudge: not on Android yet, not when signed in", not phone and not g.nudge_due())
+	g.online.signed_in = false
+	g.tutor = 1
+	expect("nudge: not before the first run's menus open", not g.nudge_due())
+	drop(g)
+
+
+## The first sign-in gift: 30 diamonds once per account, through sign-out, sign-in, other accounts and merges.
+func _signin_gift() -> void:
+	var Online := preload("res://src/online.gd")
+	clear()
+	var g := fresh()
+	g.device = "aaaa0001"
+	g.load_save()
+	var dia: int = g.dia
+	expect("gift: no account, no gift", not g.signin_gift(""))
+	g.online.signed_in = true
+	g.online._uid = "acc-A"
+	g.online._gift()
+	expect("gift: the first sign-in pays %d diamonds" % g.SIGNIN_DIA, g.dia == dia + g.SIGNIN_DIA and g.signin_paid.size() == 1)
+	g.online._gift()
+	g.online.signed_in = false
+	g.online._gift()
+	g.online.signed_in = true
+	g.online._gift()
+	expect("gift: signing out and in again pays nothing more", g.dia == dia + g.SIGNIN_DIA)
+	expect("gift: the ledger counts it", Online.ledger_balance(g.ledger.dia) == g.dia and int(g.ledger.dia["in"].get("aaaa0001", 0)) >= g.SIGNIN_DIA)
+	var cloud_a: Dictionary = g.read_json(SAVE)
+	expect("gift: the account is kept as a short hash, not its id", not JSON.stringify(cloud_a).contains("acc-A") and cloud_a.signin.size() == 1)
+	g.online.signed_in = false
+	g.online._uid = "anon-1"
+	g.online._gift()
+	expect("gift: Android's anonymous backup is not a sign-in", g.dia == dia + g.SIGNIN_DIA)
+	g.online.signed_in = true
+	g.online._uid = "acc-B"
+	g.online._gift()
+	expect("gift: another account gets its own", g.dia == dia + 2 * g.SIGNIN_DIA and g.signin_paid.size() == 2)
+	drop(g)
+	g = fresh()
+	expect("gift: a restart remembers both", not g.signin_gift("acc-A") and not g.signin_gift("acc-B"))
+	drop(g)
+	# Another phone: a guest save joins account A, whose cloud copy already had the gift. It is not paid twice.
+	clear()
+	g = fresh()
+	g.device = "bbbb0002"
+	g.load_save()
+	g.dia = 5
+	g.save()
+	var mine: Dictionary = g.read_json(SAVE)
+	var joined: Dictionary = Online.combine(mine, cloud_a, true, "", "acc-A")
+	g.write_json(SAVE, joined)
+	g.load_save()
+	var paid: bool = g.signin_gift("acc-A")
+	expect("gift: another phone joining the account pays nothing again", not paid and g.dia == 5 + int(cloud_a.dia))
+	expect("gift: a merge keeps both sides' gifts", Online.merge({"signin": ["a1"]}, {"signin": ["b2"]}, true, false).signin == ["b2", "a1"])
+	g.online.signed_in = false
+	drop(g)
+
+
+## Bumper feel (effects.gd): springs settle and reset, the shake has a cap and an off switch, a rolling knocked-out
+## toy knocks a bounded number of toys and nothing is drawn past the fence, and none of it draws the fight's rnd.
+func _impact() -> void:
+	# A real dash through two toys, then a second of play: every spring is back at rest.
+	var g := _at(2)
+	var a := _foe(g, 210, 470, 3)
+	_foe(g, 214, 300, 1)
+	_dash_up(g)
+	var moved := false
+	var squashed := false
+	for i in 90:
+		g.frame(.016)
+		squashed = squashed or absf(g.hero_k) > .1
+		moved = moved or g.jolts.has(a) and Vector2(g.jolts[a].x, g.jolts[a].y).length() > 8
+	expect("impact: a dash contact squashes the hero and knocks the struck toy off its spot", squashed and moved)
+	for i in 60:
+		g.frame(.016)
+	expect("impact: a second after the dash the hero's squash and every knock are at rest",
+		g.hero_k == 0 and g.hero_kv == 0 and g.jolts.is_empty() and g.squash() == [g.squash_angle, 1.0, 1.0])
+	expect("impact: star bursts, damage pops and rail flexes are gone by then",
+		g.bursts.is_empty() and g.dents.is_empty() and g.flexes.is_empty())
+	g.bump(210, 400, 0, 1, 5, "kill")
+	g.jolt(a, Vector2.UP, 1.2)
+	g.flex_at(34, 400, 1, 0, 9)
+	g.reset_bumps()
+	expect("impact: a new run starts with no squash, knock, burst, pop, flex or shake",
+		g.hero_k == 0 and g.jolts.is_empty() and g.bursts.is_empty() and g.dents.is_empty() and g.flexes.is_empty() and g.quake == 0)
+	# The spring holds still through the aim: no time passes while aiming.
+	g.bump(210, 400, 0, 1, 3, "wall")
+	var k0: float = g.hero_k
+	g.step_bumps(0)
+	expect("impact: the squash waits while time is held (aiming)", g.hero_k == k0)
+	drop(g)
+
+	# The shake: never past SHAKE_CAP however hard and often, and none with calm_view.
+	g = _at(2)
+	var boss := _foe(g, 210, 300, 40, 5)
+	var most := 0.0
+	var far := 0.0
+	for i in 40:
+		g._smack(boss, 210, 330, -PI / 2, 8, i % 3 == 0, true)
+		g.quake_add(99)
+		g.bump(34 + i, 400, 1, 0, 8, "wall")
+		g.step_bumps(.004)
+		g.ui_time += .016
+		most = maxf(most, g.quake)
+		far = maxf(far, g.quake_offset().length())
+	expect("impact: the shake stays within %.0f px (most %.2f, furthest offset %.2f)" % [g.SHAKE_CAP, most, far],
+		most <= g.SHAKE_CAP and far <= g.SHAKE_CAP + .001)
+	g.calm_view = true
+	expect("impact: calm view turns the bumper shake off", g.quake_offset() == Vector2.ZERO)
+	g.quake = 0
+	g.quake_add(5)
+	expect("impact: and adds none", g.quake == 0)
+	for i in 60:
+		g.step_bumps(.016)
+	drop(g)
+
+	# Billiards: fast knocked-out toys fired into a crowd by the fence. Each knocks at most ROLL_KNOCKS toys, each of
+	# those one more, and every drawn toy and body stays inside the fence the whole time.
+	g = _at(2)
+	var crowd: Array[Core.Foe] = []
+	for k in 10:
+		crowd.append(_foe(g, 60 + (k % 5) * 30, 200 + (k / 5) * 34, 3))
+	var spots := crowd.map(func(e: Core.Foe) -> Vector2: return Vector2(e.x, e.y))
+	for k in 6:
+		var body := Core.Corpse.new()
+		var src := _foe(g, 120 + k * 40, 420, 1)
+		body.e = src.copy()
+		src.h = 0
+		body.vx = -500.0 + k * 60
+		body.vy = -900.0
+		body.life = .27
+		g.corpses.append(body)
+	g.foes = g.foes.filter(func(o: Core.Foe) -> bool: return o.h > 0)
+	var outside := ""
+	var knocks := 0
+	var longest := 0
+	for i in 160:
+		g.step_acts(1 / 120.0)
+		g.step_bumps(1 / 120.0)
+		for o in g.rolled.values():
+			longest = maxi(longest, o.size())
+		for e: Core.Foe in g.foes:
+			var j: Array = g.jolt_of(e)
+			if j.size():
+				var drawn := Core.Pt.new(e.x + j[0], e.y + j[1])
+				if _gap(g, drawn, e.r) < -.01:
+					outside = "knocked toy drawn at %.1f, %.1f" % [drawn.x, drawn.y]
+		if outside.is_empty():
+			outside = _stray(g)
+		knocks = maxi(knocks, g.jolts.size())
+	expect("impact: rolling bodies knocked live toys like billiard balls (%d at once)" % knocks, knocks >= 2)
+	expect("impact: each body knocks at most %d toys and one neighbour each (most %d)" % [g.ROLL_KNOCKS, longest], longest <= g.ROLL_KNOCKS * 2)
+	expect("impact: no knocked toy or rolling body is drawn past the fence %s" % outside, outside.is_empty())
+	var still := true
+	for k in crowd.size():
+		still = still and Vector2(crowd[k].x, crowd[k].y) == spots[k] and crowd[k].h == 3
+	expect("impact: knocks never move a toy in the fight or hurt it", still)
+	drop(g)
+
+	# The fight's random numbers: bumps, blows, knocks, bursts, flexes, pops, rolling bodies and their drawing draw none.
+	g = _at(2)
+	var t := _foe(g, 210, 400, 4)
+	_foe(g, 250, 380, 4)
+	g.shake = 0
+	g.zoom = 0
+	g.punch_x = 0
+	g.punch_y = 0
+	var before: int = g.rolls
+	for kind in ["enemy", "kill", "wall", "shield"]:
+		g.bump(210, 420, 0, 1, 4, kind)
+	g._smack(t, 210, 420, -PI / 2, 4, false, true)
+	g.jolt(t, Vector2.UP, 1)
+	g.flex_at(34, 400, 1, 0, 8)
+	var body2 := Core.Corpse.new()
+	body2.e = t.copy()
+	body2.vx = 0
+	body2.vy = -600
+	g.corpses.append(body2)
+	for i in 30:
+		g.step_acts(1 / 120.0)
+		g.step_bumps(.016)
+		g.shake = 0
+		g.zoom = 0
+		g.punch_x = 0
+		g.punch_y = 0
+		g.paint()
+	expect("impact: none of it draws the fight's random numbers (%d drawn)" % (g.rolls - before), g.rolls == before)
 	drop(g)

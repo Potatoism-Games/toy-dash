@@ -24,7 +24,9 @@ const DAILY_RULES := [
 const LADDERS := [
 	["kills", "적 %s마리 처치", 0, [50, 500, 2000, 5000, 10000, 20000, 40000, 70000, 100000], {"k50": 0, "k500": 1}],
 	["wave", "웨이브 %s 도달", 0, [5, 10, 15, 20, 25, 30, 40, 50], {"w5": 0, "w15": 2, "w25": 4}],
-	["combo", "%s 콤보", 0, [5, 8, 12, 16, 20, 25, 30], {"c5": 0, "c12": 2}],
+	# A combo stops at FEVER_AT (20), so its ladder tops out there; the steps past it went to the fever ladder.
+	["combo", "%s 콤보", 0, [5, 8, 12, 16, 20], {"c5": 0, "c12": 2}],
+	["fevers", "피버 타임 %s번", 0, [1, 5, 20, 60, 150], {}],
 	["bosses", "보스 %s번 처치", 0, [1, 10, 30, 60, 100, 200, 400], {"b1": 0, "b10": 1}],
 	["elites", "엘리트 %s마리 처치", 0, [10, 50, 150, 400, 1000, 2500], {"e10": 0}],
 	["dodges", "아슬아슬 %s번", 0, [10, 50, 150, 400, 1000], {"v10": 0}],
@@ -183,6 +185,7 @@ func feat_value(kind: String) -> int:
 		"buys": return life_buys
 		"skills": return life_skills
 		"coins": return life_coins
+		"fevers": return life_fevers
 		"stamps": return stamp_count
 		"draws": return draws
 		"runs": return plays

@@ -227,12 +227,11 @@ func home_ui() -> void:
 	pen.oval(210, 570, 84 - hop, 19, "#0c2a2266")
 	unit(CAST[hero][1], 210, 450 - hop, 330)
 	pen.restore()
-	button(85, 340, 250, 250, open_shop)
+	button(85, 340, 250, 250, tut_locked_tap.bind(1) if tutor == 0 else open_shop)
 	pen.text(CAST[hero][0], 210, 606, 28, WHITE)
 	mastery_badge(210 + pen.measure(CAST[hero][0], 28) / 2 + 10, 607, mastery_level(), 14)
-	skill_line(hero, 210, 638, 16, 380, "center")
-	chapter_row(666)
-	icon_button(50, 740, "play", go_ready, "탐험 시작", 320, true)
+	chapter_row(652)
+	icon_button(50, 740, "play", start_tap, "탐험 시작", 320, true)
 	daily_today()
 	_profile_switch()
 	# Every menu is one tile in the two columns down the sides. A dot marks something new or waiting inside.
@@ -258,13 +257,40 @@ const TAB_GAP := 8.0
 func home_tab(i: int, label: String, go: Callable, art: Callable, edge: Variant = null, dot := false) -> void:
 	var x: float = TAB_COLS[TAB_SLOTS[i][0]]
 	var y: float = TAB_TOP + TAB_SLOTS[i][1] * (TAB_W + TAB_GAP)
+	# Locked before the first run ends (TUT_LOCKED): dimmed with a lock, and a tap only says when it opens.
+	# Opening after it, each pops a little past full size and back while its lock lifts away.
+	var pop := tut_pop(i)
+	# A tile still waiting to open looks locked, but a tap already opens it.
+	var shut := tut_shut(i) or pop == 0
+	if tut_shut(i):
+		go = tut_locked_tap.bind(i)
+	if shut:
+		edge = null
+		dot = false
 	var held := down(x, y, TAB_W, 64)
+	var cx := x + TAB_W / 2
+	if pop > 0 and pop < 1:
+		var s := lerpf(.82, 1, _back_out(pop))
+		pen.translate(cx, y + 32)
+		pen.scale(s, s)
+		pen.translate(-cx, -y - 32)
+	elif tut_tap.size() and tut_tap.i == i and ui_time - tut_tap.t < .3:
+		pen.translate(sin((ui_time - tut_tap.t) * 40) * 3 * (1 - (ui_time - tut_tap.t) / .3), 0)
 	panel_box(x, y, TAB_W, 64, 16, "#ffffff3d" if held else "#0d1f23cc", edge if edge else "#ffffff38", 2.0 if edge else 1.5)
 	pen.save()
-	pen.translate(x + TAB_W / 2, y + 25)
+	pen.translate(cx, y + 25)
+	if shut:
+		pen.alpha *= .3
 	art.call()
 	pen.restore()
-	fit(label, x + TAB_W / 2, y + 50, 14, TAB_W - 6, WHITE, "center")
+	fit(label, cx, y + 50, 14, TAB_W - 6, "#9fb5ab" if shut else WHITE, "center")
+	if shut or pop > 0 and pop < 1:
+		pen.save()
+		pen.alpha *= 1 - pop if pop > 0 else 1.0
+		pen.translate(cx, y + 24 - 26 * maxf(pop, 0))
+		pen.scale(.46, .46)
+		icon("lock", 0, 0, CREAM)
+		pen.restore()
 	if dot:
 		new_dot(x + TAB_W - 7, y + 7)
 	pen.restore()
@@ -293,7 +319,7 @@ func missions_ui() -> void:
 	back_button(go_home)
 	coin_text(74, 39)
 	pen.text("오늘의 임무", 210, 120, 36, WHITE)
-	fit("하나 끝낼 때마다 +%d 코인, 셋 모두 끝내면 +%d 코인 더" % [MISSION_GOLD, MISSION_ALL], 210, 160, 16, 360, CREAM, "center")
+	pen.text("모두 끝내면 +%d 코인" % MISSION_ALL, 210, 160, 16, CREAM)
 	var list := missions_today()
 	for i in 3:
 		var m: Array = MISSIONS[list[i]]
@@ -394,7 +420,7 @@ func daily_ui() -> void:
 	var date := Time.get_date_dict_from_unix_time(d.day * 86400)
 	menu_back(true)
 	pen.text("오늘의 도전", 210, 96, 38, WHITE)
-	pen.text("%d월 %d일  모두 같은 판이에요" % [date.month, date.day], 210, 136, 16, CREAM)
+	pen.text("%d월 %d일" % [date.month, date.day], 210, 136, 16, CREAM)
 	back_button(go_home)
 	coin_text(74, 39)
 	sound_switches()
@@ -419,8 +445,9 @@ func daily_ui() -> void:
 	pen.text("받음" if daily_paid else "%d 코인" % daily_prize(), 385, 402, 20, ICE if daily_paid else GOLD, "right")
 	if not daily_paid and streak:
 		pen.text("이어 가면 +%d 코인" % (daily_prize() - DAILY_PRIZE), 385, 426, 13, GOLD, "right")
-	pen.text("오늘 최고 %s점" % commas(daily_best) if daily_best else "아직 도전 기록이 없어요", 210, 476, 17, CREAM)
-	pen.text(daily_left(), 210, 504, 14, "#9fc4b6")
+	if daily_best:
+		pen.text("오늘 최고 %s점" % commas(daily_best), 210, 476, 17, CREAM)
+	pen.text(daily_left(), 210, 504, 16, CREAM)
 	unit(CAST[hero][1], 210, 580, 140)
 	icon_button(50, 690, "play", begin_daily, "도전 시작", 320, true)
 
@@ -572,14 +599,17 @@ func begin_run() -> void:
 	gear_picks.clear()
 	gear_note = ""
 	plays += 1
+	var guided := tutor == 0 or tut_replay
+	tut_replay = false
 	start(kit)
+	tut_begin(guided)
 	if kit.heart:
 		cap += 1
 		hp = cap
 	online.log_event("run_start", {"hero": hero, "mode": "skip" if kit.get("skip", false) else "normal"})
 	save()
 	# A first-ever run goes straight in; after that every run opens on three start boons.
-	if plays > 1:
+	if plays > 1 and not guided:
 		offer_boons()
 
 
@@ -604,7 +634,8 @@ func _gear_roll_card(y: float) -> void:
 		icon("chest", 0, 0, CREAM)
 		pen.restore()
 	pen.text("뽑는 중" if spin else AUGMENTS[k] if have else "증강 뽑기", 87, y + 28, 20, WHITE, "left")
-	fit("어떤 증강이 나올까요" if spin else AUG_LINES[k] if have else "증강 하나를 들고 시작해요", 87, y + 58, 15, 206, "#d0e3d8")
+	if spin or have:
+		fit("어떤 증강이 나올까요" if spin else AUG_LINES[k], 87, y + 58, 15, 206, "#d0e3d8")
 	pen.text("다시 뽑기" if have else "뽑기", 385, y + 28, 16, WHITE, "right")
 	pen.text("%d 코인" % GEAR_PRICE.aug, 385, y + 58, 17, _gear_ink("aug"), "right")
 	pen.restore()
@@ -646,7 +677,6 @@ func _gear_hero_card(x: float, y: float) -> void:
 func ready_ui() -> void:
 	menu_back(true)
 	pen.text("출발 준비", 210, 96, 38, WHITE)
-	pen.text("한 판 동안 쓸 힘을 골라요", 210, 136, 16, CREAM)
 	back_button(go_home)
 	coin_text(74, 39)
 	sound_switches()
@@ -721,7 +751,6 @@ func title_ui() -> void:
 		_brand_button(40, 590, 340, 54, "guest", "게스트로 시작", enter_lobby)
 		_brand_button(40, 656, 340, 54, "google", "Google로 로그인", online.sign_in_google if online.ready else _title_soon.bind("google"))
 		_brand_button(40, 722, 340, 54, "apple", "Apple로 로그인", _title_soon.bind("apple"))
-	pen.text("Google 계정에도 저장돼요" if online.signed_in else "기록은 이 기기에 저장돼요", 210, 800, 13, "#b9cfc6")
 	if title_panel:
 		buttons = []
 		pen.rect(0, 0, W, H, "#0a1415e6")
@@ -837,7 +866,7 @@ func profile_ui() -> void:
 	pen.text("내 정보", 210, 108, 36, WHITE)
 	panel_box(19, 140, 382, 96, 16, "#0d1f23a6", "#ffffff22", 1)
 	fit(board_me(), 40, 176, 26, 210, WHITE)
-	pen.text("Google 계정에도 저장돼요" if online.signed_in else "게스트  기록은 이 기기에만 있어요", 40, 212, 14, CREAM, "left")
+	pen.text("Google 계정" if online.signed_in else "게스트", 40, 212, 15, CREAM, "left")
 	icon_button(262, 164, "profile", edit_name, "이름 바꾸기", 126)
 	panel_box(19, 250, 382, 150, 16, "#0d1f23a6", "#ffffff22", 1)
 	unit(CAST[hero][1], 88, 318, 130)
@@ -982,7 +1011,6 @@ func workshop_ui() -> void:
 	back_button(go_home)
 	coin_text(74, 39)
 	pen.text("공방", 210, 104, 36, WHITE)
-	pen.text("한 번 사면 모든 판에 계속 적용돼요", 210, 142, 16, CREAM)
 	look(work_keys(), work_seen)
 	for j in TALENT_ORDER.size():
 		_talent_row(TALENT_ORDER[j], 164 + j * (TALENT_ROW + 5))
@@ -2608,7 +2636,7 @@ func _tre_slot(s: int, x: float, y: float, w: float, h: float, go: Callable) -> 
 	button(x, y, w, h, go)
 
 
-## A treasure in the collection: picture, name and level; dim until it is found.
+## A treasure in the collection: picture, name and level; dim until it is found (the dimming says it, no label).
 func _tre_card(i: int, x: float, y: float, w: float, h: float) -> void:
 	var lv := tre_level(i)
 	var grade: int = Treasure.LIST[i][2]
@@ -2623,8 +2651,6 @@ func _tre_card(i: int, x: float, y: float, w: float, h: float) -> void:
 	if lv:
 		for k in Treasure.LEVEL_AT.size():
 			pen.disc(x + w / 2 + (k - 2) * 11, y + h - 12, 3.5, GOLD if k < lv else "#35544b")
-	else:
-		pen.text("미획득", x + w / 2, y + h - 12, 12, "#8fa89f")
 	if tre_on.has(i):
 		pen.box(x + w - 40, y + 6, 34, 18, 9, ICE)
 		pen.text("장착", x + w - 23, y + 15, 11, "#12352c")
@@ -2672,7 +2698,6 @@ func treasure_ui() -> void:
 	back_button(close_treasure)
 	coin_text(74, 39)
 	pen.text("보물", 210, 96, 36, WHITE)
-	pen.text("장착하면 모든 판에 적용돼요", 210, 130, 15, CREAM)
 	for s in Treasure.SLOT_STARS.size():
 		var x := 19.0 + s * 129
 		_tre_slot(s, x, 150, 124, 64, _tre_slot_tap.bind(s))
@@ -3115,7 +3140,6 @@ func board_ui() -> void:
 	elif list.is_empty() and mine.is_empty():
 		unit(CAST[hero][1], 210, 330, 150)
 		pen.text("아직 기록이 없어요", 210, 440, 24, WHITE)
-		pen.text("첫 번째 이름을 남겨 보세요", 210, 474, 16, CREAM)
 	fit(board_note if board_note else view.note, 210, 626, 15, 370, ICE, "center")
 	if board_day:
 		icon_button(50, 690, "calendar", open_daily, "오늘의 도전", 320, true)
@@ -3445,10 +3469,9 @@ func _result_card() -> void:
 		if at.next.size():
 			tip = "%d위 %s까지 %d점" % [at.rank - 1, at.next.name, at.next.score - score + 1]
 		elif board_list(board_run.daily).size() > 1:
-			tip = "지금 1위예요. 자리를 지켜 보세요"
+			tip = "지금 1위"
 		fit(tip, 210, y, 16, 340, ICE, "center")
 		y += 28
-	pen.text("보유 %d 코인     다이아 %d" % [bank, dia], 210, y, 16, GOLD)
 	pill(110, 600, 200, 52, "닫기", close_result_more, false)
 
 
@@ -3943,12 +3966,12 @@ func revive_ui() -> void:
 	var ad := ads.can_show()
 	pen.box(29, 238, 362, 378 if ad else 316, 18, "#1d3d35")
 	pen.text("다시 일어날까요?", 210, 286, 30, WHITE)
-	fit("%s에 쓰러졌어요" % demise.why, 210, 333, 18, 320, CREAM, "center")
-	pen.text("웨이브 %d     %d 점" % [room, score], 210, 370, 16, ICE)
-	pen.text("보유 %d 코인" % bank, 210, 430, 20, GOLD)
+	# What knocked the hero down, and the coins to pay with. Wave and score wait for the result.
+	fit("%s에 쓰러졌어요" % demise.why, 210, 340, 18, 320, CREAM, "center")
+	pen.text("보유 %d 코인" % bank, 210, 412, 20, GOLD)
 	var before := buttons.size()
 	icon_button(48, 478, "close", give_up, "그만하기", 121)
-	icon_button(179, 476, "heart", revive, "%d 코인으로 부활" % revive_cost(), 194, bank >= revive_cost())
+	icon_button(179, 476, "heart", revive, "부활  %d 코인" % revive_cost(), 194, bank >= revive_cost())
 	buttons[-1].kind = "buy"
 	if ad:
 		icon_button(48, 542, "play", ads.show.bind("revive", revive.bind(true)), "무료로 부활" if ads.no_ads() else "광고 보고 부활", 324)
@@ -4409,6 +4432,9 @@ func open_stamps() -> void:
 
 ## The first time the lobby opens on a new day with today unstamped, the board opens by itself, once that day.
 func stamps_on_entry() -> void:
+	# Not before the first run has ended and the lobby has opened its menus.
+	if tutor < 2:
+		return
 	var day: int = day_now.call()
 	if stamp_due() and stamp_seen != day:
 		stamp_seen = day
@@ -4678,3 +4704,347 @@ func _ladder_row(l: Array, y: float) -> void:
 	else:
 		dia_icon(338, y + 32, 9)
 		pen.text(str(gift), 350, y + 33, 16, "#b9cfc6", "left")
+
+
+# First run (core.gd tutor) and the sign-in nudge
+
+## The lobby tiles locked until the first run ends: 오늘의 도전, 업적, 상점, 뽑기, 공방, 보물, in the order they open.
+const TUT_LOCKED := [4, 7, 1, 2, 0, 3]
+## What the guided run teaches, in order. The card step comes whenever cards come up.
+const TUT_STEPS := ["freeze", "pull", "two", "wall", "skill", "card"]
+## The guide gives up quietly after this many seconds of the run.
+const TUT_LONGEST := 150.0
+const TUT_FIGHT := ["play", "rest", "pick", "dying", "revive", "pause", "lost"]
+## This run is guided, the steps done, when the current step began, the last landing looked at, the skill uses
+## and whether cards were up, and when the guide ended.
+var tut_run := false
+var tut_done := {}
+var tut_at := 0.0
+var tut_land := -1.0
+var tut_skills := 0
+var tut_cards := false
+var tut_end := -99.0
+## 튜토리얼 다시 보기 from the settings: the next run is guided again, with the menus left open.
+var tut_replay := false
+## A tap on a locked tile: which and when. The tiles' opening, the hand on 공방 after it, and when the
+## attendance board may open by itself again.
+var tut_tap := {}
+var tut_reveal := -1.0
+var tut_point := -99.0
+var tut_stamps := -1.0
+
+
+func tut_shut(i: int) -> bool:
+	return tutor == 0 and TUT_LOCKED.has(i)
+
+
+func tut_locked_tap(i: int) -> void:
+	tut_tap = {"i": i, "t": ui_time}
+	beep(230, 170, .1, .03)
+	haptic(12)
+
+
+## 탐험 시작: the first run goes straight into the guided fight, past the departure screen.
+func start_tap() -> void:
+	if tutor == 0:
+		begin_run()
+	else:
+		go_ready()
+
+
+## Starts the guide for the run begin_run just started.
+func tut_begin(on: bool) -> void:
+	tut_run = on
+	tut_done = {}
+	tut_at = ui_time
+	tut_land = land.get("t", -1.0) if land.size() else -1.0
+	tut_skills = skill_uses
+	tut_cards = false
+	tut_end = -99.0
+
+
+## From the settings. In the lobby the guided run starts now; in a fight, the next run is guided.
+func tutor_again() -> void:
+	tut_replay = true
+	if not mode in TUT_FIGHT:
+		go_home()
+		begin_run()
+
+
+func tut_skip() -> void:
+	tut_run = false
+	if tutor == 0:
+		tutor = 1
+	save()
+	note("설정에서 다시 볼 수 있어요", CREAM)
+
+
+func tut_step() -> String:
+	for s in TUT_STEPS:
+		if not tut_done.has(s):
+			return s
+	return ""
+
+
+func _tut_mark(s: String) -> void:
+	if not tut_done.has(s):
+		tut_done[s] = true
+		tut_at = ui_time
+		pluck(988, .14, .03, "triangle", 0, 1319)
+
+
+## Watches the run for what each step asks. Called once a frame from main.gd after the screen is drawn.
+func _tut_watch() -> void:
+	if drag:
+		_tut_mark("freeze")
+	if not first and (dash or land.size()):
+		_tut_mark("freeze")
+		_tut_mark("pull")
+	if land.size() and land.t != tut_land:
+		tut_land = land.t
+		if land.count >= 2:
+			_tut_mark("two")
+	if dash and dash.history.any(func(s: Seg) -> bool: return s.wall):
+		_tut_mark("wall")
+	if skill_uses > tut_skills:
+		_tut_mark("skill")
+	if mode == "pick":
+		tut_cards = true
+	elif tut_cards:
+		_tut_mark("card")
+	# A full gauge as a gift once the moves are learned, so the skill comes up soon.
+	if tut_done.has("wall") and not tut_done.has("skill") and mode == "play" and not dash and not drag and not armed and hp > 0 and gauge < skill_need():
+		gauge = skill_need()
+		skill_lit = ui_time
+	if tut_step() == "" or run_time > TUT_LONGEST:
+		tut_run = false
+		if tut_step() == "":
+			tut_end = ui_time
+			chime([659, 784, 988, 1319], .05, .04)
+
+
+## The guide over the fight, the first run's unlock, the lobby's hand and the nudge. Drawn last, over everything.
+func tutor_ui() -> void:
+	if tutor == 0 and mode == "lost":
+		tutor = 1
+		tut_run = false
+		save()
+	if tut_run and not mode in TUT_FIGHT:
+		tut_run = false
+	if tut_run and mode in ["play", "rest", "pick"]:
+		_tut_watch()
+	if tut_run and mode in ["play", "rest", "pick"]:
+		_tut_draw()
+	elif ui_time - tut_end < 2.6 and mode in ["play", "rest"] and not drag:
+		_tut_line("다 배웠어요! 이제 마음껏 탐험해요", 104, ui_time - tut_end, 2.6)
+	if mode == "home":
+		_tut_home()
+		signin_note()
+
+
+## The current step's hand, line and highlight.
+func _tut_draw() -> void:
+	var step := tut_step()
+	var age := ui_time - tut_at
+	if mode == "pick":
+		# Any cards count. The plain augment cards get the hand on the middle one.
+		if not tut_done.has("card") and choices.size() and card_out.is_empty() and ui_time - reveal > .5:
+			# The line under the cards; the hand on the last card's lower corner, clear of its words.
+			var n := choices.size()
+			var at := card_spot(n - 1, n) + Vector2(CARD_W - 22, CARD_H - 26)
+			_tut_line("카드 하나를 골라요", 676 if n >= 3 else 556, ui_time - reveal - .5)
+			tut_hand(at.x, at.y, fmod(ui_time, 1.1) < .25, -.25)
+		return
+	if not drag and mode in ["play", "rest"]:
+		pill(316, 100, 94, 40, "건너뛰기", tut_skip, false)
+	match step:
+		"freeze":
+			if first and not drag:
+				# The hand rides the pull drawn by first_guide (screens.gd), on the same clock.
+				var u := fmod(clock, 1.8) / 1.8
+				var y := 571 + 100 * smooth(u * 1.6)
+				pen.save()
+				pen.alpha = 1 - maxf(0, (u - .78) / .22)
+				tut_hand(286, y, u > .06)
+				pen.restore()
+		"pull":
+			if drag:
+				_tut_line("놓으면 반대쪽으로 날아가요!", 104, ui_time - drag.t)
+		"two":
+			if not drag and not dash and mode == "play":
+				_tut_line("한 번에 두 적을 맞혀요", 104, age)
+				_tut_glow_two()
+		"wall":
+			if not dash and mode == "play":
+				if not drag:
+					_tut_line("벽에 튕겨서 맞혀요", 104, age)
+				_tut_walls()
+		"skill":
+			if skill_ready() and not dash and not drag and mode == "play":
+				_tut_line("가득 찼어요! 눌러서 스킬", 676, ui_time - skill_lit)
+				tut_hand(368, 754, fmod(ui_time, 1.1) < .25, -.5)
+
+
+## A short line in the hint look: a dark-green box with one white line, rising in.
+func _tut_line(t: String, y: float, age: float, hold := INF) -> void:
+	if age < 0:
+		return
+	var w := minf(pen.measure(t, 17) + 44, 404)
+	pen.save()
+	pen.alpha *= clampf(minf(age / .2, (hold - age) / .4), 0, 1)
+	pen.translate(0, 8 * (1 - smooth(clampf(age / .25, 0, 1))))
+	pen.box(210 - w / 2, y, w, 40, 13, "#10291ee8", "#ffffff2e", 1)
+	fit(t, 210, y + 20.5, 17, w - 30, WHITE, "center")
+	pen.restore()
+
+
+## A cartoon hand whose fingertip is at (x, y), the finger up and tilted by a. Pressing, it sinks a little and
+## the fingertip glows.
+func tut_hand(x: float, y: float, press := false, a := -.3) -> void:
+	pen.save()
+	pen.translate(x, y)
+	if press:
+		pen.glow(0, 0, 26, "#ffe48a99")
+	pen.rotate(a)
+	var s := .9 if press else 1.0
+	pen.scale(s, s)
+	pen.translate(0, 3 if press else 0)
+	for k in 2:
+		var g := 3.0 if k == 0 else 0.0
+		var ink := "#3c2a22" if k == 0 else "#fff3dc"
+		pen.box(-7 - g, -g, 14 + g * 2, 40 + g, 7 + g, ink)
+		pen.box(5 - g, 20 - g, 12 + g * 2, 22 + g, 6 + g, ink)
+		pen.box(15 - g, 23 - g, 11 + g * 2, 20 + g, 5.5 + g, ink)
+		pen.box(-12 - g, 30 - g, 40 + g * 2, 30 + g * 2, 13 + g, ink)
+		pen.box(-21 - g, 34 - g, 18 + g * 2, 11 + g * 2, 5.5 + g, ink)
+	pen.box(-4, 3, 8, 7, 3, "#ffd9e0")
+	pen.restore()
+
+
+## A soft gold glow under the two closest foes.
+func _tut_glow_two() -> void:
+	var near := foes.filter(func(e: Foe) -> bool: return e.h > 0)
+	near.sort_custom(func(a: Foe, b: Foe) -> bool: return span(p, a) < span(p, b))
+	pen.save()
+	pen.alpha = .55 + .35 * sin(ui_time * 5)
+	for e: Foe in near.slice(0, 2):
+		pen.glow(e.x, e.y, e.r * 2.2, "#ffd35b88")
+	pen.restore()
+
+
+## The side walls glow softly, so a bounce is worth trying.
+func _tut_walls() -> void:
+	var k := .45 + .3 * sin(ui_time * 4)
+	pen.save()
+	pen.alpha = k
+	pen.box(10, 110, 10, 580, 5, GOLD)
+	pen.box(400, 110, 10, 580, 5, GOLD)
+	pen.restore()
+
+
+## The lobby: the hand on 탐험 시작 before the first run, the note for a locked tile, the tiles opening after it,
+## the hand on 공방 once, and the attendance board and the nudge after that.
+func _tut_home() -> void:
+	if tutor == 0:
+		tut_hand(300, 776, fmod(ui_time, 1.2) < .25, -.35)
+		if tut_tap.size() and ui_time - tut_tap.t < 1.8:
+			var y: float = TAB_TOP + TAB_SLOTS[tut_tap.i][1] * (TAB_W + TAB_GAP) + 12
+			_tut_line("첫 탐험을 마치면 열려요", y, ui_time - tut_tap.t, 1.8)
+		return
+	if tutor == 1:
+		if tut_reveal < 0:
+			tut_reveal = ui_time
+			chime([523, 659, 784, 1046], .06, .035)
+		if ui_time - tut_reveal > TUT_LOCKED.size() * .09 + .55:
+			tutor = 2
+			tut_point = ui_time
+			tut_stamps = ui_time + 4.2
+			if not hints_seen.has("work"):
+				hints_seen.append("work")
+			save()
+		return
+	var u := ui_time - tut_point
+	if u < 4.0:
+		var y := TAB_TOP + 2 * (TAB_W + TAB_GAP) + 32
+		pen.save()
+		pen.alpha = clampf(minf(u / .2, (4.0 - u) / .4), 0, 1)
+		tut_hand(344 - 6 * absf(sin(ui_time * 5)), y, false, PI / 2)
+		pen.restore()
+		_tut_line("코인으로 공방에서 강해져요!", y - 70, u, 4.0)
+	if tut_stamps > 0 and ui_time > tut_stamps:
+		tut_stamps = -1.0
+		stamps_on_entry()
+	elif nudge_due():
+		open_nudge()
+
+
+## How far the tile in slot i has opened after the first run: -1 when it is not opening, 0 to 1 while it is.
+func tut_pop(i: int) -> float:
+	if tutor != 1 or not TUT_LOCKED.has(i):
+		return -1.0
+	if tut_reveal < 0:
+		return 0.0
+	return clampf((ui_time - tut_reveal - TUT_LOCKED.find(i) * .09) / .45, 0, 1)
+
+
+## The nudge: a guest who could sign in, after the third run started, at most three times, each a few runs or
+## two days after the last.
+func nudge_due() -> bool:
+	if not online.can_sign_in() or tutor < 2 or plays < 3 or nudge.n >= 3:
+		return false
+	return nudge.n == 0 or plays >= nudge.plays + 4 or day_now.call() >= nudge.day + 2
+
+
+func open_nudge() -> void:
+	nudge = {"n": nudge.n + 1, "plays": plays, "day": day_now.call()}
+	save()
+	sample("bookFlip1", .15)
+	buttons = []
+	reveal = ui_time
+	mode = "nudge"
+
+
+func nudge_ui() -> void:
+	home_ui()
+	buttons = []
+	pen.rect(0, 0, W, H, "#07131acc")
+	var t := clampf((ui_time - reveal) / .25, 0, 1)
+	pen.save()
+	pen.translate(210, 430)
+	var s := _back_out(t) * .2 + .8
+	pen.scale(s, s)
+	pen.translate(-210, -430)
+	pen.alpha = clampf(t * 2, 0, 1)
+	panel_box(34, 236, 352, 424, 26, "#163a30", "#ffffff38", 2)
+	pen.text("로그인하고 지켜요", 210, 284, 28, WHITE)
+	var rows := [["profile", "저장이 안전해요", "폰을 바꿔도 이어서 해요"], ["rank", "기록이 랭킹에 올라가요", "이름으로 순위에 남아요"]]
+	for i in rows.size():
+		var y := 326.0 + i * 66
+		pen.box(56, y, 308, 56, 14, "#0d1f23b3")
+		pen.save()
+		pen.translate(86, y + 28)
+		pen.scale(.5, .5)
+		icon(rows[i][0], 0, 0, CREAM)
+		pen.restore()
+		fit(rows[i][1], 114, y + 19, 17, 236, WHITE, "left")
+		fit(rows[i][2], 114, y + 40, 14, 236, "#b9cfc6", "left")
+	var gy := 458.0
+	pen.box(56, gy, 308, 56, 14, "#3a2f12", GOLD, 2)
+	dia_icon(88, gy + 28, 15)
+	fit("첫 로그인 선물 다이아 %d개" % SIGNIN_DIA, 114, gy + 29, 18, 236, GOLD, "left")
+	pen.restore()
+	if t >= 1:
+		icon_button(56, 532, "profile", nudge_login, "로그인", 308, true)
+		pill(56, 594, 308, 44, "나중에", go_home, false)
+
+
+func nudge_login() -> void:
+	go_home()
+	online.sign_in_google()
+
+
+## The sign-in gift's note in the lobby, for a moment after it is paid.
+func signin_note() -> void:
+	var u := ui_time - signin_at
+	if u < 3.2 and mode == "home":
+		_tut_line("로그인 선물 다이아 %d개!" % SIGNIN_DIA, 300, u, 3.2)

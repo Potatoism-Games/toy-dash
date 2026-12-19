@@ -71,6 +71,11 @@ var rail_sheets := {}
 var rail_now: Array = []
 var rail_next := 0
 var rail_look := 0
+## Where the rail flexes after a bounce (effects.gd adds them, drawing only): {x, y on screen, nx, ny into the
+## field, age, power px}. The blocks within FLEX_REACH bow out and spring back.
+const FLEX_REACH := 70.0
+const FLEX_LIFE := .45
+var flexes: Array[Dictionary] = []
 var was_dashing := false
 var fly_from := -9.0
 var back_from := -9.0
@@ -524,11 +529,18 @@ const CAST_REUSE := {
 	"dino": [30, 31, 31, 24, 25, 26, 27],
 	"elephant": [17, 17, 16, 16, 15, 25, 27, 29, 31],
 	"soldier": [14, 15, 14, 13, 25, 27, 29, 31],
-	"truck": [14, 15, 16, 17, 16, 25, 28, 31]}
+	"truck": [14, 15, 16, 17, 16, 25, 28, 31],
+	# The seven newer heroes have no cast sheet yet: a wind-up from their dash, then its bounce back.
+	"penguin": [14, 15, 16, 17, 16, 15, 25, 27, 29, 31], "bunny": [15, 16, 17, 17, 16, 24, 26, 28, 31],
+	"turtle": [14, 15, 16, 17, 17, 16, 25, 28, 31], "kangaroo": [16, 17, 20, 20, 19, 25, 27, 29, 31],
+	"octopus": [15, 16, 17, 17, 16, 25, 27, 29, 31], "horse": [14, 15, 16, 17, 16, 15, 25, 27, 29, 31],
+	"matryoshka": [15, 16, 17, 16, 25, 28, 31]}
 const CAST_MARK := {"bear": 6}
 ## The bounce over the pose, drawing only: hop up, squash, kick back away from where the hero looks (game px).
 const CAST_BOB := {"duck": [9.0, .08, 0.0], "bear": [0.0, .14, 0.0], "plane": [5.0, .03, 2.0], "robot": [3.0, .1, 0.0],
-	"dino": [2.0, .2, 0.0], "elephant": [0.0, .1, 5.0], "soldier": [3.0, .08, 4.0], "truck": [5.0, .1, 0.0]}
+	"dino": [2.0, .2, 0.0], "elephant": [0.0, .1, 5.0], "soldier": [3.0, .08, 4.0], "truck": [5.0, .1, 0.0],
+	"penguin": [4.0, .1, 0.0], "bunny": [10.0, .12, 0.0], "turtle": [0.0, .12, 4.0], "kangaroo": [3.0, .08, 5.0],
+	"octopus": [2.0, .14, 0.0], "horse": [4.0, .06, 3.0], "matryoshka": [3.0, .12, 0.0]}
 const CAST_BOB_TIME := .4
 var cast_t := -9.0
 var cast_wait := 0.0
@@ -688,6 +700,13 @@ func _rail_parts(sheet: Texture2D, parts: Array) -> void:
 	var w: float = RAIL_CELL[0]
 	var h: float = RAIL_CELL[1]
 	var to := Rect2(-RAIL_CELL[2], -RAIL_CELL[3], w, h)
+	# Only the blocks near a flexing spot are worked out again.
+	var near := Rect2()
+	if flexes.size():
+		near = Rect2(flexes[0].x, flexes[0].y, 0, 0)
+		for f in flexes:
+			near = near.expand(Vector2(f.x, f.y))
+		near = near.grow(FLEX_REACH)
 	for o: Array in parts:
 		# Where a part stands and which cell it shows are worked out once per layout and kept on the part.
 		if o.size() < 5:
@@ -701,7 +720,32 @@ func _rail_parts(sheet: Texture2D, parts: Array) -> void:
 					.rotated_local(-run).scaled_local(Vector2(1, 1 / DEPTH))
 			o.append(at)
 			o.append(Rect2(turn * w * 2, row * h * 2, w * 2, h * 2))
-		pen.part_at(sheet, o[5], o[4], to)
+		var place: Transform2D = o[4]
+		if flexes.size() and near.has_point(place.origin):
+			place = place.translated(rail_push(place.origin))
+		pen.part_at(sheet, o[5], place, to)
+
+
+## How far a rail block at this spot is bowed out by the bounces now: a quick bulge out, one spring back past
+## rest, then still. Strongest at the spot of the hit, nothing past FLEX_REACH.
+func rail_push(at: Vector2) -> Vector2:
+	var out := Vector2.ZERO
+	for f in flexes:
+		var dx: float = at.x - f.x
+		var dy: float = at.y - f.y
+		if absf(dx) >= FLEX_REACH or absf(dy) >= FLEX_REACH:
+			continue
+		var d := sqrt(dx * dx + dy * dy)
+		if d >= FLEX_REACH or f.age >= FLEX_LIFE:
+			continue
+		var u := 1 - d / FLEX_REACH
+		out -= Vector2(f.nx, f.ny) * flex_now(f) * u * u * (3 - 2 * u)
+	return out
+
+
+static func flex_now(f: Dictionary) -> float:
+	var t: float = f.age
+	return f.power * exp(-t * 9.0) * sin(t * TAU * 5.5)
 
 
 ## The rail's shadow goes on the floor. Its blocks stand in depth order with the toys (rail_upto), so a toy behind

@@ -571,6 +571,8 @@ class Step:
 	var ric := false
 	var banks := 0
 	var near: Near
+	## Foes a fever dash is passing through on this straight run, so it does not strike them again at once.
+	var through: Array = []
 
 
 class Seg:
@@ -756,6 +758,18 @@ var attend_day := 0
 ## Saves from before the board have none; their attend_day still says whether today was paid.
 var stamp_count := 0
 var stamp_seen := 0
+## The first run (screens.gd tutor_*): 0 before the first run has ended, when the lobby menus are locked and the run
+## is guided; 1 once it ended or the guide was skipped, until the lobby has shown the menus opening; 2 after that.
+## A fresh install starts at 0. A save from before this, with any run in it, is 2.
+var tutor := 2
+## Sign-in gift (SIGNIN_DIA): a short hash of each account that has had it. Kept in the save, so it follows the
+## account through the cloud; a merge keeps both sides' lists.
+const SIGNIN_DIA := 30
+var signin_paid: Array = []
+## The guest sign-in nudge: times shown, and the runs started and the day at the last showing.
+var nudge := {"n": 0, "plays": 0, "day": 0}
+## When the sign-in gift was paid this session, for its note in the lobby.
+var signin_at := -99.0
 var boss_paid := 0
 var run_dia := 0
 const MISSION_DIA := 5
@@ -1084,6 +1098,27 @@ var dodges := 0
 const DODGE_SCORE := 40
 ## From this many kills in a row the field glows.
 const BIG_COMBO := 10
+## Fever: a combo of FEVER_AT starts it. For FEVER_TIME seconds of fight the hero takes no harm, dashes through
+## foes (a shield still turns it), every point counts FEVER_SCORE times and dashes charge FEVER_CHARGE times as
+## fast. The combo stops at FEVER_AT and holds there until the fever ends, then closes. Its clock stands still
+## while aiming, like the field. Its pictures and sounds take nothing from rnd.
+const FEVER_AT := 20
+const FEVER_TIME := 5.5
+## The last part of the fever, when its bar and the hero flicker.
+const FEVER_WARN := 1.0
+const FEVER_SCORE := 2.0
+const FEVER_CHARGE := 2.0
+## Score a fever pays as it starts, times the wave.
+const FEVER_BONUS := 500
+## What a foe the dash passes through takes off the rest of the dash (bouncing off one takes .10).
+const FEVER_DRAG := .05
+## Fever seconds left (0 when off), the fight time it began, fevers this run and over all runs.
+var fever := 0.0
+var fever_from := -9.0
+var fevers := 0
+var life_fevers := 0
+## Sparkles the hero sheds in a fever, oldest first: {x, y, t, k}.
+var fever_sparks: Array = []
 ## Whether this wave has cost a heart, and how many waves this run did not.
 var wave_hurt := false
 var clean_waves := 0
@@ -1678,7 +1713,7 @@ func note(t: String, col := GOLD, line := "", hold := 1.0) -> void:
 
 
 func add_score(n: float) -> void:
-	score += floori(n * (1.3 if run_kit.get("score", false) else 1.0) * run_kit.get("mult", 1.0) * (1 + PAIR_SCORE * pairs_done()) * (1 + GREED_SCORE * greed()) + .5)
+	score += floori(n * (FEVER_SCORE if fever > 0 else 1.0) * (1.3 if run_kit.get("score", false) else 1.0) * run_kit.get("mult", 1.0) * (1 + PAIR_SCORE * pairs_done()) * (1 + GREED_SCORE * greed()) + .5)
 
 
 ## The combo engine once added dash damage; it now fires stars (combat.gd chain), so a combo adds none.
@@ -1917,6 +1952,9 @@ func load_save() -> void:
 	sense = SENSE_DEFAULT
 	easy = false
 	read_treasure(null)
+	tutor = 0
+	signin_paid = []
+	nudge = {"n": 0, "plays": 0, "day": 0}
 	var v: Variant = read_json(save_path)
 	if not v is Dictionary:
 		return
@@ -1943,6 +1981,11 @@ func load_save() -> void:
 		draws = whole(v.capsule.get("draws"))
 	best = whole(v.get("best"))
 	high = whole(v.get("high"))
+	tutor = mini(whole(v.get("tutor")), 2) if v.has("tutor") else 2 if plays > 0 or best > 0 or high > 0 else 0
+	signin_paid = save_names(v.get("signin")).slice(0, 16)
+	if v.get("nudge") is Dictionary:
+		for k in nudge:
+			nudge[k] = whole(v.nudge.get(k))
 	if v.get("owned") is Array:
 		owned = range(CAST.size()).filter(func(i: int) -> bool: return i == 0 or v.owned.has(float(i)))
 	hero = whole(v.get("hero"))
@@ -1967,6 +2010,7 @@ func load_save() -> void:
 		daily_wins = whole(v.stats.get("dailies"))
 		life_skills = whole(v.stats.get("skills"))
 		life_coins = whole(v.stats.get("coins"))
+		life_fevers = whole(v.stats.get("fevers"))
 	if v.get("feats") is Array:
 		for id in v.feats:
 			if id is String and not feats_paid.has(id):
@@ -2121,6 +2165,21 @@ func treasure_data() -> Dictionary:
 
 
 ## A count from a save file. Anything broken reads as 0.
+## The sign-in gift for account uid: SIGNIN_DIA once per account. online.gd calls this after the account's cloud
+## save is merged in, so a gift paid on another device is already in signin_paid. The ledger counts it on the next save.
+func signin_gift(uid: String) -> bool:
+	if uid.is_empty():
+		return false
+	var key := uid.sha256_text().left(12)
+	if signin_paid.has(key):
+		return false
+	signin_paid.append(key)
+	dia += SIGNIN_DIA
+	signin_at = ui_time
+	save()
+	return true
+
+
 static func whole(n: Variant) -> int:
 	return int(n) if (n is float or n is int) and n >= 0 and n < 9e15 and n == floorf(n) else 0
 
@@ -2194,8 +2253,13 @@ func save() -> void:
 	data.attend = attend_day
 	data.stamps = stamp_count
 	data.stamp_seen = stamp_seen
+	data.tutor = tutor
+	if signin_paid.size():
+		data.signin = signin_paid
+	if nudge.n:
+		data.nudge = nudge
 	data.boss_dia = boss_paid
-	data.stats = {"kills": life_kills, "bosses": life_bosses, "dodges": life_dodges, "elites": life_elites, "sweeps": life_sweeps, "buys": life_buys, "chests": life_chests, "pairs": best_pairs, "combo": best_combo, "dailies": daily_wins, "skills": life_skills, "coins": life_coins}
+	data.stats = {"kills": life_kills, "bosses": life_bosses, "dodges": life_dodges, "elites": life_elites, "sweeps": life_sweeps, "buys": life_buys, "chests": life_chests, "pairs": best_pairs, "combo": best_combo, "dailies": daily_wins, "skills": life_skills, "coins": life_coins, "fevers": life_fevers}
 	data.feats = feats_paid
 	data.tiers = feat_tier
 	data.trails = trails_owned

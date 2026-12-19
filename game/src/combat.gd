@@ -32,6 +32,11 @@ func start(kit := {}) -> void:
 	land = {}
 	reward = {}
 	record = 0
+	fever = 0
+	fever_from = -9.0
+	fevers = 0
+	fever_sparks = []
+	fever_tune = false
 	buttons = []
 	xp = 0
 	rank = 0
@@ -841,7 +846,7 @@ func pay(n: float) -> void:
 
 func gain(dt: float) -> void:
 	if (not dash or dt == 0) and charges < slots():
-		refill += dt * tre_charge()
+		refill += dt * tre_charge() * (FEVER_CHARGE if fever > 0 else 1.0)
 		if refill >= delay():
 			refill -= delay()
 			charges += 1
@@ -856,13 +861,15 @@ func gain(dt: float) -> void:
 
 
 func chain(e: Foe) -> void:
-	var n: int = combo.n + 1 if combo.size() and combo.left > 0 else 1
+	# A fever holds the combo at its top: kills in it count, the number does not climb.
+	var held: bool = combo.size() and combo.n >= FEVER_AT
+	var n: int = mini(FEVER_AT, combo.n + 1 if combo.size() and combo.left > 0 else 1)
 	if dash:
 		burst += 1
 	var from: int = combo.get("from", score) if n > 1 else score
 	combo = {"n": n, "left": WINDOW_TIME + tre_value(Treasure.RATTLE), "multi": burst if dash else 0, "from": from}
 	record = maxi(n, record)
-	if engine_stars() and n % engine_step() == 0:
+	if engine_stars() and not held and n % engine_step() == 0:
 		shoot(engine_stars(), false, base_damage())
 		if not aug_fx("volley", p.x, p.y, 52.0):
 			act("ring", p.x, p.y, {"col": "#ffd15c", "r": 52.0})
@@ -884,6 +891,54 @@ func chain(e: Foe) -> void:
 	tone(n, e.x)
 	if n >= 2:
 		stamp_time = .32
+	if n >= FEVER_AT and fever <= 0:
+		start_fever()
+
+
+## A combo of FEVER_AT: a short fever (core.gd FEVER_*). Sound and pictures only beyond the rules, no rnd.
+func start_fever() -> void:
+	# The bonus is paid before the doubling starts, so it is the same in every run.
+	add_score(FEVER_BONUS * room)
+	fever = FEVER_TIME
+	fever_from = time
+	fevers += 1
+	life_fevers += 1
+	feats_check()
+	if charges < slots():
+		charges += 1
+		charge_pulse = .16
+		if charges == slots():
+			refill = 0
+	haptic(30)
+	# The fever tune takes over while this is on (sound.gd tune_for), once its file is read.
+	fever_tune = true
+	if not cue("fever_start"): chime([523, 659, 784, 1046, 1318, 1568], .045, .05)
+
+
+## The fever runs out: the held combo closes and shows what it earned.
+func end_fever() -> void:
+	fever = 0
+	fever_tune = false
+	end_combo()
+	if not cue("fever_end"): chime([1318, 1046, 784], .05, .035)
+
+
+## Sparkles the hero sheds while the fever lasts: a few a second where it stands or runs, each drifting up and
+## fading. Their colour and drift come from their number, never from a roll.
+func fever_step(dt: float) -> void:
+	for o in fever_sparks:
+		o.t += dt
+		o.y -= 26 * dt
+	fever_sparks = fever_sparks.filter(func(o: Dictionary) -> bool: return o.t < .55)
+	if fever <= 0:
+		return
+	var k := fevers * 997 + int((time - fever_from) * 24)
+	if fever_sparks.is_empty() or fever_sparks[-1].k != k:
+		var a := k * 2.399
+		var r := 14.0 + (k * 7 % 17)
+		fever_sparks.append({"x": p.x + cos(a) * r, "y": p.y - 18 + sin(a) * r * .8, "t": 0.0, "k": k})
+		if fever_sparks.size() > 24:
+			fever_sparks.pop_front()
 
 
 ## Pick a free spot once. A moving target must not make labels jump sides.
@@ -905,6 +960,9 @@ func _badge_position(e: Foe, angle: float, n: int) -> Pt:
 
 ## Close the combo and, if it was a good one, show what it earned.
 func end_combo() -> void:
+	# A fever keeps its combo through the end of a wave; end_fever closes it.
+	if fever > 0:
+		return
 	if combo.size():
 		tre_combo(combo.n)
 	if combo.size() and combo.n >= COMBO_SUM:
@@ -920,6 +978,17 @@ func tick_chain(dt: float) -> void:
 		c.y += c.vy * dt
 		c.vy += 900 * dt
 	crowns = crowns.filter(func(c: Dictionary) -> bool: return c.t < .8)
+	if fever > 0:
+		var was := fever
+		fever -= dt
+		# One second left: a short tick, as the hero starts to blink.
+		if was > FEVER_WARN and fever <= FEVER_WARN and fever > 0:
+			if not cue("fever_tick"): chime([1568, 1568], .09, .03)
+		if combo.size():
+			combo.left = maxf(combo.left, WINDOW_TIME)
+		if fever <= 0:
+			end_fever()
+	fever_step(dt)
 	if combo_sum.size():
 		combo_sum.t -= dt
 		if combo_sum.t <= 0:
@@ -1440,6 +1509,9 @@ func kick(x: float, y: float, n: float) -> void:
 
 
 func hurt(moving: bool, why := "알 수 없는 공격", src: Pt = null, poison := false, angle := NONE) -> void:
+	# A fever lets every blow pass, telegraphed or not, with no knock back and no stop.
+	if fever > 0:
+		return
 	# A blow that reaches the hero mid-dash is a dodge at the last moment. Bullets count as a barrage instead.
 	if moving and phase <= 0 and inv <= 0 and hp > 0 and not poison and angle == NONE and time - dodge_at > 1:
 		dodge_at = time
@@ -1623,7 +1695,7 @@ func harm(e: Foe, n: int, source: Pt, direct := false) -> void:
 		strike(e.x, burst, e.h <= 0)
 	if e.h > 0:
 		return
-	if e.mini:
+	if e.mini and fever <= 0:
 		stun = .095
 	if dash and e.elite:
 		dash.crowned += 1
@@ -3379,6 +3451,11 @@ func _step_dash(dt: float) -> void:
 		if seg.kind == "enemy":
 			if seg.foe.h > 0:
 				_contact(seg)
+			# The hit that started the fever was planned as a bounce: it runs on through like the rest of it.
+			if fever > 0 and seg.bounced and seg.next:
+				var on := _step_of((seg.b.x - seg.a.x) / seg.d, (seg.b.y - seg.a.y) / seg.d, seg.next.left / .90 * (1 - FEVER_DRAG), seg.next.warped, true)
+				on.through = [seg.foe]
+				seg.next = on
 		elif seg.bounced or seg.exit:
 			_bounce(seg)
 		if seg.next and dash.history.size() < 18:
@@ -3404,7 +3481,7 @@ func _contact(seg: Seg) -> void:
 	skill_gain(2 if dead else 1)
 	bump(e.x + seg.nx * e.r, e.y + seg.ny * e.r, seg.nx, seg.ny, dash.contacts, "kill" if dead else "enemy")
 	# A pinned rattle must never stack hit stops.
-	if not seg.pinned:
+	if not seg.pinned and fever <= 0:
 		stun = maxf(stun, (.066 if dead else .036) + mini(4, dash.contacts) * .004)
 	act("cut", e.x, e.y, {"a": atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x), "n": dash.contacts, "dead": dead})
 	zoom = maxf(zoom, (.026 if dead else .014) + .003 * mini(5, dash.contacts))
@@ -3423,7 +3500,7 @@ func _bounce(seg: Seg) -> void:
 			harm(seg.foe, levels[19], Pt.new(p.x, p.y))
 			breaking = false
 			act("ring", seg.foe.x, seg.foe.y, {"col": "#ffd15c", "r": seg.foe.r * 2.4})
-		if not seg.pinned:
+		if not seg.pinned and fever <= 0:
 			stun = .043
 		if seg.foe.type == 13:
 			seg.foe.dizzy = true
@@ -3652,7 +3729,7 @@ func _step_shots(dt: float, moving: bool) -> void:
 				o.dead = true
 				particles(o.x, o.y, ICE, 6)
 				add_score(10)
-		elif phase <= 0 and inv <= 0:
+		elif phase <= 0 and inv <= 0 and fever <= 0:
 			o.dead = true
 			hurt(moving, foe_name(o.owner) + ("의 뚜껑" if o.owner.type == 14 else "의 탄환"), o.owner if o.owner.h > 0 else o, false, atan2(o.vy, o.vx))
 			if not hp:

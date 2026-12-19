@@ -160,7 +160,7 @@ func _go_back() -> void:
 		"profile", "workshop": go_home()
 		"board": board_back()
 		"feats": feats_back()
-		"ready", "lost", "daily", "missions", "stamps": go_home()
+		"ready", "lost", "daily", "missions", "stamps", "nudge": go_home()
 		"home": get_tree().quit()
 
 
@@ -447,6 +447,7 @@ func paint() -> void:
 		"feats": feats_ui()
 		"missions": missions_ui()
 		"stamps": stamps_ui()
+		"nudge": nudge_ui()
 		"shop": shop_ui()
 		"capsule": capsule_ui()
 		"treasure": treasure_ui()
@@ -461,6 +462,7 @@ func paint() -> void:
 			camp_menu()
 		"lost": camp_menu()
 		_: _fight(guide)
+	tutor_ui()
 	touch_art()
 	more_card()
 	pen.restore()
@@ -786,6 +788,7 @@ func _hit_bar() -> void:
 
 func _draw_hero(aim: Pt, col: String) -> void:
 	pen.glow(p.x, p.y, 50, "#ffe39460")
+	fever_glow()
 	footing(p.x, p.y, 22, true)
 	_blade_fan(col)
 	if locked > 0 and hp_time <= 0:
@@ -816,6 +819,7 @@ func _draw_hero(aim: Pt, col: String) -> void:
 	if look < p.x:
 		pen.scale(-1, 1)
 	hero_art(0, 0, hero_size())
+	fever_sheen()
 	if hero_flash > 0:
 		pen.alpha = 1
 		shade_hero("#fff7e6" if hero_flash > .09 else "#ff3b34", .95 if hero_flash > .09 else .6, hero_size())
@@ -1376,7 +1380,11 @@ func _draw_enemy(e: Foe, route: Array[Seg]) -> void:
 		pen.glow(e.x, e.y, e.r * 2.2, "#ffdc7aaa")
 	# Who is an enemy shows on the ground, not on the toy.
 	# The toy casts a soft shadow away from the sun, under the red ring.
-	ground_shadow(e.x + e.r * .3, e.y + e.r * .95, e.r * 1.75)
+	# A knocked toy (effects.gd jolt) springs off its spot; its shadow goes with it, the red ring stays put.
+	var knock := jolt_of(e)
+	var kx0: float = knock[0] if knock.size() else 0.0
+	var ky0: float = knock[1] if knock.size() else 0.0
+	ground_shadow(e.x + kx0 + e.r * .3, e.y + ky0 + e.r * .95, e.r * 1.75)
 	# A card king or big train leading a boss wave stands on a gold rim.
 	if e.lord:
 		pen.oval(e.x, e.y + e.r * .84, e.r * 1.3 + 9, e.r * .62 + 6, "#7a4c14")
@@ -1385,7 +1393,18 @@ func _draw_enemy(e: Foe, route: Array[Seg]) -> void:
 	pen.oval(e.x, e.y + e.r * .84, e.r * 1.3 - 3, e.r * .62 - 2.4, "#7a2233b0")
 	var recoil := maxf(0, e.blink / .13)
 	pen.save()
-	if recoil:
+	if knock.size():
+		# Off along the blow, flat against it then stretched past round, tipped about its feet.
+		var foot0 := e.y + e.r * .8
+		var ka: float = knock[3]
+		pen.translate(e.x + kx0, foot0 + ky0)
+		pen.rotate(knock[4])
+		pen.translate(0, -e.r * .8)
+		pen.rotate(ka)
+		pen.scale(1 - knock[2], 1 + knock[2] * .8)
+		pen.rotate(-ka)
+		pen.translate(-e.x, -e.y)
+	elif recoil:
 		# Knocked back along the blow and squashed flat against it, then it springs back.
 		var kx: float = e.kick.x if e.kick else 0.0
 		var ky: float = e.kick.y if e.kick else -1.0
@@ -1622,6 +1641,10 @@ func _draw_fx() -> void:
 
 ## A long combo warms both sides of the field. It fades with the combo timer.
 func _combo_glow() -> void:
+	# A fever lights the edges in drifting colours instead (effects.gd fever_edge).
+	if fever > 0:
+		fever_edge()
+		return
 	if combo.is_empty() or combo.n < BIG_COMBO or drag:
 		return
 	var a := minf(1, combo.left / WINDOW_TIME * 2) * (.6 + .15 * sin(time * 8))
@@ -1631,6 +1654,9 @@ func _combo_glow() -> void:
 
 
 func _flare() -> void:
+	if fever > 0:
+		fever_bar()
+		return
 	if combo.is_empty() or combo.n < 2:
 		if combo_sum.size() and not drag:
 			var fade := minf(1, combo_sum.t / .4)
@@ -1676,7 +1702,7 @@ func _fight(guide: Array[Seg]) -> void:
 	var cam := not drag and (shake > 0 or zoom > .001 or absf(punch_x) + absf(punch_y) > .05)
 	var close := _finale_zoom()
 	# The hit feel push has its own switch, so the shared shake keeps drawing its random numbers exactly as before.
-	var feel := not drag and (absf(feel_x) + absf(feel_y) > .1 or feel_zoom > .001)
+	var feel := not drag and (absf(feel_x) + absf(feel_y) > .1 or feel_zoom > .001 or quake > .05)
 	if cam or close or feel:
 		# The arena it stands on: during a bend the new one is still being read (art.gd board_floor).
 		draw_map(field if morph.is_empty() else morph.from)
@@ -1694,7 +1720,8 @@ func _fight(guide: Array[Seg]) -> void:
 	if feel:
 		pen.translate(p.x, p.y)
 		pen.scale(1 + feel_zoom, 1 + feel_zoom)
-		pen.translate(-p.x + feel_x, -p.y + feel_y)
+		var q := quake_offset()
+		pen.translate(-p.x + feel_x + q.x, -p.y + feel_y + q.y)
 	board_floor()
 	if drag:
 		_dim_for_aim()
@@ -1787,6 +1814,7 @@ func _fight(guide: Array[Seg]) -> void:
 	bump_art()
 	act_art()
 	_draw_fx()
+	fever_art()
 	if dash and dash.contacts >= 2:
 		_hit_count(dash.contacts)
 	pen.restore()
@@ -1965,6 +1993,7 @@ func _hud(route: Array[Seg]) -> void:
 		_crown(0, 0, c.get("rank", 0))
 		pen.restore()
 	_combo_glow()
+	fever_banner()
 	if not first or drag:
 		_flare()
 	if first and not drag:

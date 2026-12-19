@@ -264,13 +264,19 @@ func bump(x: float, y: float, nx: float, ny: float, power: int, kind: String) ->
 	squash_age = 0
 	squash_angle = atan2(ny, nx)
 	squash_flat = BUMPS[kind].flat + .012 * mini(power, 6)
+	# The hero's spring: flat against what it hit, then it springs back past round (bumper car).
+	hero_k = squash_flat + .06 + .015 * mini(power, 6)
+	hero_kv = 0
 	bump_sound(kind, power, x)
+	var s := clampf(.5 + .1 * mini(power, 6) + (.35 if kind == "kill" else 0.0), .4, 1.4)
+	boing_sound(kind, power, s, x)
 	if kind == "enemy" or kind == "kill":
 		_blow(x, y, nx, ny, power, kind == "kill")
 	else:
 		# A wall or a shield shoves the view a little into it.
 		_shove(-nx, -ny, 3.5 + .5 * mini(power, 6))
 		feel_zoom = maxf(feel_zoom, .006)
+		_rebound(x, y, nx, ny, s, kind)
 
 
 ## Stretch along the dash, then one jelly wobble.
@@ -278,9 +284,13 @@ func launch(dx: float, dy: float) -> void:
 	squash_age = 0
 	squash_angle = atan2(dy, dx)
 	squash_flat = -.2
+	hero_k = -.2
+	hero_kv = 0
 
 
 func step_bumps(dt: float) -> void:
+	# The springs play on through the hit stop, so the squash is what fills the held frames.
+	step_springs(dt)
 	# The contact frame holds through hit stop.
 	if stun > 0:
 		return
@@ -306,13 +316,13 @@ func reset_bumps() -> void:
 	feel_y = 0
 	feel_zoom = 0
 	feel_edge = 0
+	reset_springs()
 
 
 ## [angle, stretch along it, stretch across it]
 func squash() -> Array:
-	var t := squash_age / SQUASH_TIME
-	# Flat on contact, one stretched overshoot, then rest.
-	var k := squash_flat * cos(t * PI * 1.5) * pow(1 - t, .8) if t < 1 else 0.0
+	# Flat on contact, a stretched overshoot and a smaller wobble, then rest (step_springs).
+	var k := clampf(hero_k, -.3, .42)
 	return [squash_angle, 1 - k, 1 + k * .72]
 
 
@@ -331,6 +341,8 @@ func bump_art() -> void:
 		# A longer chain of hits throws a bigger burst.
 		vfx("hit_" + o.kind, o.x, o.y, o.age, o.angle, k)
 	blow_art()
+	bursts_art()
+	dents_art()
 	hurt_art()
 
 
@@ -364,6 +376,7 @@ func _blow(x: float, y: float, nx: float, ny: float, n: int, dead: bool) -> void
 	blows.append({"x": x, "y": y, "ex": ex, "ey": ey, "r": er, "a": a, "n": n, "kos": kos, "dead": dead, "boss": boss, "age": 0.0,
 		"life": .56 if boss or dead else .4})
 	blow_sound(n, dead, boss, kos, x)
+	_smack(e, x, y, a, n, dead, boss)
 
 
 ## Drawn toy effects only, no shapes from code: a spark thrown along the blow from the third hit, a confetti pop
@@ -452,15 +465,21 @@ func step_acts(dt: float) -> void:
 		o.age += dt
 	acts = acts.filter(func(o: Act) -> bool: return o.age < o.life)
 	for o in corpses:
+		if o.age == 0:
+			o.life = maxf(o.life, ROLL_LIFE * (1.3 if o.life > .4 else 1.0))
 		o.age += dt
-		var k := exp(-dt * 7)
+		var k := exp(-dt * ROLL_DRAG)
 		o.e.x += o.vx * dt
 		o.e.y += o.vy * dt
 		o.vx *= k
 		o.vy *= k
+		var free := Vector2(o.e.x, o.e.y)
 		keep(o.e, body_pad(o.e, 8))
+		_roll_bounce(o, Vector2(o.e.x, o.e.y) - free)
+		_billiard(o)
 		if o.age >= o.life:
 			sprite_effect(o.e.x, o.e.y, 2, o.e.r * 4.4)
+			rolled.erase(o)
 	corpses = corpses.filter(func(o: Corpse) -> bool: return o.age < o.life)
 
 
@@ -792,6 +811,8 @@ func trail_ink(style: int, j: int, col: String) -> Array:
 		3: return ["#ff7a3c", "#ffe08a"]
 		4: return ["#ffd15c", CREAM]
 		5: return [Color.from_hsv(fposmod(j * .05 - ui_time * .6, 1), .5, 1), WHITE]
+		# The fever trail, whatever trail is worn: the wheel turns faster.
+		FEVER_TRAIL: return [Color(FEVER_STEPS[posmod((j >> 1) - floori(ui_time * FEVER_RATE), FEVER_STEPS.size())]), WHITE]
 		6: return ["#8fdcf5" if posmod(j, 8) < 4 else "#b9e8ff", WHITE]
 		7: return ["#8a5236", "#ffe3b8"]
 		8: return ["#ff8fb1", "#fff0f5"]
@@ -821,6 +842,8 @@ func trail_piece(style: int, index: int, d: float, w: float, t: float, col: Stri
 				pen.rotate(turn)
 				pen.poly([-6, 0, -2, -3.5, 5, 0, -2, 3.5], "#4aa84a")
 				pen.restore()
+			elif style == FEVER_TRAIL:
+				glint(-4, y, 4 + 3 * t, Color(FEVER_STEPS[posmod(index + 3, FEVER_STEPS.size())]))
 			elif style == 7:
 				var bit: String = ["#ff7a9a", "#7fd9ff", "#ffe066", "#9ee87a"][posmod(index >> 2, 4)]
 				pen.poly([-7, y - 1.5, 3, y - 1.5, 3, y + 1.5, -7, y + 1.5], bit)
@@ -843,7 +866,7 @@ func rush_art(col: String) -> void:
 		pen.translate(a.x, a.y)
 		pen.rotate(atan2(b.y - a.y, b.x - a.x))
 		pen.alpha = t * .84
-		trail_piece(trail_style, a.index, d, w, t, col)
+		trail_piece(FEVER_TRAIL if fever > 0 else trail_style, a.index, d, w, t, col)
 		pen.restore()
 	if dash and trail.size() > 3:
 		for echo in [[8, .13], [4, .29]]:
@@ -1386,3 +1409,485 @@ func draw_skill() -> void:
 			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, "#d9f4ff", 10 * (1 - k) + 2)
 	_draw_new_skills()
 	pen.restore()
+
+
+const FEVER_TRAIL := 99
+
+
+# Fever (combat.gd start_fever): a soft rainbow glow and sheen on the hero, the sparkles it sheds, a rainbow trail,
+# a short banner and a bar of the time left. Drawing only: colours come from the clock and each sparkle's number,
+# nothing from rnd, and every piece is a few flat shapes or the glow texture already in use.
+
+## A soft rainbow colour, k in turns round the wheel.
+func fever_ink(k: float, s := .55) -> Color:
+	return Color.from_hsv(fposmod(k, 1.0), s, 1.0)
+
+
+## 1 while a fever runs, blinking in its last FEVER_WARN seconds, 0 without one.
+func fever_lit() -> float:
+	if fever <= 0:
+		return 0.0
+	if fever > FEVER_WARN:
+		return 1.0
+	return 1.0 if fposmod(fever, .2) > .08 else .22
+
+
+## The colours the hero steps through in a fever, our own bright set once round the wheel, and how many steps a
+## second: quick while it runs, slower in its last FEVER_WARN seconds, where every other step is left out.
+const FEVER_STEPS := ["#ff5f7e", "#ff9a3d", "#ffd93b", "#72e06a", "#3fd6e6", "#5c8dff", "#b46cff", "#ff6fd1"]
+const FEVER_RATE := 11.0
+const FEVER_RATE_END := 5.0
+
+
+## Where the hero is in its colour steps: the step (whole part) and how far into it (fraction).
+func fever_beat() -> float:
+	return ui_time * (FEVER_RATE_END if fever <= FEVER_WARN else FEVER_RATE)
+
+
+## The hero's colour this moment and how strongly it covers the sprite; 0 between the blinks of the last second.
+func fever_tint() -> Array:
+	if fever <= 0:
+		return [WHITE, 0.0]
+	var s := fever_beat()
+	var i := floori(s)
+	var a := .6
+	if fever <= FEVER_WARN:
+		a = 0.0 if i % 2 else .6 * (.55 + .45 * fever / FEVER_WARN)
+	return [FEVER_STEPS[posmod(i, FEVER_STEPS.size())], a]
+
+
+## Behind the hero: one soft glow in its colour of the moment (no ring).
+func fever_glow() -> void:
+	var tint := fever_tint()
+	if tint[1] > 0:
+		pen.glow(p.x, p.y - 16, 64, fade(tint[0], .5))
+
+
+## Over the hero, in its own transform: the sprite itself takes the colour of the step, with a white pop as each
+## step comes in. Two more draws of the hero, nothing over the screen.
+func fever_sheen() -> void:
+	var tint := fever_tint()
+	if tint[1] <= 0:
+		return
+	shade_hero(tint[0], tint[1], hero_size())
+	var into := fever_beat() - floorf(fever_beat())
+	if into < .4:
+		shade_hero(WHITE, .32 * (1 - into / .4), hero_size())
+
+
+## The sparkles the hero sheds: four-pointed glints that grow, drift up and shrink.
+func fever_art() -> void:
+	if drag:
+		return
+	for o in fever_sparks:
+		var u: float = o.t / .55
+		var r: float = (8.0 + o.k % 3 * 2.5) * sin(u * PI)
+		glint(o.x, o.y, r, Color(FEVER_STEPS[posmod(o.k * 3, FEVER_STEPS.size())]))
+		glint(o.x, o.y, r * .45, Color(1, 1, 1, .9))
+
+
+## "피버 타임!" in letters of their own colours, outlined like a sticker, popping in at the start.
+func fever_banner() -> void:
+	var u := time - fever_from
+	if fever <= 0 or u > 1.3 or drag:
+		return
+	var pop := clampf(u / .2, 0, 1)
+	var s := 1.55 - .55 * (1 - (1 - pop) ** 3) + .05 * sin(u * 18) * (1 - pop)
+	pen.save()
+	pen.alpha = clampf((1.3 - u) / .3, 0, 1)
+	pen.translate(210, 330)
+	pen.scale(s, s)
+	pen.rotate(-.05)
+	var t := "피버 타임!"
+	var big := 44.0
+	var x := -pen.measure(t, big) / 2
+	for i in t.length():
+		var c := t[i]
+		var w := pen.measure(c, big)
+		if c != " ":
+			var cx := x + w / 2
+			pen.text(c, cx, 4, big, "#4a2418")
+			for k in 8:
+				var v := Vector2.from_angle(k * PI / 4) * 3.2
+				pen.text(c, cx + v.x, v.y, big, "#4a2418")
+			pen.text(c, cx, 0, big, fever_ink(i * .14 + ui_time * .5, .45))
+		x += w
+	var line := "무적   점수 2배"
+	for k in 8:
+		var v := Vector2.from_angle(k * PI / 4) * 2.2
+		pen.text(line, v.x, 40 + v.y, 17, "#4a2418")
+	pen.text(line, 0, 40, 17, CREAM)
+	pen.restore()
+
+
+## The edges of the field in a fever: a soft vignette (the low-heart one's shape, in white, tinted) whose colour
+## drifts slowly round the wheel, with the two sides a third of the wheel apart. It breathes, and in the last
+## second it fades instead of flashing: a large area changing colour fast is hard on the eyes.
+var fever_edge_tex: GradientTexture2D
+
+
+func fever_edge() -> void:
+	if fever <= 0 or drag:
+		return
+	if not fever_edge_tex:
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0, .5, .76, 1])
+		ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, .45), Color(1, 1, 1, .95)])
+		fever_edge_tex = GradientTexture2D.new()
+		fever_edge_tex.gradient = ramp
+		fever_edge_tex.fill = GradientTexture2D.FILL_RADIAL
+		fever_edge_tex.fill_from = Vector2(.5, .5)
+		fever_edge_tex.fill_to = Vector2(.5 + 74 / 105.0, .5)
+		fever_edge_tex.width = 105
+		fever_edge_tex.height = 182
+	var k := (.82 + .18 * sin(ui_time * 5)) * clampf(fever / FEVER_WARN, 0, 1)
+	var h := ui_time * .35
+	pen.picture(fever_edge_tex, 0, 92, W, H - 92, Color(fever_ink(h, .6), .62 * k))
+	var l := Color(fever_ink(h + .33, .6), .5 * k)
+	var r := Color(fever_ink(h + .66, .6), .5 * k)
+	pen.side_fade(0, 92, 40, H - 92, l, Color(l, 0))
+	pen.side_fade(W - 40, 92, 40, H - 92, Color(r, 0), r)
+
+
+## The bar that takes the combo's place: what is left of the fever, in rainbow pieces, blinking at the end.
+func fever_bar() -> void:
+	var lit := fever_lit()
+	var s := 1.0 if drag else 1 + .14 * maxf(0, 1 - (time - fever_from) / .3)
+	pen.save()
+	pen.translate(184, 749)
+	pen.scale(s, s)
+	pen.box(-150, -29, 300, 58, 13, "#102823f5")
+	pen.text("피버 타임", -132, -3, 25, fever_ink(ui_time * .5, .45), "left")
+	pen.text("점수 2배", 132, -3, 15, ICE, "right")
+	pen.box(-132, 13, 264, 8, 4, "#3b5348")
+	var left := 264 * clampf(fever / FEVER_TIME, 0, 1)
+	pen.save()
+	pen.alpha = lit
+	# A rounded strip, then square pieces of the wheel inside its round ends.
+	pen.box(-132, 13, left, 8, 4, fever_ink(-ui_time * .4, .5))
+	var x := 4.0
+	var i := 1
+	while x < left - 4:
+		pen.rect(-132 + x, 13, minf(22.0, left - 4 - x), 8, fever_ink(i * .083 - ui_time * .4, .5))
+		x += 22
+		i += 1
+	pen.restore()
+	pen.restore()
+
+
+# Bumper feel: springs, knocks, rolling toys, star bursts, damage bursts and a capped shake. Drawing and sound only:
+# nothing here moves a live toy in the fight, reads the shared random numbers or holds time. The springs run on
+# the frame's time (step_springs), so they also play while the field holds after a hit, and stop while aiming.
+
+## The hero's squash spring (rad/s, damping ratio): about three wobbles, still in about .35 s.
+const HERO_SPRING := 34.0
+const HERO_DAMP := .26
+## A struck toy springs off its spot along the blow and back, squashes and tips a little.
+const JOLT_SPRING := 16.0
+const JOLT_DAMP := .34
+const JOLT_PUSH := 40.0
+const JOLT_MAX := 30.0
+const JOLT_TURN := 5.5
+## Knocked-out toys roll further than before and bounce off the rail.
+const ROLL_LIFE := .5
+const ROLL_DRAG := 3.6
+const ROLL_KEEP := .62
+## A rolling toy knocks at most this many live toys, and each of those nudges one neighbour: a bounded chain.
+const ROLL_KNOCKS := 3
+const BURST_MAX := 8
+const DENT_MAX := 6
+const DENT_LIFE := .62
+## Strongest screen shake from the bumper feel, in pixels either way.
+const SHAKE_CAP := 6.0
+
+var hero_k := 0.0
+var hero_kv := 0.0
+## Foe > {x, y, vx, vy offset spring; k, kv squash spring; dir; a, av tip spring}
+var jolts := {}
+## Corpse > the live toys it has knocked.
+var rolled := {}
+var bursts: Array[Dictionary] = []
+var dents: Array[Dictionary] = []
+var quake := 0.0
+## Off: no bumper shake (there is no settings switch yet; a menu toggle would set this).
+var calm_view := false
+## Life of the multi-hit toys at the start of the frame, so a hit can show what it took.
+var seen_h := {}
+
+
+## One step of a damped spring: [value, speed].
+static func spring(x: float, v: float, w: float, z: float, dt: float) -> Array:
+	v += (-w * w * x - 2 * z * w * v) * dt
+	return [x + v * dt, v]
+
+
+func step_springs(dt: float) -> void:
+	if dt <= 0:
+		return
+	var left := dt
+	while left > 0:
+		var q := minf(left, 1 / 120.0)
+		left -= q
+		var h := spring(hero_k, hero_kv, HERO_SPRING, HERO_DAMP, q)
+		hero_k = h[0]
+		hero_kv = h[1]
+		for e in jolts:
+			var j: Dictionary = jolts[e]
+			var sx := spring(j.x, j.vx, JOLT_SPRING, JOLT_DAMP, q)
+			var sy := spring(j.y, j.vy, JOLT_SPRING, JOLT_DAMP, q)
+			var sk := spring(j.k, j.kv, 30.0, .3, q)
+			var sa := spring(j.a, j.av, 17.0, .3, q)
+			j.x = sx[0]
+			j.vx = sx[1]
+			j.y = sy[0]
+			j.vy = sy[1]
+			j.k = sk[0]
+			j.kv = sk[1]
+			j.a = sa[0]
+			j.av = sa[1]
+	if absf(hero_k) + absf(hero_kv) * .02 < .002:
+		hero_k = 0
+		hero_kv = 0
+	for e: Foe in jolts.keys():
+		var j: Dictionary = jolts[e]
+		j.age += dt
+		# Never further than JOLT_MAX, and the drawn toy stays inside the rail and off the pillars.
+		var off := Vector2(j.x, j.y).limit_length(JOLT_MAX)
+		var q := keep(Pt.new(e.x + off.x, e.y + off.y), body_pad(e, 6))
+		j.x = q.x - e.x
+		j.y = q.y - e.y
+		var still: float = absf(j.x) + absf(j.y) + absf(j.k) * 40 + absf(j.a) * 40 + (absf(j.vx) + absf(j.vy)) * .02
+		if e.h <= 0 or j.age > 1.5 or j.age > .1 and still < .15:
+			jolts.erase(e)
+	for o in flexes:
+		o.age += dt
+	flexes = flexes.filter(func(o: Dictionary) -> bool: return o.age < FLEX_LIFE)
+	for o in bursts:
+		o.age += dt
+	bursts = bursts.filter(func(o: Dictionary) -> bool: return o.age < o.life)
+	for o in dents:
+		o.age += dt
+	dents = dents.filter(func(o: Dictionary) -> bool: return o.age < DENT_LIFE)
+	quake = maxf(0, quake * exp(-dt * 16) - dt * 2)
+	var life := {}
+	for e in foes:
+		if e.full > 1 and e.h > 0:
+			life[e] = e.h
+	seen_h = life
+
+
+func reset_springs() -> void:
+	hero_k = 0
+	hero_kv = 0
+	jolts.clear()
+	rolled.clear()
+	bursts.clear()
+	dents.clear()
+	flexes.clear()
+	quake = 0
+	seen_h = {}
+
+
+## Shakes the view by up to a pixels, never past SHAKE_CAP.
+func quake_add(a: float) -> void:
+	if not calm_view:
+		quake = minf(SHAKE_CAP, maxf(quake, a))
+
+
+## This frame's shake offset, from the frame's own clock (never the shared random numbers).
+func quake_offset() -> Vector2:
+	if quake <= .05 or calm_view:
+		return Vector2.ZERO
+	return (Vector2(spot(ui_time * 61.3) - .5, spot(ui_time * 47.9 + 3.1) - .5) * 2 * quake).limit_length(quake)
+
+
+## Knocks a live toy along dir: it springs off its spot, squashes flat against the blow and tips. Heavy toys
+## (bosses, minis, guards) move less.
+func jolt(e: Foe, dir: Vector2, power: float) -> void:
+	if e == null or e.h <= 0:
+		return
+	var mass := clampf(e.r / 19.0, 1, 3) * (2.2 if e.type == 4 or e.guard or e.mini else 1.0)
+	var j: Dictionary = jolts.get(e, {"x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "k": 0.0, "kv": 0.0, "dir": 0.0, "a": 0.0, "av": 0.0, "age": 0.0})
+	var v := JOLT_PUSH * power / mass * JOLT_SPRING * 1.7
+	j.vx += dir.x * v
+	j.vy += dir.y * v
+	j.k = clampf(.3 * power / sqrt(mass), 0, .38)
+	j.kv = 0
+	j.dir = dir.angle()
+	j.av += (1.0 if dir.x >= 0 else -1.0) * JOLT_TURN * power / mass
+	j.age = 0
+	jolts[e] = j
+
+
+## [x, y, squash, its angle, tip] of a knocked toy, or [] when it stands still.
+func jolt_of(e: Foe) -> Array:
+	if not jolts.has(e):
+		return []
+	var j: Dictionary = jolts[e]
+	return [j.x, j.y, clampf(j.k, -.3, .38), j.dir, clampf(j.a, -.45, .45)]
+
+
+## The hero's blow on a toy: the struck toy jolts (or rolls away when it falls, combat.gd makes the corpse),
+## stars fly from the contact sized to the blow, a damage number bursts on a multi-hit toy, and the view shakes.
+func _smack(e: Foe, x: float, y: float, a: float, n: int, dead: bool, boss: bool) -> void:
+	var s := clampf(.5 + .1 * mini(n, 6) + (.35 if dead else 0.0) + (.3 if boss else 0.0), .4, 1.5)
+	var dir := Vector2.from_angle(a)
+	if e and not dead:
+		jolt(e, dir, s)
+	star_burst(x, y, a + PI, 4 + mini(n, 5) + (3 if dead else 0) + (3 if boss else 0), s, "star", PI)
+	quake_add(minf(SHAKE_CAP, 1.4 + .45 * mini(n, 6) + (1.2 if dead else 0.0) + (2.2 if boss else 0.0)))
+	if e and e.full > 1:
+		var took: int = int(seen_h.get(e, e.full)) - maxi(e.h, 0)
+		if took > 0:
+			dent(e, took, dead or boss)
+			seen_h[e] = maxi(e.h, 0)
+
+
+## A wall or shield bounce: the rail flexes where the hero hit it, chips puff off it and the hero bursts back.
+func _rebound(x: float, y: float, nx: float, ny: float, s: float, kind: String) -> void:
+	if kind == "shield":
+		star_burst(x, y, atan2(ny, nx), 5 + roundi(s * 3), s, "block", 2.4)
+		var e: Foe = dash.history[-1].foe if dash and dash.history.size() else null
+		if e:
+			jolt(e, Vector2(-nx, -ny), s * .55)
+		quake_add(1.6 + s)
+		return
+	flex_at(x, y, nx, ny, 6 + 4 * s)
+	star_burst(x, y, atan2(ny, nx), 3 + roundi(s * 3), s * .8, "chip", 2.6)
+	quake_add(.8 + .8 * s)
+
+
+## Bows the rail out at this spot (toys.gd draws it).
+func flex_at(x: float, y: float, nx: float, ny: float, power: float) -> void:
+	if flexes.size() >= 3:
+		flexes.pop_front()
+	flexes.append({"x": x, "y": y, "nx": nx, "ny": ny, "age": 0.0, "power": power})
+
+
+## A rolling knocked-out toy that hits the rail bounces off it (a little slower) and the rail flexes.
+func _roll_bounce(o: Corpse, moved: Vector2) -> void:
+	if moved.length() < .5:
+		return
+	var n := moved.normalized()
+	var v := Vector2(o.vx, o.vy)
+	var into := v.dot(n)
+	if into >= -40:
+		return
+	v = (v - 2 * into * n) * ROLL_KEEP
+	o.vx = v.x
+	o.vy = v.y
+	var s := clampf(-into / 500.0, .3, 1.0)
+	var at := Vector2(o.e.x, o.e.y) - n * o.e.r
+	flex_at(at.x, at.y, n.x, n.y, 3 + 3 * s)
+	star_burst(at.x, at.y, n.angle(), 3 + roundi(s * 2), s * .7, "chip", 2.6)
+	clack_sound(s, at.x, 0)
+
+
+## A rolling knocked-out toy that runs into a live one knocks it like a billiard ball: the live one takes the part
+## of the roll along the line between them and jolts (it does not move in the fight and takes no damage), the
+## rolling one keeps the rest and turns off. Each struck toy nudges one close neighbour, more gently.
+func _billiard(o: Corpse) -> void:
+	var v := Vector2(o.vx, o.vy)
+	if v.length() < 90:
+		return
+	var hit: Array = rolled.get(o, [])
+	if hit.size() >= ROLL_KNOCKS:
+		return
+	for f in foes:
+		if f.h <= 0 or hit.has(f):
+			continue
+		var d := Vector2(f.x - o.e.x, f.y - o.e.y)
+		var reach := f.r + o.e.r * .8
+		if d.length_squared() > reach * reach:
+			continue
+		var n := d.normalized() if d.length() > .5 else v.normalized()
+		var along := v.dot(n)
+		if along <= 0:
+			continue
+		var s := clampf(along / 420.0, .6, 1.2)
+		jolt(f, n, s)
+		v -= n * along * .8
+		o.vx = v.x
+		o.vy = v.y
+		hit.append(f)
+		var at := Vector2(o.e.x, o.e.y) + n * o.e.r
+		star_burst(at.x, at.y, n.angle(), 3 + roundi(s * 3), s, "clack", PI)
+		clack_sound(s, at.x, hit.size())
+		quake_add(1 + 1.2 * s)
+		for g in foes:
+			if g != f and g.h > 0 and not hit.has(g) and Vector2(g.x - f.x, g.y - f.y).length() < g.r + f.r + 8:
+				jolt(g, Vector2(g.x - f.x, g.y - f.y).normalized(), s * .45)
+				hit.append(g)
+				break
+		rolled[o] = hit
+		return
+
+
+## A burst of n little stars (or rail chips, shield blocks, clack sparks) from x, y, fanned over spread radians
+## around angle, flying further and bigger with s. From spot(), never the shared random numbers.
+func star_burst(x: float, y: float, angle: float, n: int, s: float, kind: String, spread: float) -> void:
+	bump_seed = (bump_seed + 17) % 997
+	if bursts.size() >= BURST_MAX:
+		bursts.pop_front()
+	bursts.append({"x": x, "y": y, "a": angle, "n": clampi(n, 3, 7), "s": s, "kind": kind, "spread": spread,
+		"age": 0.0, "life": .2 + .08 * minf(s, 1.2), "seed": float(bump_seed)})
+
+
+const BURST_INK := {"star": ["#ffd84f", "#fff4cf", "#ff9f43"], "chip": ["#f3e2bf", "#d6b98a", "#fff8e6"],
+	"block": ["#e6f6ff", "#9fd0f0", "#ffffff"], "clack": ["#fff8e0", "#ffd166", "#ffffff"]}
+
+
+func bursts_art() -> void:
+	for o in bursts:
+		var t: float = o.age / o.life
+		var out := 1 - pow(1 - t, 3)
+		var ink: Array = BURST_INK[o.kind]
+		var seed: float = o.seed
+		pen.save()
+		pen.alpha = (.3 if drag else 1.0) * minf(1, (1 - t) * 4)
+		for i in o.n:
+			var a: float = o.a + (spot(seed + i * 1.3) - .5) * o.spread
+			var d: float = (18 + 40 * o.s) * out * (.55 + .6 * spot(seed * 3 + i))
+			var lift := 9 * sin(t * PI) * spot(seed + i * 7)
+			var px: float = o.x + cos(a) * d
+			var py: float = o.y + sin(a) * d * .85 - lift
+			var r: float = (4.5 + 4 * minf(o.s, 1.2)) * (1 - t * .7) * (.7 + .5 * spot(seed + i * 5))
+			var col: String = ink[i % 3]
+			var turn: float = a + t * 5 * (1 if i % 2 else -1)
+			if o.kind == "star" or o.kind == "clack":
+				star(px, py, r * 1.25, turn, col)
+			else:
+				# A little block: its darker side, then its face, as two quads (no saved pen state).
+				var u := Vector2.from_angle(turn) * r
+				var w := Vector2(-u.y, u.x)
+				var c := Vector2(px, py)
+				pen.convex(PackedVector2Array([c - u - w + Vector2(0, r * .5), c + u - w + Vector2(0, r * .5), c + u + w + Vector2(0, r * .5), c - u + w + Vector2(0, r * .5)]), Color(col).darkened(.3))
+				pen.convex(PackedVector2Array([c - u - w, c + u - w, c + u + w, c - u + w]), col)
+		pen.restore()
+
+
+## A damage number that bursts up over a multi-hit toy with a springy bounce, then floats and fades.
+func dent(e: Foe, n: int, big: bool) -> void:
+	if dents.size() >= DENT_MAX:
+		dents.pop_front()
+	var side := 1.0 if int(e.x + e.y) % 2 else -1.0
+	dents.append({"x": clampf(e.x + side * (e.r + 16), 30, W - 30), "y": maxf(120, e.y - e.r * .7), "n": n, "big": big, "age": 0.0})
+
+
+func dents_art() -> void:
+	for o in dents:
+		var age: float = o.age
+		var grow := minf(1, age / .05)
+		var k := grow * (1 + .5 * exp(-age * 9) * cos(age * 30))
+		var y: float = o.y - 20 * (1 - exp(-age * 6))
+		var size := 32.0 if o.big else 26.0
+		pen.save()
+		pen.alpha = (.3 if drag else 1.0) * clampf((DENT_LIFE - age) / .16, 0, 1)
+		pen.translate(o.x, y)
+		pen.scale(k, k)
+		var t := str(o.n)
+		pen.text(t, 0, 3, size, "#4a2418")
+		pen.text(t, -2, 0, size, "#4a2418")
+		pen.text(t, 2, 0, size, "#4a2418")
+		pen.text(t, 0, 0, size, "#ffb23d" if o.big else CREAM)
+		pen.restore()
