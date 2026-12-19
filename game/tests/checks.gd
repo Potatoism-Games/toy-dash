@@ -716,6 +716,7 @@ func _ready() -> void:
 	_fever()
 	_coin_rate()
 	_impact()
+	_aim_cancel()
 	clear()
 	print("failed ", failed)
 	get_tree().quit(failed)
@@ -5794,6 +5795,8 @@ func _fever() -> void:
 	# Its tick comes once, as one second is left.
 	var ticks0: int = g.cues_played
 	g.add_cue("fever_tick", _quiet_wav(.2))
+	# A tick left playing by the dash above never ends in a headless run; start this one with none sounding.
+	g.cue_live.erase("fever_tick")
 	g.now += 5
 	var tick_at := -1.0
 	while g.fever > 0:
@@ -6247,3 +6250,59 @@ func _impact() -> void:
 		g.paint()
 	expect("impact: none of it draws the fight's random numbers (%d drawn)" % (g.rolls - before), g.rolls == before)
 	drop(g)
+
+
+## Controls: a pull that comes back to where the finger came down gives the aim up, and says so; a pull that starts on
+## the skill button aims instead of firing the skill; the pause tap area reaches the corner.
+func _aim_cancel() -> void:
+	clear()
+	var g := _at(3)
+	g.mode = "play"
+	g.spawn_left = 1
+	var n0: int = g.charges
+	g.touch_down(1, Core.Pt.new(210, 600))
+	g.touch_move(1, Core.Pt.new(210, 700))
+	expect("a pull past the cancel reach marks the spot", g.drag != null and g.drag.out)
+	g.touch_move(1, Core.Pt.new(214, 618))
+	g.frame(.016)
+	expect("back inside, the aim waits and time stays stopped", g.drag != null and g.dash == null and g.pull() == null)
+	g.touch_up(1, Core.Pt.new(214, 618))
+	expect("letting go inside the cancel reach is no dash and keeps the charge", g.drag == null and g.dash == null and g.charges == n0)
+	g.touch_down(1, Core.Pt.new(210, 600))
+	g.touch_move(1, Core.Pt.new(210, 630))
+	g.touch_up(1, Core.Pt.new(210, 630))
+	expect("a short pull of 30 still dashes", g.dash != null and g.charges == n0 - 1)
+	drop(g)
+	g = _at(3)
+	g.mode = "play"
+	g.spawn_left = 1
+	g.gauge = g.skill_need()
+	g.frame(.016)
+	var skill: Variant = null
+	var stop: Variant = null
+	for b in g.buttons:
+		if b.go == g.use_skill:
+			skill = b
+		if b.go == g.pause:
+			stop = b
+	expect("a full gauge shows the skill button", skill != null)
+	expect("the pause tap area is 64 x 62 in the corner", stop != null and stop.w >= 57 and stop.h >= 57 and stop.x + stop.w >= 419 and stop.y <= 0)
+	expect("the pause tap area stays clear of the coin pill", stop != null and stop.x >= 356)
+	g.touch_down(1, Core.Pt.new(368, 754))
+	g.touch_move(1, Core.Pt.new(368, 770))
+	expect("a small slip on the skill button is still a press", g.drag == null and g.pressed.size() > 0)
+	g.touch_move(1, Core.Pt.new(360, 800))
+	expect("a pull that leaves the skill button starts an aim from the press", g.drag != null and g.pressed.is_empty() and is_equal_approx(g.drag.a.x, 368) and is_equal_approx(g.drag.a.y, 754))
+	g.touch_up(1, Core.Pt.new(360, 800))
+	expect("and dashes without using the skill", g.dash != null and g.skill_uses == 0 and g.gauge == g.skill_need())
+	drop(g)
+	g = _at(3)
+	g.mode = "play"
+	g.spawn_left = 1
+	g.gauge = g.skill_need()
+	g.frame(.016)
+	g.touch_down(1, Core.Pt.new(368, 754))
+	g.touch_up(1, Core.Pt.new(368, 754))
+	expect("a tap on the skill button still uses it", g.skill_uses == 1)
+	drop(g)
+	clear()

@@ -330,7 +330,7 @@ func pull(turn := 0.0) -> Step:
 	var x := drag.a.x - drag.b.x
 	var y := drag.a.y - drag.b.y
 	var len := hypot(x, y)
-	if len < 10:
+	if len < CANCEL_R:
 		return null
 	x /= len
 	y /= len

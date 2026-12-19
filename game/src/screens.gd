@@ -64,24 +64,55 @@ func button(x: float, y: float, w: float, h: float, go: Callable, kind := "norma
 	buttons.append(b)
 
 
+## How fast a held button squashes, and how long it wobbles once let go.
+const PRESS_IN := .07
+const SPRING_TIME := .26
+
+
 ## Starts a pressable panel. The caller draws it, then calls pen.restore().
+## Held, it squashes a little, more in height than in width; let go, it springs back past its size and wobbles once.
+## Small buttons move more than wide panels. Only the drawing moves: the tap area and the action stay as they are.
 func down(x: float, y: float, w: float, h: float) -> bool:
 	var held: bool = pressed.size() > 0 and pressed.b.x == x and pressed.b.y == y and pressed.in
 	pen.save()
+	var give := .075 * clampf(sqrt(110.0 / maxf(w, h)), .45, 1.0)
+	var d := 0.0
 	if held:
-		var u := clampf((ui_time - pressed.t) / .11, 0, 1)
-		var s := .972 - .017 * sin(PI * u)
-		pen.translate(x + w / 2, y + h / 2 + 4)
-		pen.scale(s, s)
-		pen.translate(-x - w / 2, -y - h / 2)
+		var u := clampf((ui_time - pressed.t) / PRESS_IN, 0, 1)
+		d = -give * (1 - (1 - u) * (1 - u))
 	elif ripple.size() and ripple.mode == mode and ripple.x0 == x and ripple.y0 == y:
-		var r: float = (ui_time - ripple.t) / .2
-		if r < 1:
-			var s := 1 + .018 * sin(r * PI) * exp(-r)
-			pen.translate(x + w / 2, y + h / 2)
-			pen.scale(s, s)
-			pen.translate(-x - w / 2, -y - h / 2)
+		var t: float = ui_time - ripple.t
+		if t < SPRING_TIME:
+			d = -give * exp(-t / .085) * cos(t * TAU / .17)
+	if d != 0.0:
+		pen.translate(x + w / 2, y + h / 2 + (3.0 * d / -give if held else 0.0))
+		pen.scale(1 + d * .6, 1 + d * 1.2)
+		pen.translate(-x - w / 2, -y - h / 2)
 	return held
+
+
+## Popups spring open: a little small and faint at first, a touch too big, then still. They close at once.
+const POP_TIME := .24
+## By popup: when it opened and when it was last drawn, in ui_time. A popup not drawn for a moment opens afresh.
+var _pops := {}
+
+
+## Call right after a popup's dim, with the popup's centre, and pen.restore() once the popup is drawn.
+func pop_in(key: String, cx: float, cy: float) -> void:
+	pen.save()
+	var o: Array = _pops.get(key, [])
+	if o.is_empty() or ui_time - float(o[1]) > .25 or ui_time < float(o[0]):
+		o = [ui_time, ui_time]
+		_pops[key] = o
+	o[1] = ui_time
+	var t: float = ui_time - float(o[0])
+	if t >= POP_TIME:
+		return
+	var s := 1 - .13 * exp(-t / .07) * cos(t * TAU / .22)
+	pen.alpha *= minf(1, .3 + t / .08)
+	pen.translate(cx, cy)
+	pen.scale(s, s)
+	pen.translate(-cx, -cy)
 
 
 func pill(x: float, y: float, w: float, h: float, label: String, go: Callable, lit := true, kind := "normal") -> void:
@@ -219,7 +250,9 @@ func home_ui() -> void:
 		pen.text(TITLE[i], 210, 112 + 68 * i, 66, WHITE)
 	if best:
 		pen.text("최고 웨이브 %d     최고 점수 %d" % [best, high], 210, 240, 17, CREAM)
+		down(22, 256, 376, 44)
 		_mission_chips(264)
+		pen.restore()
 		button(22, 256, 376, 44, open_missions)
 	# The chosen character stands in the field, between the two button columns. Tapping it opens the shop.
 	down(85, 340, 250, 250)
@@ -754,12 +787,14 @@ func title_ui() -> void:
 	if title_panel:
 		buttons = []
 		pen.rect(0, 0, W, H, "#0a1415e6")
+		pop_in("title_soon", 210, 400)
 		pen.box(36, 250, 348, 300, 18, "#1d3d35")
 		pen.text("Google로 로그인" if title_panel == "google" else "Apple로 로그인", 210, 296, 22, WHITE)
 		cap_icon("soon", 210, 360, 56)
 		pen.text("준비 중이에요", 210, 422, 24, GOLD)
 		pen.text("지금은 게스트로 시작해요", 210, 458, 15, CREAM)
 		pill(110, 482, 200, 50, "닫기", _title_soon.bind(""), false)
+		pen.restore()
 		return
 	# Anywhere else starts. Buttons above come first.
 	button(0, 0, W, H, enter_lobby)
@@ -1203,6 +1238,7 @@ func _hero_info_card() -> void:
 	buttons = []
 	button(0, 0, W, H, close_hero_info)
 	pen.rect(0, 0, W, H, "#0a1415dc")
+	pop_in("hero_info", 210, 400)
 	pen.box(29, 150, 362, 500, 18, "#1d3d35")
 	var g := Capsule.grade_of_hero(i)
 	pen.text(CAST[i][0], 210, 194, 28, WHITE)
@@ -1227,6 +1263,7 @@ func _hero_info_card() -> void:
 			fit(line[0], 210, y, 15, 330, line[1], "center")
 			y += 28
 	pill(110, 580, 200, 52, "닫기", close_hero_info, false)
+	pen.restore()
 
 
 ## The result's shard row: the level badge, the bar filling with this run's shards and how many it was.
@@ -2105,6 +2142,7 @@ func capsule_ui() -> void:
 func _odds_panel() -> void:
 	buttons = []
 	pen.rect(0, 0, W, H, "#0a1415e6")
+	pop_in("odds", 210, 420)
 	pen.box(20, 60, 380, 720, 18, "#1d3d35")
 	cap_icon("odds", 132, 100, 30)
 	pen.text("확률 정보", 222, 100, 28, WHITE)
@@ -2146,6 +2184,7 @@ func _odds_panel() -> void:
 	pen.text(t1, px + 26, 712, 14, CREAM, "left")
 	pen.text(t2, px + 50 + pen.measure(t1, 14), 712, 14, GOLD, "left")
 	pill(110, 724, 200, 52, "닫기", _capsule_panel.bind(""), false)
+	pen.restore()
 
 
 ## The picture for each pack in the diamond store.
@@ -2157,6 +2196,7 @@ const STORE_ICON := {"dia_s": "dia_pack_s", "dia_m": "dia_pack_m", "dia_l": "dia
 func _store_panel() -> void:
 	buttons = []
 	pen.rect(0, 0, W, H, "#0a1415e6")
+	pop_in("store", 210, 425)
 	pen.box(20, 64, 380, 722, 18, "#1d3d35")
 	pen.text("다이아 충전", 210, 104, 28, WHITE)
 	var have_w := pen.measure(str(dia), 20) + 26
@@ -2199,6 +2239,7 @@ func _store_panel() -> void:
 	pen.text("결제 후 7일 안에 쓰지 않은 상품은 환불할 수 있어요", 210, 654, 13, "#b9cfc6")
 	pen.text("미성년자는 보호자 동의를 받고 구매해 주세요", 210, 676, 13, "#b9cfc6")
 	pill(110, 712, 200, 52, "닫기", _capsule_panel.bind(""), false)
+	pen.restore()
 
 
 ## A price tapped where nothing can be bought.
@@ -2746,6 +2787,7 @@ func _tre_buy(x: float, y: float, w: float, title: String, n: int, coins: bool) 
 func _tre_draw_panel() -> void:
 	buttons = []
 	pen.rect(0, 0, W, H, "#0a1415e6")
+	pop_in("tre_draw", 210, 420)
 	pen.box(20, 60, 380, 720, 18, "#1d3d35")
 	pen.text("보물 뽑기", 210, 100, 28, WHITE)
 	coin_text(46, 136)
@@ -2791,12 +2833,14 @@ func _tre_draw_panel() -> void:
 		fit(tre_note, 210, 640, 15, 340, GEAR_RED if tre_bad else GOLD, "center")
 	icon_button(36, 660, "odds", _tre_panel.bind("odds"), "확률 보기", 348)
 	pill(110, 718, 200, 48, "닫기", _tre_panel.bind(""), false)
+	pen.restore()
 
 
 ## Every treasure and its chance, the pity rule and what a copy past the top turns into. One tap before any draw.
 func _tre_odds_panel() -> void:
 	buttons = []
 	pen.rect(0, 0, W, H, "#0a1415e6")
+	pop_in("tre_odds", 210, 420)
 	pen.box(20, 40, 380, 760, 18, "#1d3d35")
 	pen.text("보물 확률", 210, 76, 26, WHITE)
 	pen.text("한 번 뽑을 때마다 같은 확률이에요", 210, 106, 14, CREAM)
@@ -2813,6 +2857,7 @@ func _tre_odds_panel() -> void:
 	pen.text("최고 레벨 보물이 또 나오면 코인", 210, 668, 15, CREAM)
 	pen.text("%s %d   %s %d   %s %d 코인" % [Treasure.GRADES[0], Treasure.SPARE_COINS[0], Treasure.GRADES[1], Treasure.SPARE_COINS[1], Treasure.GRADES[2], Treasure.SPARE_COINS[2]], 210, 690, 14, GOLD)
 	pill(110, 718, 200, 52, "닫기", _tre_panel.bind("draw"), false)
+	pen.restore()
 
 
 ## Gifts for chapter stars, and the slots that open with them.
@@ -2820,6 +2865,7 @@ func _tre_gift_panel() -> void:
 	buttons = []
 	var got := stars_lit()
 	pen.rect(0, 0, W, H, "#0a1415e6")
+	pop_in("tre_gift", 210, 420)
 	pen.box(20, 60, 380, 720, 18, "#1d3d35")
 	pen.text("별 보상", 210, 100, 28, WHITE)
 	star(170, 136, 9, 0, GOLD, "#7a4c14")
@@ -2846,6 +2892,7 @@ func _tre_gift_panel() -> void:
 	if tre_note:
 		fit(tre_note, 210, 650, 15, 340, GOLD, "center")
 	pill(110, 700, 200, 52, "닫기", _tre_panel.bind(""), false)
+	pen.restore()
 
 
 ## The ready screen's row: the treasures going on this run. Tapping it opens the treasures.
@@ -2947,6 +2994,7 @@ func edit_name() -> void:
 		for state in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(state, _panel(o[1]))
 		b.pressed.connect(o[3])
+		online._boing(b)
 		row.add_child(b)
 	input.text_submitted.connect(done)
 	add_child(name_box)
@@ -3031,6 +3079,7 @@ func _board_card_ui() -> void:
 	var y := roundf(400 - h / 2)
 	buttons = []
 	pen.box(0, 0, W, H, 0, "#07131acc")
+	pop_in("board_card", 210, 400)
 	pen.box(40, y, 340, h, 18, "#163a32", "#ffffff38", 2)
 	toon("toys/" + CAST[r.hero][1] + "_face")
 	pen.picture(toy_face(CAST[r.hero][1]), 210 - 42, y + 18, 84, 84)
@@ -3058,6 +3107,7 @@ func _board_card_ui() -> void:
 			fit(Treasure.line(i, worn[k][1]), 116, at + 36, 12, 236, "#b9cfc6")
 			pen.text("Lv %d" % worn[k][1], 348, at + 16, 15, GOLD, "right")
 	button(0, 0, W, H, _board_close_card)
+	pen.restore()
 
 
 func _board_show(day: int) -> void:
@@ -3189,6 +3239,7 @@ func camp_menu() -> void:
 ## augments held, the coins of this run, then 이어하기, and 설정 and 나가기 side by side. A tap outside also goes on.
 func _paused() -> void:
 	pen.rect(0, 0, W, H, "#040c0ee6")
+	pop_in("pause", 210, 410)
 	@warning_ignore("integer_division")
 	var body := (32.0 if twist_now() >= 0 else 0.0) + (34.0 * ((relics.size() - 1) / 10 + 1) + 6 if relics.size() else 0.0) + (50.0 * ((perks.size() - 1) / 6 + 1) if perks.size() else 34.0)
 	var h := 330 + body
@@ -3215,9 +3266,11 @@ func _paused() -> void:
 		var in_row := mini(10, relics.size() - row * 10)
 		var bx := 210 + (i % 10 - (in_row - 1) / 2.0) * 33
 		var by := y + row * 34
+		down(bx - 16, by - 17, 33, 34)
 		if relics[i] == relic_tip:
 			pen.disc(bx, by, 16, "#ffffff38")
 		relic_badge(relics[i], bx, by, 13)
+		pen.restore()
 		button(bx - 16, by - 17, 33, 34, _relic_tip.bind(relics[i]))
 	if relics.size():
 		@warning_ignore("integer_division")
@@ -3255,6 +3308,7 @@ func _paused() -> void:
 	button(0, top + h, W, H - top - h, _resume)
 	button(0, top, 24, h, _resume)
 	button(396, top, 24, h, _resume)
+	pen.restore()
 
 
 ## The name of the evolution augment k grew into this run, or "".
@@ -3437,6 +3491,7 @@ func _result_card() -> void:
 	buttons = []
 	button(0, 0, W, H, close_result_more)
 	pen.rect(0, 0, W, H, "#0a1415dc")
+	pop_in("result_more", 210, 410)
 	pen.box(17, 150, 386, 520, 18, "#1d3d35")
 	pen.text("이번 판 기록", 210, 186, 24, WHITE)
 	var tiles := [["처치", commas(kills)], ["돌진", commas(swipes)], ["최고 콤보", str(record)], ["전투", "%.1f초" % run_time], ["획득 코인", "+" + commas(earned)]]
@@ -3473,6 +3528,7 @@ func _result_card() -> void:
 		fit(tip, 210, y, 16, 340, ICE, "center")
 		y += 28
 	pill(110, 600, 200, 52, "닫기", close_result_more, false)
+	pen.restore()
 
 
 ## Evolutions, this run's relics and its chapter twists share one line: the evolution names, or else 유물 (or the
@@ -3961,9 +4017,10 @@ func revive_ui() -> void:
 	revive_seen = ui_time
 	var open := clampf((ui_time - revive_at) / .35, 0, 1)
 	pen.rect(0, 0, W, H, fade("#0a1415", .235 * open))
-	pen.save()
-	pen.alpha = open
 	var ad := ads.can_show()
+	pop_in("revive", 210, 238 + (378 if ad else 316) / 2.0)
+	pen.save()
+	pen.alpha *= open
 	pen.box(29, 238, 362, 378 if ad else 316, 18, "#1d3d35")
 	pen.text("다시 일어날까요?", 210, 286, 30, WHITE)
 	# What knocked the hero down, and the coins to pay with. Wave and score wait for the result.
@@ -3977,6 +4034,7 @@ func revive_ui() -> void:
 		icon_button(48, 542, "play", ads.show.bind("revive", revive.bind(true)), "무료로 부활" if ads.no_ads() else "광고 보고 부활", 324)
 	if open < 1:
 		buttons.resize(before)
+	pen.restore()
 	pen.restore()
 
 
@@ -4060,8 +4118,10 @@ func boss_intro(wave: int, major := wave % 5 == 0) -> Array:
 
 func first_guide() -> void:
 	var u := fmod(clock, 1.8) / 1.8
-	pen.box(55, 518, 310, 46, 12, "#10291ee6")
-	pen.text("아래로 당겼다 놓아 두 적을 맞혀요", 210, 541, 17, WHITE)
+	# New players look for a spot to press (the hero, a button): the second line says any spot works.
+	pen.box(55, 500, 310, 66, 12, "#10291ee6")
+	pen.text("아래로 당겼다 놓아 두 적을 맞혀요", 210, 521, 17, WHITE)
+	pen.text("화면 어디를 눌러도 돼요", 210, 547, 15, CREAM)
 	pen.save()
 	pen.alpha = 1 - maxf(0, (u - .78) / .22)
 	var y := 571 + 100 * smooth(u * 1.6)
@@ -4481,6 +4541,7 @@ func stamps_ui() -> void:
 	buttons = []
 	pen.rect(0, 0, W, H, "#07131acc")
 	var p := STAMP_PANEL
+	pop_in("stamps", p.get_center().x, p.get_center().y)
 	if stamp_art():
 		pen.picture(stamp_pic, p.position.x, p.position.y, p.size.x, p.size.y)
 	else:
@@ -4519,6 +4580,7 @@ func stamps_ui() -> void:
 		pen.text(daily_left().replace("새 도전까지", "다음 도장까지"), 210, y + 40, 14, "#5d7a6f" if art else CREAM)
 	# Taps on the card itself never close it; outside it they do once today is stamped, and not in the
 	# moment right after, so a quick double tap on today's box still shows its stamp.
+	pen.restore()
 	button(p.position.x, p.position.y, p.size.x, p.size.y, func() -> void: pass)
 	button(0, 0, W, H, _stamp_outside)
 

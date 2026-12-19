@@ -1548,7 +1548,6 @@ func hurt(moving: bool, why := "알 수 없는 공격", src: Pt = null, poison :
 	if hp:
 		if power() == 5:
 			trunk = Pt.new(p.x, p.y)
-		stun = maxf(stun, .05 if poison else .1)
 		zoom = maxf(zoom, .03)
 		if not poison:
 			push(angle if angle != NONE else atan2(p.y - src.y, p.x - src.x) if src and span(p, src) > 1 else PI / 2, 520)
@@ -1695,8 +1694,6 @@ func harm(e: Foe, n: int, source: Pt, direct := false) -> void:
 		strike(e.x, burst, e.h <= 0)
 	if e.h > 0:
 		return
-	if e.mini and fever <= 0:
-		stun = .095
 	if dash and e.elite:
 		dash.crowned += 1
 	if dash and direct:
@@ -3480,9 +3477,6 @@ func _contact(seg: Seg) -> void:
 	var dead := e.h <= 0
 	skill_gain(2 if dead else 1)
 	bump(e.x + seg.nx * e.r, e.y + seg.ny * e.r, seg.nx, seg.ny, dash.contacts, "kill" if dead else "enemy")
-	# A pinned rattle must never stack hit stops.
-	if not seg.pinned and fever <= 0:
-		stun = maxf(stun, (.066 if dead else .036) + mini(4, dash.contacts) * .004)
 	act("cut", e.x, e.y, {"a": atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x), "n": dash.contacts, "dead": dead})
 	zoom = maxf(zoom, (.026 if dead else .014) + .003 * mini(5, dash.contacts))
 	kick((seg.b.x - seg.a.x) / seg.d, (seg.b.y - seg.a.y) / seg.d, 9 if dead else 5)
@@ -3500,8 +3494,6 @@ func _bounce(seg: Seg) -> void:
 			harm(seg.foe, levels[19], Pt.new(p.x, p.y))
 			breaking = false
 			act("ring", seg.foe.x, seg.foe.y, {"col": "#ffd15c", "r": seg.foe.r * 2.4})
-		if not seg.pinned and fever <= 0:
-			stun = .043
 		if seg.foe.type == 13:
 			seg.foe.dizzy = true
 			seg.foe.type = 1
@@ -4251,9 +4243,14 @@ func touch_down(id: int, at: Pt) -> void:
 		return
 	for b in buttons:
 		if inside(at, b):
-			pressed = {"id": id, "b": b, "in": true, "mode": mode, "t": ui_time}
+			pressed = {"id": id, "b": b, "in": true, "mode": mode, "t": ui_time, "at": at}
 			ui_press(b.kind, b.row)
 			return
+	_begin_aim(id, at)
+
+
+## The finger came down on the field (or a pull left the skill button): time stops and the aim starts here.
+func _begin_aim(id: int, at: Pt) -> void:
 	if not mode in ["play", "rest"] or dash:
 		return
 	if not charges:
@@ -4273,12 +4270,20 @@ func touch_down(id: int, at: Pt) -> void:
 func touch_move(id: int, at: Pt) -> void:
 	if pressed.size() and pressed.id == id:
 		pressed.in = inside(at, pressed.b)
+		# The skill button sits where a thumb starts a pull. A press on it that moves past the cancel reach was a pull:
+		# the aim starts from where the finger came down, and the skill stays unused.
+		if pressed.b.go == use_skill and span(pressed.at, at) >= CANCEL_R:
+			var from: Pt = pressed.at
+			pressed = {}
+			_begin_aim(id, from)
 	if not drag or drag.id != id:
 		return
 	drag.b = at
+	if span(drag.a, at) >= CANCEL_R:
+		drag.out = true
 	# Each quarter of the pull clicks a little higher, so power is felt as well as seen.
 	var step := int(4 * minf(1, span(drag.a, drag.b) / full_pull()) + .001)
-	if is_nan(drag.turn) and span(drag.a, drag.b) >= 10:
+	if is_nan(drag.turn) and span(drag.a, drag.b) >= CANCEL_R:
 		drag.turn = atan2(drag.a.y - drag.b.y, drag.a.x - drag.b.x)
 	if step > drag.step:
 		pluck(440 + step * 120, .07, .03 if step == 4 else .018, "triangle", 0, 520 + step * 130)
@@ -4298,7 +4303,7 @@ func aim_follow(dt: float) -> void:
 	var x := drag.a.x - drag.b.x
 	var y := drag.a.y - drag.b.y
 	var len := hypot(x, y)
-	if len < 10:
+	if len < CANCEL_R:
 		drag.turn = NAN
 		drag.lock = null
 		return

@@ -619,6 +619,8 @@ func open(kind: String) -> void:
 			close())
 	game.name_box = _layer
 	game.add_child(_layer)
+	if was != kind:
+		_spring_open(shade, box)
 
 
 func close() -> void:
@@ -858,6 +860,7 @@ func _action(glyph: String, text: String, go: Callable, color := "#ffffff") -> B
 	held.content_margin_left = 38
 	b.add_theme_stylebox_override("pressed", held)
 	b.pressed.connect(go)
+	_boing(b)
 	return b
 
 
@@ -954,6 +957,7 @@ func _switch(on: bool, go: Callable) -> Button:
 		b.draw_style_box(track, Rect2(c.x - 26, c.y - 15, 52, 30))
 		b.draw_circle(Vector2(c.x + (11.0 if on else -11.0), c.y), 12, Color.html("#ffffff" if on else "#9fb8ae")))
 	b.pressed.connect(go)
+	_boing(b)
 	return b
 
 
@@ -1046,6 +1050,7 @@ func _head(text: String) -> PanelContainer:
 	x.pressed.connect(func() -> void:
 		if _delete != "busy":
 			close())
+	_boing(x)
 	row.add_child(x)
 	return bar
 
@@ -1060,6 +1065,29 @@ func _label(text: String, size: int, color: String) -> Label:
 	return l
 
 
+## A button gives the same soft press as the drawn ones: a little squash while held, a spring past full size and
+## a wobble when let go. Only the look moves; the press itself is the button's own.
+func _boing(b: BaseButton) -> void:
+	b.resized.connect(func() -> void: b.pivot_offset = b.size / 2)
+	b.button_down.connect(func() -> void:
+		b.pivot_offset = b.size / 2
+		b.create_tween().tween_property(b, "scale", Vector2(.96, .92), .07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT))
+	b.button_up.connect(func() -> void:
+		b.create_tween().tween_property(b, "scale", Vector2.ONE, .28).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT))
+
+
+## A popup springs open: small and faint, a touch too big, then still, while its veil fades in.
+func _spring_open(shade: Control, box: Control) -> void:
+	shade.self_modulate.a = 0
+	box.scale = Vector2(.87, .87)
+	box.modulate.a = .3
+	box.resized.connect(func() -> void: box.pivot_offset = box.size / 2)
+	var t := box.create_tween().set_parallel()
+	t.tween_property(shade, "self_modulate:a", 1.0, .1)
+	t.tween_property(box, "modulate:a", 1.0, .08)
+	t.tween_property(box, "scale", Vector2.ONE, .24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _button(text: String, lit: bool, go: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -1068,6 +1096,7 @@ func _button(text: String, lit: bool, go: Callable) -> Button:
 	b.add_theme_font_size_override("font_size", 19)
 	_restyle(b, lit)
 	b.pressed.connect(go)
+	_boing(b)
 	return b
 
 

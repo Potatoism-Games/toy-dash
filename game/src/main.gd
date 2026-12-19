@@ -592,7 +592,7 @@ func _sling() -> void:
 	var dx := drag.b.x - drag.a.x
 	var dy := drag.b.y - drag.a.y
 	var d := hypot(dx, dy)
-	if d < 10:
+	if d < CANCEL_R:
 		return
 	var r := dash_radius()
 	var draw := minf(1, d / full_pull())
@@ -623,12 +623,27 @@ func _lean() -> Array:
 	var dx := drag.b.x - drag.a.x
 	var dy := drag.b.y - drag.a.y
 	var d := hypot(dx, dy)
-	if d < 10:
+	if d < CANCEL_R:
 		return squash()
 	var draw := minf(1, d / full_pull())
 	var k := .018 * sin(ui_time * 55) if draw >= 1 else 0.0
 	var eased := eased_turn()
 	return [atan2(dy, dx) if is_nan(eased) else eased + PI, 1 + .13 * draw + k, 1 - .09 * draw - k]
+
+
+## Where the finger came down, once it has pulled away: a soft spot as wide as the cancel reach (CANCEL_R). Back
+## inside it, letting go gives the aim up, so the spot brightens and says so above the finger.
+func _cancel_mark() -> void:
+	if not drag.out:
+		return
+	var back := span(drag.a, drag.b) < CANCEL_R
+	pen.disc(drag.a.x, drag.a.y, CANCEL_R, "#fff4dc59" if back else "#fff4dc24")
+	pen.disc(drag.a.x, drag.a.y, 4, CREAM if back else "#fff4dc99")
+	if back:
+		var y := maxf(118, drag.a.y - CANCEL_R - 34)
+		var w := pen.measure("놓으면 취소", 16) + 28
+		pen.box(clampf(drag.a.x, w / 2 + 8, W - w / 2 - 8) - w / 2, y - 16, w, 32, 16, "#102620e6")
+		pen.text("놓으면 취소", clampf(drag.a.x, w / 2 + 8, W - w / 2 - 8), y, 16, CREAM)
 
 
 ## Easy aim's mark: the reticle closes round the enemy the leaning line hits first, breathing a little.
@@ -1927,6 +1942,14 @@ func _hud(route: Array[Seg]) -> void:
 	icon_button(364, 9, "pause", pause)
 	if mode != "play" and mode != "rest":
 		buttons.resize(before)
+	elif buttons.size() > before:
+		# 52 is 41 CSS px on a 360 x 640 phone (scale .78). The picture stays; the tap area grows to the corner,
+		# 64 x 62 (50 x 48 CSS px there), clear of the coin pill to its left.
+		var b: Hit = buttons[-1]
+		b.x = 356
+		b.y = 0
+		b.w = 64
+		b.h = 62
 	var full := pool_now().is_empty()
 	var part := 1.0 if full else clampf(xp / need(), 0, 1)
 	# The level sits in a round badge at the head of a thicker bar.
@@ -2001,6 +2024,7 @@ func _hud(route: Array[Seg]) -> void:
 		pen.text("누르고 있으면 시간이 멈춰요", 210, 748, 16, WHITE)
 	elif drag:
 		_item_preview(route)
+		_cancel_mark()
 	if not first and mode != "rest" and prize.size() and prize.until > time and not drag:
 		var y := 628 if p.y < 260 else 212
 		panel_box(96, y - 17, 228, 34, 10, "#11291ef5")

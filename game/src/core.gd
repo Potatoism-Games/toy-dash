@@ -680,6 +680,8 @@ class Drag:
 	var turn := NAN
 	## Easy aim: the enemy the leaning line hits first, marked on the field.
 	var lock: Foe
+	## The finger has been CANCEL_R or more from where it came down, so coming back inside means giving the aim up.
+	var out := false
 
 
 class Hit:
@@ -717,6 +719,12 @@ const SENSE_DEFAULT := 1
 ## Easy aim leans only toward lines this close to the finger's, and never faster than EASY_FOLLOW.
 const EASY_CONE := 10 * PI / 180
 const EASY_FOLLOW := .08
+
+
+## A pull shorter than this, from where the finger came down, is no dash: letting go inside gives the aim up. About
+## 3 mm of finger travel (19 CSS px on a 360 x 640 phone, 22 on a 390 x 844 one); it was 10, about 1.3 mm, which a
+## finger lifting off rolls past by itself. While the finger is away the field marks the spot (main.gd _cancel_mark).
+const CANCEL_R := 24.0
 
 
 ## Pull length for a full-power dash.

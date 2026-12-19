@@ -52,6 +52,29 @@ var _kept: Array[RID] = []
 ## Meshes kept for good under the caller's key: shapes that are drawn again and again.
 var _shapes := {}
 const _NONE := RID()
+## Soft edges. The web build draws through WebGL, where msaa_2d does nothing, so a shape made of plain triangles shows
+## stair steps on every curve. Filled shapes, outlines and rings carry their own edge instead: a band one screen pixel
+## wide, centred on the outline, that fades from the shape's colour to nothing. The shape looks the same size.
+## Pixels of the band, and the steps its width is kept in (8 to a doubling), so a shape that grows or shrinks on
+## screen reuses a few meshes.
+const FEATHER := 1.0
+const _STEPS := 11.5416
+## Discs and ovals by edge width as a share of each radius.
+var _soft_rounds := {}
+## Rings by thickness and edge width.
+var _soft_rings := {}
+## The last _pixel(), for the transform and sharpness it was worked out for.
+var _pixel_xf := Transform2D()
+var _pixel_sharp := 0.0
+var _pixel_size := 1.0
+## Triangles of a capsule and its soft edge, by point count.
+var _soft_index := {}
+## Shapes drawn with a soft edge that are not meshes: [points, triangles] by the shape, its size and the pixel.
+var _soft_geo := {}
+## kept_shape() meshes: by the caller's key, then by the width step of their soft edge.
+var _soft_shapes := {}
+## The width step of the last _pixel().
+var _pixel_step := 0
 
 
 func _init(root: RID) -> void:
@@ -92,6 +115,14 @@ func free_items() -> void:
 	for key in _shapes:
 		RenderingServer.free_rid(_shapes[key])
 	_shapes.clear()
+	for bank in [_soft_rounds, _soft_rings]:
+		for key in bank:
+			RenderingServer.free_rid(bank[key])
+		bank.clear()
+	for key in _soft_shapes:
+		for q in _soft_shapes[key]:
+			RenderingServer.free_rid(_soft_shapes[key][q])
+	_soft_shapes.clear()
 	RenderingServer.free_rid(_round)
 
 
@@ -134,6 +165,141 @@ func _band(n: int, closed: bool) -> PackedInt32Array:
 	return index
 
 
+## Units of the current space in one screen pixel.
+func _pixel() -> float:
+	if _xf != _pixel_xf or sharp != _pixel_sharp:
+		_pixel_xf = _xf
+		_pixel_sharp = sharp
+		_pixel_size = FEATHER / maxf((_xf.x.length() + _xf.y.length()) * .5 * sharp, .001)
+		_pixel_step = _step(_pixel_size)
+	return _pixel_size
+
+
+## The step a width falls in, and the width of a step.
+static func _step(f: float) -> int:
+	return roundi(log(maxf(f, 1e-6)) * _STEPS)
+
+
+static func _width(q: int) -> float:
+	return exp(q / _STEPS)
+
+
+## For each point of a closed outline, the way out of the shape, one unit from the outline at the sides and mitred at
+## corners. A point repeated takes the corner made by the points either side of it.
+static func _outward(points: PackedVector2Array) -> PackedVector2Array:
+	var n := points.size()
+	var out := PackedVector2Array()
+	out.resize(n)
+	var area := 0.0
+	for i in n:
+		area += points[i - 1].cross(points[i])
+	var turn := 1.0 if area >= 0 else -1.0
+	# The way out of each side, from point i to the next. A side of no length takes the one before it.
+	var sides := PackedVector2Array()
+	sides.resize(n)
+	var last := Vector2.ZERO
+	for i in range(n - 1, -1, -1):
+		var e := points[(i + 1) % n] - points[i]
+		if e.length_squared() > 1e-10:
+			last = e.normalized().orthogonal() * turn
+			break
+	for i in n:
+		var e := points[(i + 1) % n] - points[i]
+		if e.length_squared() > 1e-10:
+			last = e.normalized().orthogonal() * turn
+		sides[i] = last
+	for i in n:
+		var a := sides[i - 1]
+		var mid := (a + sides[i]).normalized()
+		out[i] = a if mid == Vector2.ZERO else mid / maxf(mid.dot(a), .5)
+	return out
+
+
+## index moved to the ring of points that starts at ring * n.
+static func _shift(index: PackedInt32Array, by: int) -> PackedInt32Array:
+	var out := index.duplicate()
+	for i in out.size():
+		out[i] += by
+	return out
+
+
+## A filled outline as one white mesh with a soft edge f wide: index cuts the solid part, which stops f / 2 inside the
+## outline, and a band fades it out to f / 2 outside.
+func _soft_fill(points: PackedVector2Array, index: PackedInt32Array, f: float) -> RID:
+	var n := points.size()
+	var way := _outward(points)
+	var all := PackedVector2Array()
+	all.resize(n * 2)
+	var colors := PackedColorArray()
+	colors.resize(n * 2)
+	for i in n:
+		all[i] = points[i] - way[i] * f / 2
+		all[n + i] = points[i] + way[i] * f / 2
+		colors[i] = Color.WHITE
+		colors[n + i] = Color(1, 1, 1, 0)
+	var tris := index.duplicate()
+	tris.append_array(_band(n, true))
+	return _build(tris, all, colors)
+
+
+## The band between two outlines with as many points each, outer first, with a soft edge on both sides. thick is how far
+## apart they are, so a band thinner than a pixel keeps a solid middle.
+func _soft_band(outer: PackedVector2Array, inner: PackedVector2Array, f: float, thick: float) -> RID:
+	var n := outer.size()
+	var h := minf(f / 2, thick * .35)
+	var wo := _outward(outer)
+	var wi := _outward(inner)
+	var all := PackedVector2Array()
+	all.resize(n * 4)
+	var colors := PackedColorArray()
+	colors.resize(n * 4)
+	for i in n:
+		all[i] = outer[i] + wo[i] * f / 2
+		all[n + i] = outer[i] - wo[i] * h
+		all[n * 2 + i] = inner[i] + wi[i] * h
+		all[n * 3 + i] = inner[i] - wi[i] * f / 2
+		colors[i] = Color(1, 1, 1, 0)
+		colors[n + i] = Color.WHITE
+		colors[n * 2 + i] = Color.WHITE
+		colors[n * 3 + i] = Color(1, 1, 1, 0)
+	var band := _band(n, true)
+	var tris := band.duplicate()
+	tris.append_array(_shift(band, n))
+	tris.append_array(_shift(band, n * 2))
+	return _build(tris, all, colors)
+
+
+## A unit circle stretched to radii a and b, with a soft edge one pixel wide at that size.
+func _round_mesh(a: float, b: float) -> RID:
+	var f := _pixel()
+	var qa := _step(minf(f / a, .5))
+	var qb := qa if a == b else _step(minf(f / b, .5))
+	var key := Vector2i(qa, qb)
+	var mesh: RID = _soft_rounds.get(key, _NONE)
+	if mesh.is_valid():
+		return mesh
+	var fa := _width(qa)
+	var fb := _width(qb)
+	var all := PackedVector2Array()
+	all.resize(96)
+	var colors := PackedColorArray()
+	colors.resize(96)
+	for i in 48:
+		var c := _circle[i]
+		# Out along the stretched circle's own normal, half a pixel each way.
+		var way := Vector2(c.x * fa, c.y * fb).normalized()
+		var step := Vector2(way.x * fa, way.y * fb) / 2
+		all[i] = c - step
+		all[48 + i] = c + step
+		colors[i] = Color.WHITE
+		colors[48 + i] = Color(1, 1, 1, 0)
+	var tris := _fan(48).duplicate()
+	tris.append_array(_band(48, true))
+	mesh = _build(tris, all, colors)
+	_soft_rounds[key] = mesh
+	return mesh
+
+
 func _mesh(mesh: RID, at: Transform2D, color: Variant) -> void:
 	_sync()
 	RenderingServer.canvas_item_add_mesh(_ci, mesh, at, tone(color))
@@ -142,6 +308,13 @@ func _mesh(mesh: RID, at: Transform2D, color: Variant) -> void:
 func begin(origin: Vector2) -> void:
 	if _meshes.size() > KEEP:
 		_forget()
+	if _soft_geo.size() > KEEP:
+		_soft_geo.clear()
+	for bank in [_soft_rounds, _soft_rings]:
+		if bank.size() > KEEP:
+			for key in bank:
+				RenderingServer.free_rid(bank[key])
+			bank.clear()
 	_used = 0
 	_depth = 0
 	_xf = Transform2D(0, origin)
@@ -347,32 +520,101 @@ func box(x: float, y: float, w: float, h: float, r: float, fill: Variant = null,
 	if w <= 0 or h <= 0:
 		return
 	var at := Transform2D(0, Vector2(x, y))
+	# The soft edge's width in steps: the fourth number of a fill's key is below -900, of an outline's above 500.
+	var px := _pixel()
+	var q := _pixel_step if px <= minf(w, h) * .5 else _step(minf(w, h) * .5)
 	if fill != null:
-		var key := Vector3(w, h, r)
+		var key := Vector4(w, h, r, -1000 - q)
 		var mesh: RID = _meshes.get(key, _NONE)
 		if not mesh.is_valid():
 			var points := round_shape(0, 0, w, h, r)
-			mesh = _build(_fan(points.size()), points)
+			mesh = _soft_fill(points, _fan(points.size()), _width(q))
 			_meshes[key] = mesh
 		_mesh(mesh, at, fill)
 	if edge != null:
-		var key := Vector4(w, h, r, thick)
+		var key := Vector4(w, h, r, thick + 512 * (q + 64))
 		if not _meshes.has(key):
 			var t := thick / 2
 			# Both outlines need the same corners, so a nearly square corner keeps a hint of a curve.
 			var points := round_shape(-t, -t, w + thick, h + thick, maxf(r, .75) + t)
 			var inner := _round_like(points.size(), t, t, w - thick, h - thick, maxf(0, r - t))
-			points.append_array(inner)
-			_meshes[key] = _build(_band(inner.size(), true), points)
+			_meshes[key] = _soft_band(points, inner, _width(q), thick)
 		_mesh(_meshes[key], at, edge)
 
 
+## A shape that bulges outward everywhere, with a soft edge one pixel wide.
 func convex(points: PackedVector2Array, color: Variant) -> void:
 	_sync()
-	if points.size() == 4:
-		RenderingServer.canvas_item_add_primitive(_ci, points, PackedColorArray([tone(color)]), PackedVector2Array(), RID())
+	var n := points.size()
+	if n < 3:
 		return
-	RenderingServer.canvas_item_add_triangle_array(_ci, _fan(points.size()), points, PackedColorArray([tone(color)]))
+	if n <= 4:
+		# Primitives batch with each other and a triangle list does not, so a quad stays primitives. Sparks under
+		# about 12 pixels across show no steps and stay a single one, as cheap as before.
+		var px := _pixel()
+		if points[0].distance_squared_to(points[n >> 1]) < 144 * px * px:
+			RenderingServer.canvas_item_add_primitive(_ci, points, PackedColorArray([tone(color)]), PackedVector2Array(), RID())
+			return
+		var half := px / 2
+		var way := _outward(points)
+		var c := tone(color)
+		var clear := Color(c, 0)
+		var inner := PackedVector2Array()
+		var outer := PackedVector2Array()
+		inner.resize(n)
+		outer.resize(n)
+		for i in n:
+			inner[i] = points[i] - way[i] * half
+			outer[i] = points[i] + way[i] * half
+		RenderingServer.canvas_item_add_primitive(_ci, inner, PackedColorArray([c]), PackedVector2Array(), RID())
+		var shade := PackedColorArray([c, c, clear, clear])
+		for i in n:
+			var j := (i + 1) % n
+			RenderingServer.canvas_item_add_primitive(_ci, PackedVector2Array([inner[i], inner[j], outer[j], outer[i]]), shade, PackedVector2Array(), RID())
+		return
+	_soft_once(points, true, color)
+
+
+## A shape that is not kept as a mesh, with a soft edge. Its points and triangles are worked out once and kept by the
+## points themselves (hashed natively, so a shape drawn again unchanged costs a lookup) and the pixel size.
+## convex: it bulges outward everywhere and is cut as a fan; otherwise it is triangulated, and nothing is drawn when
+## that fails.
+func _soft_once(points: PackedVector2Array, convex: bool, color: Variant) -> void:
+	var n := points.size()
+	var px := _pixel()
+	var key := Vector3i(hash(points), n, _pixel_step)
+	var geo: Array = _soft_geo.get(key, [])
+	if geo.is_empty():
+		var index: PackedInt32Array
+		if convex:
+			index = _fan(n).duplicate()
+		else:
+			index = Geometry2D.triangulate_polygon(points)
+			if index.is_empty():
+				return
+		index.append_array(_band(n, true))
+		var way := _outward(points)
+		var all := PackedVector2Array()
+		all.resize(n * 2)
+		for i in n:
+			var d := way[i] * px / 2
+			all[i] = points[i] - d
+			all[n + i] = points[i] + d
+		geo = [all, index]
+		_soft_geo[key] = geo
+	_sync()
+	RenderingServer.canvas_item_add_triangle_array(_ci, geo[1], geo[0], _soft_colors(tone(color), n))
+
+
+## n points in colour c, then n in c with nothing of it showing.
+static func _soft_colors(c: Color, n: int) -> PackedColorArray:
+	var colors := PackedColorArray()
+	colors.resize(n * 2)
+	colors.fill(c)
+	c.a = 0
+	for i in range(n, n * 2):
+		colors[i] = c
+	return colors
 
 
 func points_of(flat: Array) -> PackedVector2Array:
@@ -399,11 +641,8 @@ func shape(points: PackedVector2Array, color: Variant) -> void:
 				points = points.slice(start) + points.slice(0, start)
 			RenderingServer.canvas_item_add_primitive(_ci, points, PackedColorArray([tone(color)]), PackedVector2Array(), RID())
 			return
-	var index := Geometry2D.triangulate_polygon(points)
-	if index.is_empty():
-		return
-	_sync()
-	RenderingServer.canvas_item_add_triangle_array(_ci, index, points, PackedColorArray([tone(color)]))
+	# Bigger outlines (marks, seals, icons drawn in code) get the soft edge; small marks stay one primitive.
+	_soft_once(points, false, color)
 
 
 ## Where a fan of triangles can start so it covers exactly the shape: 0 when it bulges outward everywhere, the dent
@@ -436,15 +675,19 @@ static func _fan_start(points: PackedVector2Array) -> int:
 
 
 ## A filled shape that comes back again and again, kept as a mesh under key and placed with at.
+## Its soft edge is a pixel wide at the size it is drawn, so a mesh is kept for each width step it meets.
 func kept_shape(key: Variant, points: Variant, at: Transform2D, color: Variant) -> void:
-	var mesh: RID = _shapes.get(key, RID())
+	var q := _step(_pixel() / maxf((at.x.length() + at.y.length()) * .5, .0001))
+	var sizes: Dictionary = _soft_shapes.get(key, {})
+	var mesh: RID = sizes.get(q, _NONE)
 	if not mesh.is_valid():
 		points = PackedVector2Array(points)
 		var index := Geometry2D.triangulate_polygon(points)
 		if index.is_empty():
 			return
-		mesh = _build(index, points)
-		_shapes[key] = mesh
+		mesh = _soft_fill(points, index, _width(q))
+		sizes[q] = mesh
+		_soft_shapes[key] = sizes
 	_mesh(mesh, at, color)
 
 
@@ -520,7 +763,27 @@ func line(x: float, y: float, a: float, b: float, color: Variant, w := 1.0) -> v
 		_sync()
 		RenderingServer.canvas_item_add_line(_ci, from - way * w / 2, to + way * w / 2, tone(color), w)
 		return
-	convex(capsule(from, to, w / 2), color)
+	# The capsule's points lie on two half circles, so the way out of each is known without working it out.
+	_sync()
+	var r := w / 2
+	var half := _pixel() / 2
+	var base := way.angle()
+	var all := PackedVector2Array()
+	all.resize(CAP * 4 + 4)
+	var m := CAP * 2 + 2
+	for i in CAP + 1:
+		var d := Vector2.from_angle(base - PI / 2 + PI * i / CAP)
+		all[i] = to + d * (r - half)
+		all[m + i] = to + d * (r + half)
+		d = -d
+		all[CAP + 1 + i] = from + d * (r - half)
+		all[m + CAP + 1 + i] = from + d * (r + half)
+	var c := tone(color)
+	if not _soft_index.has(m):
+		var tris := _fan(m).duplicate()
+		tris.append_array(_band(m, true))
+		_soft_index[m] = tris
+	RenderingServer.canvas_item_add_triangle_array(_ci, _soft_index[m], all, _soft_colors(c, m))
 
 
 ## Where line() puts a thin line's ends, for lines that never move: empty when there is nothing to draw.
@@ -556,11 +819,15 @@ func disc(x: float, y: float, r: float, color: Variant) -> void:
 		var d := r * 32 / 30
 		RenderingServer.canvas_item_add_texture_rect(_ci, Rect2(x - d, y - d, d * 2, d * 2), _dot.get_rid(), false, tone(color))
 		return
-	_mesh(_round, Transform2D(Vector2(r, 0), Vector2(0, r), Vector2(x, y)), color)
+	_mesh(_round_mesh(r, r), Transform2D(Vector2(r, 0), Vector2(0, r), Vector2(x, y)), color)
 
 
 func oval(x: float, y: float, a: float, b: float, color: Variant) -> void:
-	_mesh(_round, Transform2D(Vector2(a, 0), Vector2(0, b), Vector2(x, y)), color)
+	a = absf(a)
+	b = absf(b)
+	if a == 0 or b == 0:
+		return
+	_mesh(_round_mesh(a, b), Transform2D(Vector2(a, 0), Vector2(0, b), Vector2(x, y)), color)
 
 
 ## w 0 fills the disc. k is how much of the circle is drawn, clockwise from the top.
@@ -583,14 +850,19 @@ func ring(x: float, y: float, r: float, color: Variant, w := 0.0, k := 1.0) -> v
 	else:
 		# Thickness as a share of the radius, so a growing ring reuses a few meshes.
 		var share := clampi(roundi(w / r * 200), 1, 400)
-		if not _meshes.has(share):
+		var q := _step(minf(_pixel() / r, .5))
+		var key := Vector2i(share, q)
+		var mesh: RID = _soft_rings.get(key, _NONE)
+		if not mesh.is_valid():
 			var half := share / 400.0
-			var points := PackedVector2Array()
-			for k2 in [1 + half, maxf(0, 1 - half)]:
-				for i in 48:
-					points.append(_circle[i] * k2)
-			_meshes[share] = _build(_band(48, true), points)
-		_mesh(_meshes[share], Transform2D(Vector2(r, 0), Vector2(0, r), Vector2(x, y)), color)
+			var outer := PackedVector2Array()
+			var inner := PackedVector2Array()
+			for i in 48:
+				outer.append(_circle[i] * (1 + half))
+				inner.append(_circle[i] * maxf(0, 1 - half))
+			mesh = _soft_band(outer, inner, _width(q), minf(half * 2, 1 + half))
+			_soft_rings[key] = mesh
+		_mesh(mesh, Transform2D(Vector2(r, 0), Vector2(0, r), Vector2(x, y)), color)
 
 
 func arc(x: float, y: float, r: float, from: float, to: float, color: Variant, w: float) -> void:
@@ -599,7 +871,8 @@ func arc(x: float, y: float, r: float, from: float, to: float, color: Variant, w
 		return
 	r = snappedf(r, .25)
 	w = snappedf(w, .25)
-	var key := Vector3(turn, r, -w)
+	var q := _step(minf(_pixel(), w * .5))
+	var key := Vector4(turn, r, -w, q)
 	if not _meshes.has(key):
 		# One outline for the whole bar, so see-through arcs never double at the ends.
 		var n := maxi(2, ceili(absf(turn) * 8))
@@ -612,7 +885,7 @@ func arc(x: float, y: float, r: float, from: float, to: float, color: Variant, w
 			out.append(Vector2.from_angle(turn * i / n) * (r - w / 2))
 		for i in range(1, CAP):
 			out.append(Vector2(r, 0) + Vector2.from_angle(PI + PI * i / CAP) * w / 2)
-		_meshes[key] = _build(Geometry2D.triangulate_polygon(out), out)
+		_meshes[key] = _soft_fill(out, Geometry2D.triangulate_polygon(out), _width(q))
 	_mesh(_meshes[key], Transform2D(from, Vector2(x, y)), color)
 
 
