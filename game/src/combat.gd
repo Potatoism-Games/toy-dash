@@ -828,7 +828,7 @@ func mission(kind: String, n: int, top := false) -> void:
 
 
 func pay(n: float) -> void:
-	gold_part += n * (1 + GREED_GOLD * greed()) * (1.5 if run_kit.get("gold", false) else 1.0) * (1.25 if power() == 7 else 1.0) * (2.0 if run_kit.get("daily", {}).get("rule") == "rich" else 1.0) * (1 + TALENT_COIN * talent("coin")) * (1 + BOON_GOLD_MORE if boon() == BOON_GOLD else 1.0) * (2.0 if twisted("gold") else 1.0) * (1 + LEVEL_COIN_UP * (mastery_level() - 1))
+	gold_part += n * coin_rate * (1 + GREED_GOLD * greed()) * (1.5 if run_kit.get("gold", false) else 1.0) * (1.25 if power() == 7 else 1.0) * (2.0 if run_kit.get("daily", {}).get("rule") == "rich" else 1.0) * (1 + TALENT_COIN * talent("coin")) * (1 + BOON_GOLD_MORE if boon() == BOON_GOLD else 1.0) * (2.0 if twisted("gold") else 1.0) * (1 + LEVEL_COIN_UP * (mastery_level() - 1))
 	var coins := floori(gold_part)
 	gold_part -= coins
 	bank += coins

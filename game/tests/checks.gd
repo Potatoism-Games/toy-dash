@@ -35,6 +35,8 @@ func fresh() -> Node2D:
 	game.day_now = func() -> int: return day
 	game.local_now = func() -> float: return day * 86400.0 + 13 * 3600 + 20 * 60
 	game.prepare({})
+	# Coin rules are checked at the full rate; _coin_rate checks the real one.
+	game.coin_rate = 1.0
 	game.save_path = SAVE
 	game.board_path = BOARD
 	add_child(game)
@@ -708,6 +710,7 @@ func _ready() -> void:
 	_stamps()
 	_ladders()
 	_sound_cues()
+	_coin_rate()
 	clear()
 	print("failed ", failed)
 	get_tree().quit(failed)
@@ -724,18 +727,18 @@ func _workshop() -> void:
 	var base_delay: float = g.delay()
 	expect("no talents leave the run as it was", g.cap == 3 and g.hp == 3 and g.rerolls == 1 and g.gem_reach() == 22.0 and is_equal_approx(base_delay, 1.45))
 	g.go_home()
-	g.bank = 260
+	g.bank = 400
 	g.ui_time = 10.0
 	g.open_workshop()
 	g.buy_talent(0)
 	g.buy_talent(3)
-	expect("one tap buys one level, a quick second tap is ignored", g.bank == 60 and g.talents == [1, 0, 0, 0, 0, 0, 0])
+	expect("one tap buys one level, a quick second tap is ignored", g.bank == 80 and g.talents == [1, 0, 0, 0, 0, 0, 0])
 	g.ui_time += 1
 	g.buy_talent(3)
 	expect("the next tap buys again", g.bank == 30 and g.talents == [1, 0, 0, 1, 0, 0, 0])
 	g.ui_time += 1
 	g.buy_talent(0)
-	expect("too few coins is refused", g.bank == 30 and g.talents[0] == 1 and g.workshop_note.contains("570"))
+	expect("too few coins is refused", g.bank == 30 and g.talents[0] == 1 and g.workshop_note.contains("930"))
 	g.bank = 2000
 	g.talents[4] = 2
 	g.ui_time += 1
@@ -5583,4 +5586,17 @@ func _sound_cues() -> void:
 	expect("sound: the result tune plays once it is there", g.lane == "bgm_result")
 	expect("sound: no roll from the fight's random source", rolls[0] == 0)
 	expect("sound: nor from the global one", randf() == want)
+	drop(g)
+
+
+## Fight coins pay at COIN_RATE (12-20: three quarters), the workshop costs 1.6 times the old prices.
+func _coin_rate() -> void:
+	clear()
+	var g := fresh()
+	g.coin_rate = g.COIN_RATE
+	g.begin_run()
+	var was: int = g.bank
+	g.pay(4)
+	expect("coin rate: four coins picked up pay three", g.bank - was == 3 and g.COIN_RATE == .75)
+	expect("coin rate: the first heart talent costs 320", g.TALENTS[0][3][0] == 320 and g.TALENTS[6][3][1] == 4800)
 	drop(g)

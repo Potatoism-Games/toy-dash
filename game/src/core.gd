@@ -764,18 +764,22 @@ const BOSS_DIA := 10
 ## id, name, what one level gives (%d is the total), price of each level.
 ## Nothing bought keeps every rule exactly as it was. Hearts, dashes and charge speed grow only here: run cards add
 ## ways to attack. Prices climb so the top levels take many runs. New talents go on the end (saves keep ids).
-const TALENTS := [["heart", "하트", "최대 하트 +%d", [200, 600, 1500, 3200]],
-	["charge", "충전", "충전 시간 -%d%%", [60, 130, 220, 340, 500, 720, 1000, 1400]],
-	["xp", "경험치", "경험치 +%d%%", [40, 90, 160, 250, 360]],
-	["coin", "코인", "코인 +%d%%", [30, 70, 130, 210, 310]],
-	["reroll", "다시 뽑기", "다시 뽑기 +%d번", [120, 320]],
-	["reach", "자석", "줍는 범위 +%d%%", [50, 120, 220]],
-	["dash", "돌진", "돌진 +%d회", [900, 3000]]]
+const TALENTS := [["heart", "하트", "최대 하트 +%d", [320, 960, 2400, 5120]],
+	["charge", "충전", "충전 시간 -%d%%", [100, 210, 350, 540, 800, 1150, 1600, 2240]],
+	["xp", "경험치", "경험치 +%d%%", [60, 140, 260, 400, 580]],
+	["coin", "코인", "코인 +%d%%", [50, 110, 210, 340, 500]],
+	["reroll", "다시 뽑기", "다시 뽑기 +%d번", [190, 510]],
+	["reach", "자석", "줍는 범위 +%d%%", [80, 190, 350]],
+	["dash", "돌진", "돌진 +%d회", [1440, 4800]]]
 ## What each level shows: hearts, percent, percent, percent, rerolls, percent, dashes.
 const TALENT_STEP := [1, 3, 4, 4, 1, 10, 1]
 const TALENT_CHARGE := .03
 const TALENT_XP := .04
 const TALENT_COIN := .04
+## Every coin picked up in a fight is worth this much (12-20: runs paid too fast for the workshop and hero levels).
+const COIN_RATE := .75
+## The rate this game pays at; tests set 1 to check each coin rule on its own.
+var coin_rate := COIN_RATE
 ## About a tenth of the plain pickup range (width 13 + GEM_REACH 22) a level.
 const TALENT_REACH := 3.5
 var talents: Array = [0, 0, 0, 0, 0, 0, 0]
