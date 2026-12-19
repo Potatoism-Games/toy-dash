@@ -228,7 +228,7 @@ var buzzes := 0
 
 
 func buzz(ms: int) -> void:
-	if not sound:
+	if not sound or not vibe:
 		return
 	buzzes += 1
 	if audible:

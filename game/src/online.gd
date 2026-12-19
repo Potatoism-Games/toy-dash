@@ -50,6 +50,8 @@ var _sent := false
 var backup_off := false
 ## 계정 삭제: "" not asked, "ask", "busy", then "done", "half" (records gone, account left) or "failed".
 var _delete := ""
+## The Android settings (backup, no Google sign-in). A test may set it on a desktop.
+var android := OS.has_feature("android")
 ## The online lists, "all" and "week": {"state": "wait" | "ok" | "failed", "rows": [...], "mine": {} or a row with
 ## its rank, "at": when it was asked}. Rows are cleaned by board.gd board_clean; "me" marks this account's.
 var boards := {}
@@ -534,38 +536,71 @@ func open(kind: String) -> void:
 		_stars = 0
 	_layer = CanvasLayer.new()
 	var shade := ColorRect.new()
-	shade.color = Color.html("#07131acc")
+	shade.color = Color.html("#040c0ee6")
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(shade)
-	# The settings room (배경2_작업지시서.md) under a lighter shade, once its picture is in.
-	if kind in ["settings", "delete"] and game.has_room("settings"):
-		var pic := TextureRect.new()
-		pic.texture = load("res://art/ui/back_settings.webp")
-		pic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		_layer.add_child(pic)
-		_layer.move_child(pic, 0)
-		shade.color = Color.html("#07131a80")
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.add_child(centre)
 	var box := PanelContainer.new()
 	var face: StyleBoxFlat = game._panel("#163a32", "#ffffff38")
-	face.set_content_margin_all(22)
+	face.set_content_margin_all(0)
 	face.set_corner_radius_all(18)
+	face.set_border_width_all(1)
 	box.add_theme_stylebox_override("panel", face)
-	box.custom_minimum_size = Vector2(340, 0)
+	box.custom_minimum_size = Vector2(376, 0)
 	centre.add_child(box)
+	var whole := VBoxContainer.new()
+	whole.add_theme_constant_override("separation", 0)
+	box.add_child(whole)
+	whole.add_child(_head({"settings": "설정", "delete": "계정 삭제", "rate": "평가하기"}.get(kind, "")))
+	var body := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		body.add_theme_constant_override("margin_" + side, 14)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	box.add_child(column)
+	column.add_theme_constant_override("separation", 10 if kind != "settings" else 6)
 	if kind == "settings":
 		_settings(column)
-	elif kind == "delete":
-		_delete_panel(column)
+		# The privacy link stays under the scrolling rows, always in view.
+		var foot := column.get_child(column.get_child_count() - 1)
+		column.remove_child(foot)
+		# Taller than the screen allows, it scrolls inside the panel.
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size = Vector2(348, 640)
+		# Measured once the rows are on screen: as tall as they are, up to 640.
+		(func() -> void:
+			if is_instance_valid(scroll):
+				scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, 640)).call_deferred()
+		# A thin light bar shows there is more below.
+		var bar := scroll.get_v_scroll_bar()
+		bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+		var grab := StyleBoxFlat.new()
+		grab.bg_color = Color.html("#ffffff55")
+		grab.set_corner_radius_all(3)
+		grab.content_margin_left = 3
+		grab.content_margin_right = 3
+		for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+			bar.add_theme_stylebox_override(state, grab)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(column)
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", 2)
+		stack.add_child(scroll)
+		stack.add_child(foot)
+		body.add_child(stack)
 	else:
-		_rate(column)
+		body.add_child(column)
+		if kind == "delete":
+			_delete_panel(column)
+		else:
+			_rate(column)
+	whole.add_child(body)
+	# A tap on the veil outside the panel closes it, except while an account is being deleted.
+	shade.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT \
+				and not box.get_global_rect().has_point(ev.position) and _delete != "busy":
+			close())
 	game.name_box = _layer
 	game.add_child(_layer)
 
@@ -580,38 +615,68 @@ func close() -> void:
 	_panel = ""
 
 
+## Four groups of rows: sound, controls, account, info; then the privacy policy as a link.
 func _settings(column: VBoxContainer) -> void:
-	column.add_child(_head("설정"))
+	_group(column, "소리", [
+		_row("sound", "효과음", _switch(game.sound, func() -> void:
+			game.toggle_sound()
+			open("settings"))),
+		_row("music", "배경 음악", _switch(game.music, func() -> void:
+			game.toggle_music()
+			open("settings"))),
+		_row("vibe", "진동", _switch(game.vibe, func() -> void:
+			game.vibe = not game.vibe
+			game.save()
+			if game.vibe:
+				game.buzz(25)
+			open("settings")))])
 	_controls(column)
+	var account: Array[Control] = []
 	if not ready:
-		column.add_child(_label("Google 로그인  준비 중", 17, game.ICE))
-	elif OS.has_feature("android"):
+		account.append(_row("profile", "Google 로그인", _value("준비 중")))
+	elif android:
 		# Android backs up under an anonymous account (src/rest.gd); Google sign-in is web only for now.
 		if backup_off:
-			column.add_child(_label("클라우드 백업 꺼짐", 17, game.ICE))
-			column.add_child(_button("백업 켜기", true, func() -> void:
+			account.append(_row("cloud", "클라우드 백업", _small("켜기", true, func() -> void:
 				_js.call("backupOn")
-				open("settings")))
+				open("settings"))))
 		else:
-			column.add_child(_label("기록을 클라우드에 백업해요", 15, game.ICE))
+			account.append(_row("cloud", "클라우드 백업", _value("켜짐")))
 			if _uid:
-				column.add_child(_label("백업 번호 " + _uid.left(8), 15, game.ICE))
-				column.add_child(_button("계정 삭제", false, _ask_delete))
+				account.append(_row("key", "백업 번호", _value(_uid.left(8))))
+				account.append(_action("trash", "계정 삭제", _ask_delete, "#ff9a8f"))
 	elif signed_in:
-		column.add_child(_label("%s 님" % user_name if user_name else "Google 로그인 중", 19, game.WHITE))
-		column.add_child(_label("기록이 클라우드에 저장돼요", 15, game.ICE))
-		column.add_child(_button("로그아웃", false, func() -> void: sign_out()))
-		column.add_child(_button("계정 삭제", false, _ask_delete))
+		account.append(_row("profile", "Google 계정", _value(user_name.left(10) if user_name else "로그인됨")))
+		account.append(_action("out", "로그아웃", func() -> void: sign_out()))
+		account.append(_action("trash", "계정 삭제", _ask_delete, "#ff9a8f"))
 	else:
-		column.add_child(_label("게스트로 플레이 중", 17, game.ICE))
-		column.add_child(_button("Google로 로그인", true, func() -> void: sign_in_google()))
-	column.add_child(_button("플레이 기록 보내기  " + ("켜짐" if consent else "꺼짐"), false, func() -> void:
+		account.append(_row("profile", "게스트", _small("Google 로그인", true, func() -> void: sign_in_google())))
+	_group(column, "계정", account)
+	var info: Array[Control] = [_row("chart", "플레이 기록 보내기", _switch(consent, func() -> void:
 		set_consent(not consent)
-		open("settings")))
+		open("settings")))]
 	if ready:
-		column.add_child(_button("평가하기", false, open.bind("rate")))
-	column.add_child(_button("개인정보처리방침", false, func() -> void:
-		OS.shell_open(PRIVACY if OS.has_feature("web") else PRIVACY_FULL)))
+		info.append(_action("star", "평가하기", open.bind("rate")))
+	_group(column, "정보", info)
+	# The policy is an underlined link under the groups, not a full button.
+	var link := LinkButton.new()
+	link.text = "개인정보처리방침"
+	link.underline = LinkButton.UNDERLINE_MODE_ALWAYS
+	link.add_theme_font_override("font", game.pen.font)
+	link.add_theme_font_size_override("font_size", 16)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		link.add_theme_color_override(state, Color.html("#d6e8e0"))
+	link.custom_minimum_size = Vector2(0, 44)
+	link.pressed.connect(func() -> void:
+		OS.shell_open(PRIVACY if OS.has_feature("web") else PRIVACY_FULL))
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 6)
+	var shield := _glyph("shield")
+	shield.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(shield)
+	foot.add_child(link)
+	column.add_child(foot)
 
 
 func _ask_delete() -> void:
@@ -622,7 +687,6 @@ func _ask_delete() -> void:
 ## 계정 삭제 asks once, then deletes this account's save, rating and board records, and the account itself.
 ## The device's own save stays.
 func _delete_panel(column: VBoxContainer) -> void:
-	column.add_child(_head("계정 삭제"))
 	match _delete:
 		"busy":
 			column.add_child(_label("지우는 중이에요", 17, game.ICE))
@@ -652,25 +716,226 @@ func delete_account() -> void:
 		_js.call("deleteAccount")
 
 
-## Aim sensitivity in three steps (core.gd SENSE), and the easy aim switch. Both save at once.
+## Aim sensitivity in three steps (core.gd SENSE) on one segmented track, and the easy aim switch. Both save at once.
 func _controls(column: VBoxContainer) -> void:
-	column.add_child(_label("조준 감도", 17, game.ICE))
+	var track := PanelContainer.new()
+	var back: StyleBoxFlat = game._panel("#0f2a24")
+	back.set_corner_radius_all(12)
+	back.set_content_margin_all(3)
+	track.add_theme_stylebox_override("panel", back)
 	var steps := HBoxContainer.new()
-	steps.alignment = BoxContainer.ALIGNMENT_CENTER
-	steps.add_theme_constant_override("separation", 8)
-	column.add_child(steps)
+	steps.add_theme_constant_override("separation", 2)
+	track.add_child(steps)
 	for i in game.SENSE.size():
-		var b := _button(game.SENSE[i][0], i == game.sense, func() -> void:
+		var on: bool = i == game.sense
+		var b := _button(game.SENSE[i][0], on, func() -> void:
 			game.sense = i
 			game.save()
 			open("settings"))
-		b.custom_minimum_size = Vector2(93, 54)
+		b.custom_minimum_size = Vector2(58, 42)
+		b.add_theme_font_size_override("font_size", 17)
+		if not on:
+			for state in ["normal", "hover", "focus"]:
+				b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		steps.add_child(b)
-	column.add_child(_button("쉬운 조작  " + ("켜짐" if game.easy else "꺼짐"), false, func() -> void:
+	_group(column, "조작", [_row("aim", "조준 감도", track), _row("easy", "쉬운 조작", _switch(game.easy, func() -> void:
 		game.easy = not game.easy
 		game.save()
-		open("settings")))
-	column.add_child(_label("조준선이 가까운 적에 붙어요", 14, game.ICE))
+		open("settings")), "조준선이 가까운 적에 붙어요")])
+
+
+## A group: its name, then its rows on one lighter card.
+func _group(column: VBoxContainer, title: String, rows: Array) -> void:
+	var name := _label(title, 16, game.ICE)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	column.add_child(name)
+	var card := PanelContainer.new()
+	var face: StyleBoxFlat = game._panel("#1f4a40")
+	face.set_corner_radius_all(14)
+	face.content_margin_left = 14
+	face.content_margin_right = 12
+	face.content_margin_top = 4
+	face.content_margin_bottom = 4
+	card.add_theme_stylebox_override("panel", face)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 0)
+	for r: Control in rows:
+		list.add_child(r)
+	card.add_child(list)
+	column.add_child(card)
+
+
+## One setting: its name on the left and its control on the right, 50 high, with an optional note under them.
+func _row(glyph: String, text: String, control: Control, note := "") -> Control:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	var line := HBoxContainer.new()
+	line.custom_minimum_size = Vector2(0, 46)
+	line.add_theme_constant_override("separation", 10)
+	var mark := _glyph(glyph)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(mark)
+	var name := _label(text, 18, game.WHITE)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(name)
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(control)
+	col.add_child(line)
+	if note:
+		var small := _label(note, 16, "#cfe3da")
+		small.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		small.custom_minimum_size = Vector2(0, 28)
+		small.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		# Under the name, past the icon.
+		var indent := MarginContainer.new()
+		indent.add_theme_constant_override("margin_left", 38)
+		indent.add_child(small)
+		col.add_child(indent)
+	return col
+
+
+## The value side of a row that only shows something.
+func _value(text: String) -> Label:
+	var l := _label(text, 17, game.ICE)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.custom_minimum_size = Vector2(0, 44)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return l
+
+
+## A small button on the right of a row, 44 high.
+func _small(text: String, lit: bool, go: Callable) -> Button:
+	var b := _button(text, lit, go)
+	b.custom_minimum_size = Vector2(0, 44)
+	b.add_theme_font_size_override("font_size", 16)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var face: StyleBoxFlat = b.get_theme_stylebox(state)
+		face.content_margin_left = 14
+		face.content_margin_right = 14
+	return b
+
+
+## A whole row that is one button: its name on the left, in color.
+func _action(glyph: String, text: String, go: Callable, color := "#ffffff") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var mark := _glyph(glyph, color if color != "#ffffff" else "")
+	mark.position = Vector2(0, 9)
+	b.add_child(mark)
+	b.custom_minimum_size = Vector2(0, 46)
+	b.add_theme_font_override("font", game.pen.font)
+	b.add_theme_font_size_override("font_size", 18)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(state, Color.html(color))
+	var clear := StyleBoxEmpty.new()
+	clear.content_margin_left = 38
+	for state in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(state, clear)
+	var held: StyleBoxFlat = game._panel("#2a5a4e")
+	held.set_corner_radius_all(10)
+	held.content_margin_left = 38
+	b.add_theme_stylebox_override("pressed", held)
+	b.pressed.connect(go)
+	return b
+
+
+## A flat 28px icon at the start of a settings row, drawn here in one colour: cream, or color.
+func _glyph(id: String, color := "") -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(28, 28)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ink := Color.html(color if color else game.CREAM)
+	c.draw.connect(_draw_glyph.bind(c, id, ink))
+	return c
+
+
+func _draw_glyph(c: Control, id: String, ink: Color) -> void:
+	match id:
+		"sound":
+			c.draw_colored_polygon(PackedVector2Array([Vector2(4, 10), Vector2(9, 10), Vector2(15, 5), Vector2(15, 23), Vector2(9, 18), Vector2(4, 18)]), ink)
+			c.draw_line(Vector2(19, 10), Vector2(19, 18), ink, 3)
+			c.draw_line(Vector2(24, 7), Vector2(24, 21), ink, 3)
+		"music":
+			c.draw_colored_polygon(PackedVector2Array([Vector2(10, 6), Vector2(24, 3), Vector2(24, 8), Vector2(10, 11)]), ink)
+			c.draw_rect(Rect2(10, 6, 3, 15), ink)
+			c.draw_rect(Rect2(21, 3, 3, 15), ink)
+			c.draw_circle(Vector2(8, 21), 4.5, ink)
+			c.draw_circle(Vector2(19, 18), 4.5, ink)
+		"vibe":
+			var body := StyleBoxFlat.new()
+			body.bg_color = ink
+			body.set_corner_radius_all(3)
+			c.draw_style_box(body, Rect2(9, 3, 10, 22))
+			c.draw_rect(Rect2(12, 20, 4, 2), Color.html("#1f4a40"))
+			for x: float in [4.0, 24.0]:
+				c.draw_line(Vector2(x, 9), Vector2(x, 19), ink, 2.5)
+		"aim":
+			c.draw_line(Vector2(5, 23), Vector2(19, 9), ink, 3.5)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(24, 4), Vector2(21.5, 15), Vector2(13, 6.5)]), ink)
+		"easy":
+			for i in 4:
+				c.draw_circle(Vector2(5 + i * 3.6, 23 - i * 3.6), 1.8, ink)
+			c.draw_circle(Vector2(20.5, 7.5), 5.5, Color.html(game.ICE))
+		"profile":
+			c.draw_circle(Vector2(14, 9.5), 5.5, ink)
+			var arc := PackedVector2Array()
+			for i in 13:
+				var a := PI + PI * i / 12.0
+				arc.append(Vector2(14 + cos(a) * 10, 25 + sin(a) * 9))
+			c.draw_colored_polygon(arc, ink)
+		"out":
+			c.draw_rect(Rect2(4, 4, 11, 20), ink)
+			c.draw_rect(Rect2(7, 7, 5, 14), Color.html("#1f4a40"))
+			c.draw_line(Vector2(11, 14), Vector2(20, 14), ink, 3)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(25, 14), Vector2(19, 8.5), Vector2(19, 19.5)]), ink)
+		"cloud":
+			c.draw_circle(Vector2(9, 17), 5, ink)
+			c.draw_circle(Vector2(15, 12), 6.5, ink)
+			c.draw_circle(Vector2(20.5, 16.5), 5, ink)
+			c.draw_rect(Rect2(9, 16, 12, 6), ink)
+		"key":
+			c.draw_circle(Vector2(9, 14), 5.5, ink)
+			c.draw_rect(Rect2(13, 12.5, 12, 3.5), ink)
+			c.draw_rect(Rect2(19, 15, 2.5, 4), ink)
+			c.draw_rect(Rect2(23, 15, 2.5, 5), ink)
+		"trash":
+			c.draw_rect(Rect2(5, 7, 18, 3), ink)
+			c.draw_rect(Rect2(11, 4, 6, 3), ink)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(7, 11), Vector2(21, 11), Vector2(19.5, 25), Vector2(8.5, 25)]), ink)
+		"chart":
+			c.draw_rect(Rect2(5, 15, 4.5, 9), ink)
+			c.draw_rect(Rect2(11.75, 10, 4.5, 14), ink)
+			c.draw_rect(Rect2(18.5, 5, 4.5, 19), ink)
+		"star":
+			var pts := PackedVector2Array()
+			for i in 10:
+				var a := -PI / 2 + PI * i / 5.0
+				var r := 11.5 if i % 2 == 0 else 5.0
+				pts.append(Vector2(14 + cos(a) * r, 15 + sin(a) * r))
+			c.draw_colored_polygon(pts, Color.html(game.GOLD))
+		"shield":
+			c.draw_colored_polygon(PackedVector2Array([Vector2(14, 3), Vector2(23, 6.5), Vector2(22, 16), Vector2(14, 25), Vector2(6, 16), Vector2(5, 6.5)]), Color.html("#d6e8e0"))
+
+
+## An on/off switch like a phone's: a rounded track, mint when on, and a round knob at that end. 64 x 44 to tap.
+func _switch(on: bool, go: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(64, 44)
+	var clear := StyleBoxEmpty.new()
+	for state in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(state, clear)
+	b.draw.connect(func() -> void:
+		var c := b.size / 2
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color.html(game.ICE if on else "#0f2a24")
+		track.set_corner_radius_all(15)
+		b.draw_style_box(track, Rect2(c.x - 26, c.y - 15, 52, 30))
+		b.draw_circle(Vector2(c.x + (11.0 if on else -11.0), c.y), 12, Color.html("#ffffff" if on else "#9fb8ae")))
+	b.pressed.connect(go)
+	return b
 
 
 func _rate(column: VBoxContainer) -> void:
@@ -725,13 +990,22 @@ func _rate(column: VBoxContainer) -> void:
 	buttons.add_child(send)
 
 
-## The panel's title with a round close button on the right, balanced by an empty space on the left.
-func _head(text: String) -> HBoxContainer:
+## The panel's title bar: a darker strip with the title on the left and a 48px close X on the right.
+func _head(text: String) -> PanelContainer:
+	var bar := PanelContainer.new()
+	var strip := StyleBoxFlat.new()
+	strip.bg_color = Color.html("#0f2a24")
+	strip.corner_radius_top_left = 17
+	strip.corner_radius_top_right = 17
+	strip.content_margin_left = 20
+	strip.content_margin_right = 8
+	strip.content_margin_top = 6
+	strip.content_margin_bottom = 6
+	bar.add_theme_stylebox_override("panel", strip)
 	var row := HBoxContainer.new()
-	var room := Control.new()
-	room.custom_minimum_size = Vector2(48, 48)
-	row.add_child(room)
-	var title := _label(text, 26, game.CREAM)
+	bar.add_child(row)
+	var title := _label(text, 24, game.CREAM)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
 	var x := Button.new()
@@ -744,16 +1018,17 @@ func _head(text: String) -> HBoxContainer:
 	x.icon = art
 	x.expand_icon = true
 	x.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	x.add_theme_constant_override("icon_max_width", 30)
+	x.add_theme_constant_override("icon_max_width", 26)
 	for state in ["normal", "hover", "pressed", "focus"]:
-		var face: StyleBoxFlat = game._panel("#41675b" if state == "pressed" else "#0d1f23b3", "#ffffff40")
+		var face: StyleBoxFlat = game._panel("#41675b" if state == "pressed" else "#1f4a40")
 		face.set_corner_radius_all(24)
-		face.set_border_width_all(1)
-		face.set_content_margin_all(9)
+		face.set_content_margin_all(11)
 		x.add_theme_stylebox_override(state, face)
-	x.pressed.connect(close)
+	x.pressed.connect(func() -> void:
+		if _delete != "busy":
+			close())
 	row.add_child(x)
-	return row
+	return bar
 
 
 func _label(text: String, size: int, color: String) -> Label:

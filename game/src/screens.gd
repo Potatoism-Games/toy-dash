@@ -3112,10 +3112,9 @@ func board_ui() -> void:
 # Pause and results stand on the arena of the run. All movement uses menu time.
 
 func _camp() -> void:
-	# Their own room once its picture is in (배경2_작업지시서.md), else the run's arena under a dark fade.
-	var id := "pause" if mode == "pause" else "result"
-	if has_room(id):
-		room_back(id)
+	# The result's own room once its picture is in (배경2_작업지시서.md), else the run's arena under a dark fade.
+	if has_room("result"):
+		room_back("result")
 	else:
 		draw_map(field)
 		# Dark enough behind the title and its line to read on the bright arenas, then open over the hero.
@@ -3135,71 +3134,87 @@ func _resume() -> void:
 
 
 func camp_menu() -> void:
-	_camp()
-	var paused := mode == "pause"
-	pen.text("잠시 멈춤" if paused else "탐험 종료", 210, 57, 34, WHITE)
-	pen.text("웨이브 %d     %s" % [room, CAST[hero][0]], 210, 99, 16, ICE)
-	if paused:
-		twist_line(117)
+	if mode == "pause":
+		# A popup over the stopped fight (main.gd draws the fight first).
 		_paused()
-	else:
-		_result()
+		return
+	_camp()
+	pen.text("탐험 종료", 210, 57, 34, WHITE)
+	pen.text("웨이브 %d     %s" % [room, CAST[hero][0]], 210, 99, 16, ICE)
+	_result()
 	not_stored(760)
 
 
+## The pause popup over the darkened fight. A title bar with its X, the wave, hearts, relics (a tap names one) and the
+## augments held, the coins of this run, then 이어하기, and 설정 and 나가기 side by side. A tap outside also goes on.
 func _paused() -> void:
-	# Relics stand on both sides of the hero, three to a row, nearest first. A tap on one, or just under it, names it.
+	pen.rect(0, 0, W, H, "#040c0ee6")
+	@warning_ignore("integer_division")
+	var body := (32.0 if twist_now() >= 0 else 0.0) + (34.0 * ((relics.size() - 1) / 10 + 1) + 6 if relics.size() else 0.0) + (50.0 * ((perks.size() - 1) / 6 + 1) if perks.size() else 34.0)
+	var h := 330 + body
+	var top := roundf((H - h) / 2)
+	panel_box(24, top, 372, h, 18, "#163a32", "#ffffff38", 1)
+	pen.box(25, top + 1, 370, 59, 17, "#0f2a24")
+	pen.rect(25, top + 40, 370, 20, "#0f2a24")
+	pen.text("잠시 멈춤", 44, top + 31, 24, CREAM, "left")
+	icon_button(338, top + 6, "close", _resume)
+	pen.text("웨이브 %d     %s" % [room, CAST[hero][0]], 210, top + 88, 18, ICE)
+	var y := top + 124
+	if twist_now() >= 0:
+		twist_line(y - 14)
+		y += 32
+	for i in cap:
+		pen.text("♥", 210 + (i - (cap - 1) / 2.0) * 30, y, 24, "#ff8079" if i < hp else "#53655a")
+	y += 40
+	# Relics in rows of ten under the hearts. A tap on one names it.
 	if ui_time - relic_tip_at > RELIC_TIP_TIME or not relics.has(relic_tip):
 		relic_tip = -1
 	for i in relics.size():
 		@warning_ignore("integer_division")
-		var j := i / 2
-		var out := 30.0 * (j % 3)
-		var bx := 136 - out if i % 2 == 0 else 284 + out
-		var by := 198.0 + 31 * (j / 3)
+		var row := i / 10
+		var in_row := mini(10, relics.size() - row * 10)
+		var bx := 210 + (i % 10 - (in_row - 1) / 2.0) * 33
+		var by := y + row * 34
 		if relics[i] == relic_tip:
-			pen.ring(bx, by, 15.5, CREAM, 2.5)
-		relic_badge(relics[i], bx, by, 12)
-		# The last row reaches down past the badge, so a thumb under it still lands.
-		button(bx - 15, by - 15, 30, 54 if j / 3 == (relics.size() - 1) / 6 else 31, _relic_tip.bind(relics[i]))
-	for i in cap:
-		pen.text("♥", 210 + (i - (cap - 1) / 2.0) * 29, 278, 23, "#ff8079" if i < hp else "#53655a")
-	pen.text("돌진 %d회     한 칸 충전 %.2f초" % [slots(), delay()], 210, 312, 16, CREAM)
-	skill_line(hero, 210, 338, 15, 370, "center")
-	fit(CAST[hero][3], 210, 360, 13, 370, "#b0d4c4", "center")
+			pen.disc(bx, by, 16, "#ffffff38")
+		relic_badge(relics[i], bx, by, 13)
+		button(bx - 16, by - 17, 33, 34, _relic_tip.bind(relics[i]))
+	if relics.size():
+		@warning_ignore("integer_division")
+		y += 34 * ((relics.size() - 1) / 10 + 1) + 6
+	# A relic's name line covers the augments while it shows.
+	relic_tip_y = y - 12
+	# The augments held: the icon with its level under it, six to a row; an evolved one on an orange disc.
 	for i in perks.size():
 		var k: int = perks[i]
-		var x := 210 + (i % 4 - (mini(4, perks.size() - i / 4 * 4) - 1) / 2.0) * 94
-		var y := 365 + i / 4 * 27 if perks.size() > 8 else 376 + i / 4 * 49
-		# An augment that evolved this run sits on an orange disc and shows the evolution's name.
-		var evo_name := evolved_name(k)
-		if evo_name:
-			pen.disc(x - 18, y, 15, "#ffb35c55")
+		@warning_ignore("integer_division")
+		var row := i / 6
+		var in_row := mini(6, perks.size() - row * 6)
+		var x := 210 + (i % 6 - (in_row - 1) / 2.0) * 58
+		var py := y + row * 50
+		if evolved_name(k):
+			pen.disc(x, py, 16, "#ffb35c55")
 		pen.save()
-		pen.translate(x - 18, y)
-		pen.scale(.67, .67)
+		pen.translate(x, py)
+		pen.scale(.62, .62)
 		icon(k, 0, 0, aug_ink(k))
 		pen.restore()
-		if evo_name and perks.size() > 8:
-			fit(evo_name, x + 1, y, 14, 56, "#ffb35c", "left")
-		else:
-			pen.text("Lv.%d" % levels[k], x + 17, y, 14, CREAM)
-		if perks.size() <= 8:
-			pen.text(evo_name if evo_name else AUGMENTS[k], x, y + 20, 12, "#ffb35c" if evo_name else ICE)
+		pen.text("Lv.%d" % levels[k], x, py + 27, 16, CREAM)
 	if perks.is_empty():
-		pen.text("초록 결정을 모으면 돌진을 강화할 수 있어요", 210, 388, 15, GOLD)
-		pen.text("보스는 하트 2개를 떨어뜨려요", 210, 417, 14, CREAM)
-	icon_button(70, 466, "play", _resume, "계속하기", 280, true)
-	icon_button(70, 528, "home", give_up, "코인 챙겨 나가기", 280)
-	online.draw_switch(157, 590)
-	sound_switches(209, 590)
-	pen.text("획득 %d 코인     보유 %d 코인" % [earned, bank], 210, 662, 16, GOLD)
-	fit(run_line(), 210, 688, 15, 380, CREAM, "center")
-	if pairs_done():
-		fit(pair_line(), 210, 712, 14, 380, GOLD, "center")
-	fit(mission_line(), 210, 736 if pairs_done() else 712, 14, 380, ICE, "center")
+		pen.text("초록 결정을 모으면 돌진이 강해져요", 210, y + 4, 16, GOLD)
+	@warning_ignore("integer_division")
+	y += 50.0 * ((perks.size() - 1) / 6 + 1) if perks.size() else 34.0
+	pen.text("이번 판  +%d 코인" % earned, 210, y + 6, 18, GOLD)
+	icon_button(48, y + 30, "play", _resume, "이어하기", 324, true)
+	icon_button(48, y + 94, "gear", online.open.bind("settings"), "설정", 158)
+	icon_button(214, y + 94, "home", give_up, "나가기", 158)
 	if relic_tip >= 0:
 		_relic_tip_line(relic_tip)
+	# Taps outside the panel go back to the fight; inside it, between the buttons, they do nothing.
+	button(0, 0, W, top, _resume)
+	button(0, top + h, W, H - top - h, _resume)
+	button(0, top, 24, h, _resume)
+	button(396, top, 24, h, _resume)
 
 
 ## The name of the evolution augment k grew into this run, or "".
@@ -3214,6 +3229,8 @@ func evolved_name(k: int) -> String:
 var relic_tip := -1
 var relic_tip_at := -9.0
 const RELIC_TIP_TIME := 4.0
+## Where the relic's name line sits on the pause popup: over the augments, under the relic row.
+var relic_tip_y := 420.0
 
 
 func _relic_tip(i: int) -> void:
@@ -3230,15 +3247,16 @@ func _relic_tip_line(i: int) -> void:
 	pen.save()
 	pen.alpha = clampf(minf(u, (RELIC_TIP_TIME - (ui_time - relic_tip_at)) / .3), 0, 1)
 	pen.translate(0, 6 * (1 - u))
-	panel_box(24, 246, 372, h, 14, "#0d1f23f2", "#ffffff22")
-	relic_badge(i, 50, 246 + h / 2, 12)
+	var top := relic_tip_y
+	panel_box(30, top, 360, h, 14, "#0a1a15f5", "#ffffff30")
+	relic_badge(i, 54, top + h / 2, 12)
 	var name_w := pen.measure(info[0], 16)
-	pen.text(info[0], 72, 264, 16, GOLD, "left")
-	fit(info[1], 72 + name_w + 12, 264, 15, 306 - name_w, WHITE, "left")
+	pen.text(info[0], 76, top + 18, 16, GOLD, "left")
+	fit(info[1], 76 + name_w + 10, top + 18, 16, 300 - name_w, WHITE, "left")
 	if cost:
-		fit(cost, 72, 284, 14, 306, GEAR_RED, "left")
+		fit(cost, 76, top + 38, 16, 300, GEAR_RED, "left")
 	pen.restore()
-	button(24, 246, 372, h, _relic_tip.bind(i))
+	button(30, top, 360, h, _relic_tip.bind(i))
 
 
 ## The finished augment pairs and what they add.

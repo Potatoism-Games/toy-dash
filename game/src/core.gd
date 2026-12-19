@@ -702,6 +702,8 @@ var board_path := "user://board.json"
 # Settings and what the player owns
 var sound := true
 var music := true
+## Phone buzzes, also off while sound is off. Saves made before it had the switch read as on.
+var vibe := true
 ## Aim sensitivity from the settings, an index into SENSE. Saved as "sense"; a save without it gets SENSE_DEFAULT.
 var sense := SENSE_DEFAULT
 ## Easy aim: while aiming, the line leans toward the enemies near it. Saved as "easy", off unless turned on.
@@ -1944,6 +1946,7 @@ func load_save() -> void:
 		hero = 0
 	sound = not is_same(v.get("sound"), false)
 	music = not is_same(v.get("music"), false)
+	vibe = not is_same(v.get("vibe"), false)
 	if (v.get("sense") is float or v.get("sense") is int) and whole(v.sense) < SENSE.size():
 		sense = whole(v.sense)
 	easy = is_same(v.get("easy"), true)
@@ -2163,7 +2166,7 @@ func save() -> void:
 	# Daily runs start part way in, so they do not count here.
 	if not run_kit.has("daily"):
 		hero_best[hero] = maxi(hero_best[hero], 0 if first else room)
-	var data := {"bank": bank, "owned": owned, "hero": hero, "best": best, "high": high, "sound": sound, "music": music}
+	var data := {"bank": bank, "owned": owned, "hero": hero, "best": best, "high": high, "sound": sound, "music": music, "vibe": vibe}
 	if gear_aug >= 0:
 		data.aug = gear_aug
 	data.dia = dia

@@ -448,7 +448,12 @@ func paint() -> void:
 		"profile": profile_ui()
 		"workshop": workshop_ui()
 		"board": board_ui()
-		"pause", "lost": camp_menu()
+		"pause":
+			# The fight stays in view, still, under the popup; its own buttons do not take taps.
+			_fight(guide)
+			buttons = []
+			camp_menu()
+		"lost": camp_menu()
 		_: _fight(guide)
 	touch_art()
 	more_card()
@@ -1837,26 +1842,29 @@ func _hud(route: Array[Seg]) -> void:
 		# A darker step under the bar gives it a little thickness.
 		pen.rect(0, 88, W, 4, "#0a1a15")
 	var wave := room + 1 if rest > 0 else room
+	# Score and coins each sit on a darker pill, so their numbers stand apart from the bar; the wave is in Korean.
 	if first:
-		fit(" ".join(TITLE), 18, 32, 22, 124, WHITE)
+		fit(" ".join(TITLE), 18, 24, 22, 124, WHITE)
 	else:
 		var puff := _hud_puff("score", score)
+		var sw := minf(92.0, pen.measure(commas(score), 21))
+		pen.box(8, 8, sw + 46, 30, 15, "#0a1a15")
 		pen.save()
-		pen.translate(25, 31)
-		pen.scale(.5 * puff, .5 * puff)
+		pen.translate(26, 23)
+		pen.scale(.46 * puff, .46 * puff)
 		icon("score", 0, 0, GOLD)
 		pen.restore()
 		pen.save()
-		pen.translate(41, 32)
+		pen.translate(42, 23.5)
 		pen.scale(puff, puff)
-		fit(commas(score), 0, 0, 22, 92, WHITE)
+		fit(commas(score), 0, 0, 21, 92, WHITE)
 		pen.restore()
-	pen.text("WAVE %02d" % wave, 203, 29, 20, RED if boss_wave(wave) else WHITE)
+	pen.text("웨이브 %d" % wave, 203, 22, 20, RED if boss_wave(wave) else WHITE)
 	for i in 5:
 		if ui_skin == "toy":
 			kit_bar("pip_on" if i <= (wave - 1) % 5 else "pip_off", 161 + i * 16, 42, 15, 9)
 		else:
-			pen.box(162 + i * 16, 45, 13, 5, 2.5, GOLD if i <= (wave - 1) % 5 else "#39534b")
+			pen.box(162 + i * 16, 42, 13, 6, 3, GOLD if i <= (wave - 1) % 5 else "#4a6a5f")
 	# A small coin after the dashes when this stretch ends with the merchant.
 	if merchant_ahead(wave):
 		pen.save()
@@ -1867,16 +1875,17 @@ func _hud(route: Array[Seg]) -> void:
 	chapter_clock(273 if merchant_ahead(wave) else 256, 47.5)
 	var coin := _hud_puff("bank", bank)
 	# Five digits and more get a smaller size so the coins never run into the wave title.
-	var gold_size := minf(18.0, 18.0 * 52.0 / maxf(1.0, pen.measure(commas(bank), 18)))
+	var gold_size := minf(19.0, 19.0 * 52.0 / maxf(1.0, pen.measure(commas(bank), 19)))
 	var gold_w := pen.measure(commas(bank), gold_size)
+	pen.box(344 - gold_w - 34, 8, gold_w + 46, 30, 15, "#0a1a15")
 	pen.save()
-	pen.translate(344, 31)
+	pen.translate(344, 23.5)
 	pen.scale(coin, coin)
 	pen.text(commas(bank), 0, 0, gold_size, GOLD, "right")
 	pen.restore()
 	pen.save()
-	pen.translate(344 - gold_w * coin - 15, 31)
-	pen.scale(.46 * coin, .46 * coin)
+	pen.translate(344 - gold_w * coin - 16, 23)
+	pen.scale(.44 * coin, .44 * coin)
 	icon("gold", 0, 0, GOLD)
 	pen.restore()
 	# Taps only count while the fight runs; menus drawn over it keep the button as a picture.
@@ -1894,15 +1903,16 @@ func _hud(route: Array[Seg]) -> void:
 		var b := kit_part("badge")
 		pen.part(b[0], b[1], 19, 50, 42, 44)
 	else:
-		pen.box(64, 66, 241, 12, 6, "#35544b")
+		pen.box(62, 64, 252, 15, 7.5, "#35544b")
 		if part > 0:
-			pen.box(64, 66, maxf(12, 241 * part), 12, 6, ICE)
-			pen.box(70, 68, maxf(0, 241 * part - 12), 3, 1.5, "#d8fff3")
-		pen.disc(40, 72, 17, ICE)
-		pen.disc(40, 72, 14, "#102620")
-	pen.text("Lv", 40, 65, 9, ICE)
-	pen.text("%d" % (rank + 1), 40, 76, 15, WHITE)
-	pen.text("MAX" if full else "XP  %s / %d" % [num(xp * 4), need() * 4], 401, 72, 14, WHITE, "right")
+			pen.box(62, 64, maxf(15, 252 * part), 15, 7.5, ICE)
+			pen.box(68, 66, maxf(0, 252 * part - 14), 3, 1.5, "#d8fff3")
+		# The level on a filled mint badge, dark figures on it.
+		pen.disc(38, 71.5, 18, ICE)
+	var on_badge := WHITE if ui_skin == "toy" else "#10302a"
+	pen.text("Lv", 38, 64, 10, ICE if ui_skin == "toy" else on_badge)
+	pen.text("%d" % (rank + 1), 38, 76, 16, on_badge if ui_skin != "toy" else WHITE)
+	pen.text("최대" if full else "%s / %d" % [num(xp * 4), need() * 4], 402, 72, 16, CREAM, "right")
 	var chief: Foe = null
 	for e in foes:
 		if leads(e):
