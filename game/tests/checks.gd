@@ -2440,6 +2440,12 @@ func _mastery() -> void:
 	expect("home and shop draw with levels", g.mode == "shop" and g.mastery_next(0) == "다음 Lv 8   다이아 +10" and g.mastery_held(0) == g.MASTERY_SKILL[0][0] + "   코인 +6%")
 	var lv_button: Array = g.buttons.filter(func(b): return b.kind == "buy")
 	expect("the panel has a level-up button", lv_button.size() == 1)
+	var info: Array = g.buttons.filter(func(b): return b.go == Callable(g, "open_hero_info").bind(0))
+	expect("the hero's details sit behind one button", info.size() == 1 and info[0].h >= 44)
+	_tap(g, info[0].x + info[0].w / 2, info[0].y + info[0].h / 2)
+	expect("it opens the detail card over the shop", g.hero_info == 0 and g.buttons.size() == 2)
+	_tap(g, 210, 100)
+	expect("a tap anywhere closes it", g.hero_info == -1 and g.buttons.filter(func(b): return b.kind == "buy").size() == 1)
 	_tap(g, lv_button[0].x + 5, lv_button[0].y + 5)
 	_tap(g, lv_button[0].x + 5, lv_button[0].y + 5)
 	expect("a double tap levels once", g.hero_lv[0] == 8 and g.hero_shards[0] == 1 and g.bank == 410 and g.toast.contains("Lv 8"))
@@ -3613,17 +3619,17 @@ func _polish() -> void:
 	g.demise = {"why": "카드 병정", "t": 0.0}
 	g.run_missions = 1
 	g.evolved = [0]
-	var full: Array = g.result_flow()
-	expect("a full result keeps its places under the tiles", full[0] == 437.0 and full[1] == 549.0 and full[2] == 0.0)
-	g.demise = {}
-	g.run_missions = 0
-	g.evolved = []
-	var plain: Array = g.result_flow()
-	expect("a plain result leaves no gap over the chapter panel", plain[0] == 390.0)
-	expect("and sits in the middle above the retry button", plain[2] > 0 and absf((10 + plain[2]) - (552 - plain[1] - plain[2])) < 1)
 	g.give_up()
 	g.frame(.016)
-	expect("the plain result draws", g.mode == "lost")
+	expect("the full result draws", g.mode == "lost")
+	var more: Array = g.buttons.filter(func(b: Variant) -> bool: return b.go == Callable(g, "open_result_more"))
+	expect("the run's details sit behind one button", more.size() == 1 and more[0].h >= 44 and more[0].y + more[0].h <= 558)
+	g.open_result_more()
+	g.frame(.016)
+	expect("the detail card covers the result", g.result_more and g.buttons.size() == 2)
+	_tap(g, 210, 100)
+	expect("a tap anywhere closes it", not g.result_more)
+	expect("the buttons are back", g.buttons.filter(func(b: Variant) -> bool: return b.go == Callable(g, "again")).size() == 1)
 	drop(g)
 	# The level chest with every augment learnt and an evolution ready.
 	g = _at(5)

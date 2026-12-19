@@ -1041,6 +1041,8 @@ var elites_told: Array = []
 ## The best score before this run, so the result screen can tell a new record.
 var high_before := 0
 var cheered := false
+## The result's card of the run's details (기록 보기) is open.
+var result_more := false
 ## Free redraws of the augment cards left this run.
 var rerolls := 0
 const REROLLS := 1

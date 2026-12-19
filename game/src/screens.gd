@@ -99,28 +99,37 @@ func pill(x: float, y: float, w: float, h: float, label: String, go: Callable, l
 	button(x, y, w, h, go, kind)
 
 
+## The names under the round icon buttons.
+const ICON_NAMES := {"back": "뒤로", "pause": "멈춤", "gear": "설정", "sound": "소리", "music": "음악", "profile": "프로필", "home": "홈", "rank": "랭킹", "retry": "다시"}
+
+
 ## A button with a toy icon. (x, y) is its top-left corner.
 ## No label: a round 48px icon button for navigation and toggles, tapped anywhere in 52x52. on = false dims it and crosses it out. dot marks something waiting inside.
 ## With a label: a bar with the icon left of a short label, 48px tall, or 52px and gold when lit (the screen's main action). w = 0 fits the label.
 func icon_button(x: float, y: float, id: Variant, go: Callable, label := "", w := 0.0, lit := false, on := true, dot := false) -> void:
 	if label == "":
+		# The round icon sits in the top of the square and its name under it, both inside the 52px tap area, so
+		# nothing below the top row moves.
 		var held := down(x - 2, y - 2, 52, 52)
+		var name: String = ICON_NAMES.get(id, "") if id is String else ""
+		var cy := y + 19.0 if name else y + 24.0
+		var r := 19.0 if name else 24.0
 		if ui_skin == "toy":
-			panel_box(x, y, 48, 48, 24, "#ffffff3d" if held else "#0d1f2399", "#ffffff38", 1.5)
+			panel_box(x + 24 - r, cy - r, r * 2, r * 2, r, "#ffffff3d" if held else "#0d1f2399", "#ffffff38", 1.5)
 		else:
-			pen.disc(x + 24, y + 24, 24, "#41675b" if held else "#0d1f23b3")
-			pen.ring(x + 24, y + 24, 23.25, "#ffffff40", 1.5)
+			pen.disc(x + 24, cy, r, "#41675b" if held else "#0d1f23b3")
 		pen.save()
-		pen.translate(x + 24, y + 24)
-		pen.scale(.7, .7)
+		pen.translate(x + 24, cy)
+		pen.scale(r / 24 * .7, r / 24 * .7)
 		pen.alpha = 1.0 if on else .38
 		icon(id, 0, 0, CREAM)
 		pen.restore()
 		if not on:
-			pen.line(x + 13, y + 35, x + 35, y + 13, CREAM, 3)
+			pen.line(x + 24 - r * .46, cy + r * .46, x + 24 + r * .46, cy - r * .46, CREAM, 3)
+		if name:
+			pen.text(name, x + 24, y + 46, 11.5, CREAM if on else "#b9cfc6")
 		if dot:
-			pen.disc(x + 41, y + 7, 7, "#ff6b5e")
-			pen.ring(x + 41, y + 7, 7, "#0b2420", 2)
+			pen.disc(x + 24 + r * .72, cy - r * .72, 6, "#ff6b5e")
 		pen.restore()
 		button(x - 2, y - 2, 52, 52, go)
 		return
@@ -1156,36 +1165,73 @@ func tap_level(who: int) -> void:
 	chime([523, 659, 784, 1046], .07, .045)
 
 
-## The shop's panel under the cards: the chosen hero, its level, skill, boosts held, shard bar, the next gift
-## and the level-up button.
+## The shop's panel under the cards: the chosen hero's grade, name and level, its skill in one line, the shard bar
+## and the level-up button. Everything else is on the detail card (자세히).
 func _mastery_panel(y: float) -> void:
-	var held := mastery_held(hero)
-	var bonus := grade_bonus(hero)
-	# The grade's line is a row of its own; the panel grows up into the space the 에픽 and 전설 pages leave free.
-	var rows := (22 if held else 0) + (22 if bonus else 0)
-	y -= 22 if bonus else 0
 	var lv := mastery_level()
-	var top := lv >= LEVEL_MAX
-	pen.box(17, y, 386, 148 + rows, 14, "#1c3933")
+	pen.box(17, y, 386, 136, 14, "#1c3933")
 	var name: String = CAST[hero][0]
-	pen.text(name, 33, y + 22, 16, ICE, "left")
-	mastery_badge(33 + pen.measure(name, 16) + 10, y + 22, lv, 13)
-	skill_line(hero, 33, y + 48, 16, 354)
-	fit(CAST[hero][3], 33, y + 72, 14, 354, "#b0d4c4")
-	var by := y + 90
-	if bonus:
-		fit(bonus, 33, by + 6, 15, 354, Capsule.GRADE_INK[Capsule.grade_of_hero(hero)])
-		by += 22
-	if held:
-		fit(held, 33, by + 6, 15, 354, GOLD)
-		by += 22
-	if top:
-		mastery_bar(33, by, 354, 10, 1.0)
-		fit(mastery_next(hero), 33, by + 32, 15, 354, ICE)
+	cap_icon("rank_%d" % (Capsule.grade_of_hero(hero) + 1), 42, y + 24, 20)
+	fit(name, 58, y + 24, 17, 190, ICE, "left")
+	mastery_badge(58 + minf(190, pen.measure(name, 17)) + 10, y + 24, lv, 13)
+	var held := down(307, y + 2, 88, 44)
+	pen.box(313, y + 8, 76, 32, 12, "#3d6759" if held else "#294940")
+	pen.text("자세히", 351, y + 24, 14, WHITE)
+	pen.restore()
+	button(307, y + 2, 88, 44, open_hero_info.bind(hero))
+	skill_line(hero, 33, y + 58, 16, 354)
+	var by := y + 104
+	if lv >= LEVEL_MAX:
+		mastery_bar(33, by - 5, 250, 10, 1.0)
+		pen.text("최고 Lv", 387, by + 1, 15, ICE, "right")
 		return
-	shard_meter(hero, 33, by + 5, 244, false)
-	fit(mastery_next(hero), 33, by + 34, 15, 244, CREAM)
-	_level_button(hero, 289, by - 6, 98, 46)
+	shard_meter(hero, 33, by, 244, false)
+	_level_button(hero, 289, by - 23, 98, 46)
+
+
+## The hero whose detail card is open over the shop, or -1.
+var hero_info := -1
+
+
+func open_hero_info(who: int) -> void:
+	hero_info = who
+	sample("bookFlip1", .11, 1.3)
+
+
+func close_hero_info() -> void:
+	hero_info = -1
+
+
+## The detail card: what the panel and the cards leave out. A tap anywhere closes it.
+func _hero_info_card() -> void:
+	var i := hero_info
+	buttons = []
+	button(0, 0, W, H, close_hero_info)
+	pen.rect(0, 0, W, H, "#0a1415dc")
+	pen.box(29, 150, 362, 500, 18, "#1d3d35")
+	var g := Capsule.grade_of_hero(i)
+	pen.text(CAST[i][0], 210, 194, 28, WHITE)
+	var tag := "%s 영웅" % Capsule.GRADES[g]
+	var tw := pen.measure(tag, 15)
+	cap_icon("rank_%d" % (g + 1), 210 - tw / 2 - 4, 226, 18)
+	pen.text(tag, 210 - tw / 2 + 8, 227, 15, Capsule.GRADE_INK[g], "left")
+	pen.save()
+	pen.translate(210, 312)
+	pen.scale(1.4, 1.4)
+	pedestal(CAST[i][1], 0, 0, true)
+	pen.restore()
+	skill_line(i, 210, 380, 16, 330, "center")
+	fit(CAST[i][3], 210, 406, 14, 330, "#b0d4c4", "center")
+	var stats := "돌진 %d회     충전 %s초" % [BASE_SLOTS[i], num(snappedf(base_delay(i), .01))]
+	if hero_best[i]:
+		stats += "     최고 웨이브 %d" % hero_best[i]
+	fit(stats, 210, 440, 15, 330, WHITE, "center")
+	var y := 472.0
+	for line: Array in [[grade_bonus(i), Capsule.GRADE_INK[g]], [mastery_held(i), GOLD], [mastery_next(i), CREAM]]:
+		if line[0]:
+			fit(line[0], 210, y, 15, 330, line[1], "center")
+			y += 28
+	pill(110, 580, 200, 52, "닫기", close_hero_info, false)
 
 
 ## The result's shard row: the level badge, the bar filling with this run's shards and how many it was.
@@ -1231,6 +1277,7 @@ func open_shop() -> void:
 	sample("bookFlip1", .15)
 	shop_grade = Capsule.grade_of_hero(hero)
 	shop_from = mode
+	hero_info = -1
 	buying = -1
 	trail_buying = -1
 	toast = ""
@@ -1339,7 +1386,7 @@ func _cancel_buy() -> void:
 
 func shop_ui() -> void:
 	room_back("shop")
-	pen.text("탐험대 상점", 26, 83, 34, WHITE, "left")
+	pen.text("탐험대 상점", 26, 89, 31, WHITE, "left")
 	back_button(close_shop)
 	coin_text(74, 39)
 	_board_tab(22, "캐릭터", shop_tab == 0, _shop_show.bind(0), 117, 80)
@@ -1369,11 +1416,8 @@ func shop_ui() -> void:
 			# A dot once its shards and the coins pay for the next level; the counts are in the panel below.
 			if can_level(i):
 				new_dot(x + 181, y + 9)
-		fit(CAST[i][0], x + 88, y + 19, 19, 94, WHITE)
-		pen.text("돌진 %d회" % BASE_SLOTS[i], x + 88, y + 39, 14, "#d0e3d8", "left")
-		if hero_best[i]:
-			pen.text("W%d" % hero_best[i], x + 178, y + 39, 14, GOLD, "right")
-		pen.text("충전 %s초" % num(snappedf(base_delay(i), .01)), x + 88, y + 56, 14, "#d0e3d8", "left")
+		# Only the name over the chip; dashes, charge and best wave are on the hero's detail card.
+		fit(CAST[i][0], x + 132, y + 36, 19, 94, WHITE, "center")
 		# What a tap does, as a chip: chosen, choose, the price, or the capsule that gives it.
 		var chip := "선택 중" if on else "선택" if have else "%d 코인" % CAST[i][2]
 		var fill: Variant = ICE if on else "#41675b" if have else "#ffcb70"
@@ -1391,8 +1435,11 @@ func shop_ui() -> void:
 		button(x, y, 189, HERO_CARD_H, select.bind(i), "hero", i)
 	# The chosen hero's skill stays on screen under the cards, with its real numbers.
 	pen.text(toast, 210, 619, 15, GOLD)
-	_mastery_panel(630)
+	_mastery_panel(640)
 	not_stored(812, 13)
+	if hero_info >= 0:
+		_hero_info_card()
+		return
 	if buying < 0:
 		return
 	buttons = []
@@ -1420,6 +1467,7 @@ func shop_ui() -> void:
 
 func _shop_show(tab: int) -> void:
 	shop_tab = tab
+	hero_info = -1
 	buying = -1
 	trail_buying = -1
 	toast = ""
@@ -2047,49 +2095,7 @@ func capsule_ui() -> void:
 	back_button(close_capsule)
 	icon_button(276, 15, "odds", _capsule_panel.bind("odds"), "확률 정보", 130)
 	machine_sprite(0)
-	# The shop floor is pale and a toy sits in its corner: the odds stand on a dark panel of their own.
-	pen.box(12, 494, W - 24, 154, 16, "#0e2622e6")
-	# Every hero in the capsule with its own chance, a lock on those not met yet, then each grade's chance.
-	# Two rows: the 레어 heroes, then the 에픽 and 전설 ones.
-	var rows := [[], []]
-	for i in Capsule.POOL.size():
-		if Capsule.POOL[i][0] == "hero":
-			rows[0 if Capsule.POOL[i][3] == 0 else 1].append(i)
-	for r in 2:
-		var row: Array = rows[r]
-		for k in row.size():
-			var i: int = row[k]
-			var o: Array = Capsule.POOL[i]
-			var h: int = o[1]
-			var x := 210.0 + (k - (row.size() - 1) / 2.0) * 47
-			var y := 520.0 + r * 46
-			pen.save()
-			pen.translate(x, y)
-			pen.scale(.5, .5)
-			pedestal(CAST[h][1], 0, 0, false)
-			pen.restore()
-			if not owned.has(h):
-				cap_icon("lock", x + 13, y + 4, 13)
-			pen.text("%s%%" % num(Capsule.percent(i)), x, y + 24, 12, Capsule.GRADE_INK[o[3]])
-	var tags := []
-	var gw := -22.0
-	for g in Capsule.GRADES.size():
-		tags.append("%s %s%%" % [Capsule.GRADES[g], num(Capsule.grade_percent(g))])
-		gw += 44 + pen.measure(tags[g], 14)
-	var gx := 210 - gw / 2
-	for g in Capsule.GRADES.size():
-		var t: String = tags[g]
-		cap_icon("rank_%d" % (g + 1), gx + 9, 609, 18)
-		pen.text(t, gx + 22, 610, 14, Capsule.GRADE_INK[g], "left")
-		gx += 22 + pen.measure(t, 14) + 22
-	var t1 := "에픽 확정까지 %d번" % (Capsule.PITY - pity)
-	var t2 := "전설 확정까지 %d번" % (Capsule.PITY_LEGEND - legend_pity)
-	var pw := 26 + pen.measure(t1, 14) + 24 + pen.measure(t2, 14)
-	var px := 210 - pw / 2
-	cap_icon("pity", px + 10, 634, 20)
-	cap_vfx("pity_tick", -1, px + 10, 634, ui_time - pity_tick_at, 1.0)
-	pen.text(t1, px + 26, 635, 14, CREAM, "left")
-	pen.text(t2, px + 50 + pen.measure(t1, 14), 635, 14, GOLD, "left")
+	# Only the machine and the buttons: every chance and the pity count are behind 확률 정보.
 	_draw_pill(24, 650, 180, 64, "1번 뽑기", Capsule.COST_ONE, 1)
 	_draw_pill(216, 650, 180, 64, "10번 뽑기", Capsule.COST_TEN, 10)
 	if toast:
@@ -2137,7 +2143,15 @@ func _odds_panel() -> void:
 	fit("그때 전설 영웅 각 %s%%" % num(Capsule.percent(legend, false, true)), 210, 644, 14, 350, WHITE, "center")
 	pen.text("처음 나온 영웅은 바로 함께해요. 다시 나오면 조각", 210, 668, 14, CREAM)
 	pen.text("Lv %d 영웅은 조각 1개당 %d 코인" % [LEVEL_MAX, SHARD_COIN], 210, 690, 14, GOLD)
-	pen.text("에픽은 하트 +%d, 전설은 하트 +%d. 충전과 스킬도 빨라요" % [GRADE_HEARTS[1], GRADE_HEARTS[2]], 210, 712, 14, ICE)
+	# This player's own pity count.
+	var t1 := "에픽 확정까지 %d번" % (Capsule.PITY - pity)
+	var t2 := "전설 확정까지 %d번" % (Capsule.PITY_LEGEND - legend_pity)
+	var pw := 26 + pen.measure(t1, 14) + 24 + pen.measure(t2, 14)
+	var px := 210 - pw / 2
+	cap_icon("pity", px + 10, 711, 20)
+	cap_vfx("pity_tick", -1, px + 10, 711, ui_time - pity_tick_at, 1.0)
+	pen.text(t1, px + 26, 712, 14, CREAM, "left")
+	pen.text(t2, px + 50 + pen.measure(t1, 14), 712, 14, GOLD, "left")
 	pill(110, 724, 200, 52, "닫기", _capsule_panel.bind(""), false)
 
 
@@ -3281,26 +3295,7 @@ func _confetti() -> void:
 		pen.restore()
 
 
-## The result's column from the score down flows: a line that is not there leaves no gap. A short column sits lower,
-## in the middle of the room between the hero and the retry button. Gives [the last line before the chapter panel,
-## the column's bottom, how far it all moves down]; with every line there nothing moves.
-func result_flow() -> Array:
-	var today: Dictionary = run_kit.get("daily", {})
-	var busy: bool = demise.size() > 0 or today.size() > 0
-	var c := 390.0 + (22.0 if result_bits().size() else 0.0) + (26.0 if busy else 0.0) + ((21.0 if busy else 26.0) if run_missions else 0.0)
-	var end := c + 9
-	if not today.size():
-		end = c + 18 + 60
-	# The mastery row of a finished run sits under the chapter panel.
-	var row := end + 8
-	if run_mastery.size():
-		end = row + MASTERY_ROW
-	if evolved.size() or relics.size() or run_twists().size():
-		end += (22.0 if not today.size() else 17.0) + 12
-	return [c, end, maxf(0, (290 - (end - 272)) / 2 - 10), row]
-
-
-## The run's rarer counts for the line under the result tiles. Empty when there are none.
+## The run's rarer counts for the detail card. Empty when there are none.
 func result_bits() -> Array:
 	var bits := []
 	if run_elites:
@@ -3318,89 +3313,127 @@ func result_bits() -> Array:
 	return bits
 
 
+func open_result_more() -> void:
+	result_more = true
+	sample("bookFlip1", .11, 1.3)
+
+
+func close_result_more() -> void:
+	result_more = false
+
+
+## The run's end: the score, its rank, the coins and the shard bar, then the buttons. The counts, the cause, the
+## chapter, relics and evolutions are one tap away (기록 보기).
 func _result() -> void:
 	var today: Dictionary = run_kit.get("daily", {})
-	var seen := run_twists()
-	var kept := evolved.size() > 0 or relics.size() > 0 or seen.size() > 0
-	var flow := result_flow()
-	var c: float = flow[0]
-	var end: float = flow[1]
-	var dy: float = flow[2]
 	if new_record():
 		_confetti()
-		pen.box(148, 236 + dy, 124, 30, 15, "#ffcb70")
-		pen.text("최고 기록!", 210, 251 + dy, 16, "#26221c")
+		pen.box(148, 236, 124, 30, 15, "#ffcb70")
+		pen.text("최고 기록!", 210, 251, 16, "#26221c")
 		if not cheered:
 			cheered = true
 			chime([523, 659, 784, 1046, 1318], .08, .05)
-	pen.text("%d 점" % score, 210, 294 + dy, 41, GOLD)
+	pen.text("%d 점" % score, 210, 294, 41, GOLD)
 	var at := board_place()
 	var line := "오늘 최고 %s점" % commas(maxi(score, daily_best)) if today.size() else "최고 %d점     최고 웨이브 %d" % [maxi(score, high), best]
 	if at.size():
 		line = "%d위%s     " % [at.rank, " 신기록" if at.record else ""] + line
-	pen.text(line, 210, 332 + dy, 16, CREAM)
-	# The run's main numbers in one row of tiles: the number big, its name small under it.
-	var tiles := [["처치", commas(kills)], ["돌진", commas(swipes)], ["최고 콤보", str(record)], ["전투", "%.1f초" % run_time], ["획득 코인", "+" + commas(earned)]]
-	panel_box(19, 344 + dy, 382, 50, 14, "#0d1f23a6", "#ffffff22", 1)
-	for i in tiles.size():
-		var tx := 19 + 382 * (i + .5) / tiles.size()
-		fit(tiles[i][1], tx, 362 + dy, 20, 70, GOLD if i == tiles.size() - 1 else WHITE, "center")
-		pen.text(tiles[i][0], tx, 382 + dy, 13, "#b9cfc6")
-	# The rarer counts, only when there are any, in one quieter line.
-	var bits := result_bits()
-	if bits.size():
-		fit("     ".join(bits), 210, 412 + dy, 15, 380, ICE, "center")
-	var said := 390.0 + (22.0 if bits.size() else 0.0) + 26
-	if today.size() and not demise.size():
-		pen.text("오늘의 도전  %s" % ("성공" if room >= today.goal else "웨이브 %d까지" % today.goal), 210, said + dy, 16, GOLD)
-	if demise.size():
-		pen.text("%s에 쓰러졌어요" % demise.why, 210, said + dy, 16, RED)
-	if run_missions:
-		pen.text("오늘의 임무 %d개 완료  +%d 코인" % [run_missions, run_missions * MISSION_GOLD], 210, c + dy, 15, GOLD)
-	if not today.size():
-		_chapter_result(c + 18 + dy)
+	fit(line, 210, 332, 16, 380, CREAM, "center")
+	var gain := "+" + commas(earned)
+	var gw := pen.measure(gain, 26) + 34
+	pen.save()
+	pen.translate(210 - gw / 2 + 13, 375)
+	pen.scale(.5, .5)
+	icon("gold", 0, 0, GOLD)
+	pen.restore()
+	pen.text(gain, 210 - gw / 2 + 34, 376, 26, GOLD, "left")
+	var y := 406.0
+	if today.size():
+		pen.text("오늘의 도전  %s" % ("성공" if room >= today.goal else "웨이브 %d까지" % today.goal), 210, y + 4, 16, GOLD)
+		y += 26
 	if run_mastery.size():
-		_mastery_result(flow[3] + dy)
-	# A long column pushes the buttons below down a little.
-	var low := clampf(end + dy - 554, 0, 48)
-	# Evolutions, this run's relics and its chapter twists share one line: the evolution names, or else 유물 (or the
-	# twist names when there is nothing else), then the relic icons, then the twist icons.
-	if kept:
-		var ty := end - 12 + dy
-		var label := "진화  " + "   ".join(evolved.map(func(i: int) -> String: return EVOLVE[i][2])) if evolved.size() else "유물" if relics.size() else "  ".join(seen.map(func(i: int) -> String: return TWISTS[i][1]))
-		# A long run packs its badges closer and smaller.
-		var step := minf(22.0, 300.0 / maxf(1, relics.size() + seen.size()))
-		var r := minf(10.0, step / 2 - .5)
-		var trove := step * (relics.size() + seen.size()) + (8.0 if relics.size() else 0.0) + (8.0 if seen.size() else 0.0)
-		# Names that would shrink past reading are counted instead.
-		if evolved.size() and pen.measure(label, 15) * .8 > 380 - trove:
-			label = "진화 %d" % evolved.size()
-		var tw := minf(pen.measure(label, 15), 380 - trove)
-		var x0 := 210 - (tw + trove) / 2
-		fit(label, x0 + tw / 2, ty, 15, tw, "#ffb35c" if evolved.size() else TIERS[4] if relics.size() else ICE, "center")
-		for i in relics.size():
-			relic_badge(relics[i], x0 + tw + 19 + i * step, ty, r)
-		var tx := x0 + tw + 19 + relics.size() * step + (8.0 if relics.size() else 0.0)
-		for i in seen.size():
-			twist_badge(seen[i], tx + i * step, ty, r)
-	icon_button(70, 558 + low, "retry", again, "한 번 더", 280, true)
+		_mastery_result(y)
+		y += MASTERY_ROW
+	pill(130, y + 10, 160, 44, "기록 보기", open_result_more, false)
+	icon_button(70, 558, "retry", again, "한 번 더", 280, true)
 	# With coins for a workshop talent, a way there sits beside home and ranking.
 	var shop := talent_ready()
-	icon_button(90 if shop else 152, 622 + low, "home", go_home)
-	icon_button(150 if shop else 220, 622 + low, "rank", open_board)
+	icon_button(90 if shop else 152, 622, "home", go_home)
+	icon_button(150 if shop else 220, 622, "rank", open_board)
 	if shop:
-		icon_button(210, 622 + low, 5, open_workshop, "공방", 120)
-		pen.disc(322, 626 + low, 7, "#ff6b5e")
-		pen.ring(322, 626 + low, 7, "#0b2420", 2)
+		icon_button(210, 622, 5, open_workshop, "공방", 120)
+		pen.disc(322, 626, 7, "#ff6b5e")
+	pen.text(feat_line(), 210, 688, 15, ICE if feats_ready() else CREAM)
+	if result_more:
+		_result_card()
+
+
+## The run's details over the result: its counts, the cause, today's missions, the chapter, relics and evolutions,
+## the next rank and the purse. A tap anywhere closes it.
+func _result_card() -> void:
+	var today: Dictionary = run_kit.get("daily", {})
+	buttons = []
+	button(0, 0, W, H, close_result_more)
+	pen.rect(0, 0, W, H, "#0a1415dc")
+	pen.box(17, 150, 386, 520, 18, "#1d3d35")
+	pen.text("이번 판 기록", 210, 186, 24, WHITE)
+	var tiles := [["처치", commas(kills)], ["돌진", commas(swipes)], ["최고 콤보", str(record)], ["전투", "%.1f초" % run_time], ["획득 코인", "+" + commas(earned)]]
+	panel_box(29, 210, 362, 50, 14, "#0d1f23a6", "#ffffff22", 1)
+	for i in tiles.size():
+		var tx := 29 + 362 * (i + .5) / tiles.size()
+		fit(tiles[i][1], tx, 228, 20, 66, GOLD if i == tiles.size() - 1 else WHITE, "center")
+		pen.text(tiles[i][0], tx, 248, 13, "#b9cfc6")
+	var y := 288.0
+	var bits := result_bits()
+	if bits.size():
+		fit("     ".join(bits), 210, y, 15, 350, ICE, "center")
+		y += 28
+	if demise.size():
+		pen.text("%s에 쓰러졌어요" % demise.why, 210, y, 16, RED)
+		y += 28
+	if run_missions:
+		pen.text("오늘의 임무 %d개 완료  +%d 코인" % [run_missions, run_missions * MISSION_GOLD], 210, y, 15, GOLD)
+		y += 28
+	if not today.size():
+		_chapter_result(y - 8)
+		y += 70
+	var seen := run_twists()
+	if evolved.size() or relics.size() or seen.size():
+		_kept_line(y + 4)
+		y += 34
+	var at := board_place()
 	if at.size():
 		var tip := ""
 		if at.next.size():
 			tip = "%d위 %s까지 %d점" % [at.rank - 1, at.next.name, at.next.score - score + 1]
 		elif board_list(board_run.daily).size() > 1:
 			tip = "지금 1위예요. 자리를 지켜 보세요"
-		fit(tip, 210, 712 + low, 18, 330, ICE, "center")
-	pen.text(feat_line(), 210, 688 + low, 15, ICE if feats_ready() else CREAM)
-	pen.text("보유 %d 코인     다이아 %d" % [bank, dia], 210, 738 + low, 18, GOLD)
+		fit(tip, 210, y, 16, 340, ICE, "center")
+		y += 28
+	pen.text("보유 %d 코인     다이아 %d" % [bank, dia], 210, y, 16, GOLD)
+	pill(110, 600, 200, 52, "닫기", close_result_more, false)
+
+
+## Evolutions, this run's relics and its chapter twists share one line: the evolution names, or else 유물 (or the
+## twist names when there is nothing else), then the relic icons, then the twist icons.
+func _kept_line(ty: float) -> void:
+	var seen := run_twists()
+	var label := "진화  " + "   ".join(evolved.map(func(i: int) -> String: return EVOLVE[i][2])) if evolved.size() else "유물" if relics.size() else "  ".join(seen.map(func(i: int) -> String: return TWISTS[i][1]))
+	# A long run packs its badges closer and smaller.
+	var step := minf(22.0, 300.0 / maxf(1, relics.size() + seen.size()))
+	var r := minf(10.0, step / 2 - .5)
+	var trove := step * (relics.size() + seen.size()) + (8.0 if relics.size() else 0.0) + (8.0 if seen.size() else 0.0)
+	# Names that would shrink past reading are counted instead.
+	if evolved.size() and pen.measure(label, 15) * .8 > 350 - trove:
+		label = "진화 %d" % evolved.size()
+	var tw := minf(pen.measure(label, 15), 350 - trove)
+	var x0 := 210 - (tw + trove) / 2
+	fit(label, x0 + tw / 2, ty, 15, tw, "#ffb35c" if evolved.size() else TIERS[4] if relics.size() else ICE, "center")
+	for i in relics.size():
+		relic_badge(relics[i], x0 + tw + 19 + i * step, ty, r)
+	var tx := x0 + tw + 19 + relics.size() * step + (8.0 if relics.size() else 0.0)
+	for i in seen.size():
+		twist_badge(seen[i], tx + i * step, ty, r)
 
 
 # Drawn over a frozen fight

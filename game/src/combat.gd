@@ -76,6 +76,7 @@ func start(kit := {}) -> void:
 	high_before = high
 	best_before = best
 	cheered = false
+	result_more = false
 	combo_sum = {}
 	crowns = []
 	sum_best = 0
@@ -724,8 +725,7 @@ func _shell_block() -> bool:
 	shell_left -= 1
 	inv = .85
 	hp_time = 2
-	act("ring", p.x, p.y, {"col": SKILL_INK[10], "r": 58.0})
-	act("ring", p.x, p.y, {"col": "#fffbe6", "r": 38.0, "delay": .05})
+	act("shell_bits", p.x, p.y, {"r": 58.0})
 	act("dust", p.x, p.y)
 	note("등껍질이 막았어요", SKILL_INK[10])
 	beep(240, 120, .12, .05)
@@ -3665,7 +3665,7 @@ func throw(e: Foe, from: Pt, d: float, wait: float) -> void:
 func _stopped(o: Shot) -> bool:
 	if shell_t > 0 and span(o, p) < SHELL_R:
 		o.dead = true
-		act("ring", o.x, o.y, {"col": SKILL_INK[10], "r": 16.0})
+		act("shell_bits", o.x, o.y, {"r": 16.0})
 		beep(620, 300, .04, .02)
 		return true
 	for b in piles:
@@ -3990,8 +3990,6 @@ func _snow() -> void:
 ## The turtle's shell: for SHELL_TIME it stops every enemy shot that comes close, then bursts.
 func _shell() -> void:
 	shell_t = SHELL_TIME
-	act("ring", p.x, p.y, {"col": SKILL_INK[10], "r": SHELL_R})
-	act("ring", p.x, p.y, {"col": "#fffbe6", "r": SHELL_R * .7, "delay": .05})
 	beep(300, 600, .2, .05)
 	_skill_thud(.8)
 
@@ -4126,8 +4124,7 @@ func _skill_step(dt: float) -> void:
 				beep(260, 120, .08, .04)
 				_skill_thud(.4)
 			"shell":
-				act("ring", b.x, b.y, {"col": SKILL_INK[10], "r": b.r})
-				act("ring", b.x, b.y, {"col": "#fffbe6", "r": b.r * .65, "delay": .06})
+				act("shell_bits", b.x, b.y, {"r": b.r})
 				act("dust", b.x, b.y)
 				beep(200, 70, .25, .07)
 				_skill_thud(1.4)

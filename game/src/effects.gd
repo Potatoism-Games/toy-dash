@@ -8,7 +8,7 @@ const BUMPS := {
 	"shield": {"life": .24, "cols": ["#f4fbff", "#b4d6ee", "#6f9cc4"], "chips": 4, "spread": 2.2, "reach": 26.0, "flat": .32},
 	"kill": {"life": .36, "cols": ["#fffbe8", "#ffcf62", "#f58a34"], "chips": 11, "spread": 4.4, "reach": 46.0, "flat": .31}}
 const SQUASH_TIME := .15
-const ACT_LIFE := {"aug": .5, "level": .6, "muzzle": .2, "ring": .3, "slash": .24, "blast": .55, "splash": .5, "warpOut": .32, "warpIn": .5, "dust": .36, "cut": .2, "heart": .75, "cards": .75, "spit_land": .42}
+const ACT_LIFE := {"aug": .5, "level": .6, "muzzle": .2, "ring": .3, "slash": .24, "blast": .55, "splash": .5, "warpOut": .32, "warpIn": .5, "dust": .36, "cut": .2, "heart": .75, "cards": .75, "spit_land": .42, "shell_bits": .55}
 const DEATH_HOLD := .6
 const DEATH_LAND := 1.02
 
@@ -56,6 +56,36 @@ func chips(x: float, y: float, r: float, col: Variant, t: float, seed: float) ->
 		pen.rotate(a + t * 4 * (1 if i % 2 else -1))
 		pen.rect(-s, -s + s * .5, 2 * s, 2 * s, top.darkened(.3))
 		pen.rect(-s, -s, 2 * s, 2 * s, top)
+		pen.restore()
+
+
+## A flat hexagon, one plate of the turtle's shell.
+func hex(x: float, y: float, s: float, turn: float, col: Variant, squash := 1.0) -> void:
+	var pts := PackedVector2Array()
+	for i in 6:
+		var a := turn + i * TAU / 6
+		pts.append(Vector2(x + cos(a) * s, y + sin(a) * s * squash))
+	pen.convex(pts, col)
+
+
+## The turtle's shell bursting: its plates fly out, turning, and fall. No ring.
+func shell_bits(x: float, y: float, r: float, t: float, seed: float) -> void:
+	var n := clampi(int(r / 12), 5, 10)
+	var out := 1 - (1 - t) ** 3
+	var s := (5.0 + minf(5, r / 24)) * (1 - t * .5)
+	var ink := Color(SKILL_INK[10])
+	for i in n:
+		var a := (i + spot(seed + i) * .6) * TAU / n
+		var d := r * (.2 + .8 * out) * (.75 + .25 * spot(seed * 3 + i))
+		var lift := 22 * sin(t * PI) * (.5 + .5 * spot(seed + i * 7)) - 18 * t * t
+		var cx := x + cos(a) * d
+		var cy := y + sin(a) * d * .8 - lift
+		var turn := a + t * 5 * (1 if i % 2 else -1)
+		pen.save()
+		pen.alpha *= minf(1, (1 - t) * 3)
+		hex(cx, cy + s * .35, s, turn, ink.darkened(.35), .75)
+		hex(cx, cy, s, turn, ink if i % 3 else ink.lightened(.35), .75)
+		hex(cx - s * .2, cy - s * .2, s * .38, turn, Color(1, 1, 1, .45), .75)
 		pen.restore()
 
 
@@ -573,6 +603,8 @@ func act_art() -> void:
 			"ring":
 				# Called ring for the old circle; it is a burst of chips now.
 				chips(x, y, o.r, col, t, o.seed)
+			"shell_bits":
+				shell_bits(x, y, o.r, t, o.seed)
 			"slash":
 				# The toy swing is drawn for a reach of 20.
 				vfx("slash", x, y, o.age, o.a, o.r / 20.0)
@@ -1076,6 +1108,19 @@ func _bit(kind: String, x: float, y: float, s: float, ink: String, i: int) -> vo
 			block(x, y, s * 2, ink, dark)
 
 
+## A small carrot: an orange point down and two green leaves, tipped by turn.
+func _carrot(x: float, y: float, s: float, turn: float) -> void:
+	pen.save()
+	pen.translate(x, y)
+	pen.rotate(turn)
+	pen.convex(PackedVector2Array([Vector2(-s * .75, -s * .55), Vector2(s * .75, -s * .55), Vector2(s * .12, s * 1.5), Vector2(-s * .12, s * 1.5)]), "#d9772a")
+	pen.convex(PackedVector2Array([Vector2(-s * .75, -s * .7), Vector2(s * .7, -s * .7), Vector2(s * .1, s * 1.2), Vector2(-s * .2, s * 1.2)]), "#ff9a3c")
+	pen.oval(-s * .3, -s * .2, s * .18, s * .4, "#ffd29a")
+	pen.oval(-s * .3, -s * 1.15, s * .22, s * .55, "#4fb85a")
+	pen.oval(s * .3, -s * 1.15, s * .22, s * .55, "#6fd46a")
+	pen.restore()
+
+
 ## The burst of a cast without its sheet, age seconds after the hit, from the hero's feet at x, y.
 func _cast_bits(id: String, age: float, x: float, y: float, flip: bool, k: float) -> void:
 	var o: Array = CAST_BITS[id]
@@ -1127,6 +1172,11 @@ func hero_cast_art(flip: bool) -> void:
 					_bit("drop", bx, by, 4.2 * k, SKILL_INK[0], 0)
 				else:
 					vfx("bomb", bx, by, time, 0, .42 * k)
+	if armed and not dash and hero == 9:
+		# Two little carrots hopping beside the bunny while its next dash is armed, like the duck's drops.
+		for side in [-1, 1]:
+			var hop := absf(sin(time * 6 + side * .8)) * 6 * k
+			_carrot(x + side * 22 * k, y - 18 * k - hop, 6.5 * k, side * .35)
 	if hero == 0 and fly_armed:
 		var age := time - fly_from
 		var o: Array = SKILL_ART["drop_duck"]
@@ -1235,17 +1285,41 @@ func _draw_new_skills() -> void:
 	if hp <= 0:
 		return
 	if shell_t > 0:
-		pen.alpha = dim * minf(1, shell_t * 2)
-		pen.ring(p.x, p.y, SHELL_R, Color(SKILL_INK[10], .2))
-		pen.ring(p.x, p.y, SHELL_R + sin(ui_time * 6) * 2, SKILL_INK[10], 4)
+		# A see-through shell over the hero: a soft green body and seven hex plates, no outline. It pops up when cast
+		# and shivers in its last second before it bursts into plates (shell_bits).
+		var grow := clampf((SHELL_TIME - shell_t) / .25, 0, 1)
+		grow = grow * grow * (3 - 2 * grow)
+		var end := clampf(1 - shell_t / 1.2, 0, 1)
+		var r := SHELL_R * (.6 + .4 * grow) * (1 + .025 * sin(ui_time * 5))
+		var c := Color(SKILL_INK[10])
+		var cy := p.y - 8
+		pen.alpha = dim * minf(1, shell_t * 2) * (1 - .35 * end * (.5 + .5 * sin(ui_time * 30)))
+		pen.glow(p.x, cy, r * 1.3, Color("#f2fff6", .55))
+		var plates := [Vector2(0, -.08)]
 		for j in 6:
-			var a := j * TAU / 6 + ui_time * .8
-			pen.ring(p.x + cos(a) * SHELL_R * .62, p.y + sin(a) * SHELL_R * .62, 10, "#e8ffe0aa", 2.5)
-		if shell_t < 1.2:
-			pen.ring(p.x, p.y, SHELL_BURST_R, Color(SKILL_INK[10], .5), 2, 1 - shell_t / 1.2)
+			var a := j * TAU / 6 + PI / 6
+			plates.append(Vector2(cos(a) * .55, sin(a) * .55 * .8 - .08))
+		for j in plates.size():
+			var v: Vector2 = plates[j]
+			var shake := Vector2(sin(ui_time * 37 + j * 2.3), cos(ui_time * 41 + j * 1.7)) * 2.5 * end
+			var q := Vector2(p.x, cy) + v * r + shake
+			var s := r * (.3 if j == 0 else .27)
+			hex(q.x, q.y + s * .1, s, 0, Color("#3f9a6c", .42), .8)
+			hex(q.x, q.y - s * .04, s * .86, 0, Color(c.lightened(.35), .5), .8)
+			hex(q.x - s * .12, q.y - s * .2, s * .4, 0, Color(1, 1, 1, .35), .8)
+		# The light on its top, off to one side like on the toys.
+		pen.oval(p.x - r * .32, cy - r * .5, r * .2, r * .09, Color(1, 1, 1, .4))
 	if ride_t > 0:
 		pen.alpha = dim * minf(1, ride_t * 3)
-		pen.ring(p.x, p.y, RIDE_R, Color(SKILL_INK[13], .45), 3)
+		var back := -signf(RIDE_TURN)
+		for k in RIDE_PONIES:
+			# A short dotted trail of hoof prints behind each pony instead of the old circle.
+			for j in range(1, 5):
+				var a := time * RIDE_TURN + k * TAU / RIDE_PONIES + back * j * .2
+				pen.save()
+				pen.alpha *= .8 * (1 - j / 5.0)
+				pen.oval(p.x + cos(a) * RIDE_R, p.y + sin(a) * RIDE_R + 12, 3.6, 2.0, "#b98a3c")
+				pen.restore()
 		for k in RIDE_PONIES:
 			var q := ride_spot(k)
 			var bob := sin(time * 9 + k * 2.1) * 4
