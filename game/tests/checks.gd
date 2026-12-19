@@ -707,6 +707,7 @@ func _ready() -> void:
 	_balance_pass()
 	_stamps()
 	_ladders()
+	_sound_cues()
 	clear()
 	print("failed ", failed)
 	get_tree().quit(failed)
@@ -5042,6 +5043,12 @@ func _stamps() -> void:
 	g.day_now = func() -> int: return day + 6
 	dia = g.dia
 	coins = g.bank
+	var week := [0, 0]
+	for gift in g.STAMP_GIFTS:
+		week[0] += gift[0]
+		week[1] += gift[1]
+	expect("stamps: day 7 is 50 diamonds, a week 65 diamonds and 450 coins", g.STAMP_GIFTS[6] == [50, 0] and week == [65, 450])
+	expect("stamps: the painted card is in the build", g.stamp_art() != null and g.stamp_art().get_size() == Vector2(558, 798))
 	expect("stamps: day 7 pays the big gift", g.stamp() and g.dia == dia + g.STAMP_GIFTS[6][0] and g.bank == coins + g.STAMP_GIFTS[6][1])
 	expect("stamps: the full board stays up the day it filled", g.stamp_board() == [0, 7] and g.stamp_week() == 1)
 	g.day_now = func() -> int: return day + 7
@@ -5086,22 +5093,52 @@ func _stamps() -> void:
 	var r: Array = g.stamp_rect(g.stamp_board()[1])
 	var small: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.h < 44 or b.w < 44)
 	expect("stamps: every tap on the board is 44px or more", small.is_empty() and g.buttons.size() >= 4)
+	expect("stamps: the popup holds only its own taps and the outside catcher", g.buttons[-1].w == g.W and g.buttons[-1].h == g.H and g.buttons.size() == 5)
 	var n: int = g.stamp_count
+	_tap(g, 210, 716)
+	_tap(g, 210, 20)
+	expect("stamps: outside the popup does nothing before today is stamped, the lobby under it neither", g.mode == "stamps" and g.stamp_count == n and g.stamp_due())
 	_tap(g, r[0] + 20, r[1] + 20)
 	_tap(g, r[0] + 20, r[1] + 20)
 	g.frame(.016)
-	_tap(g, 210, 640)
 	expect("stamps: a tap on today's box stamps once", g.stamp_count == n + 1 and not g.stamp_due())
 	for t in 10:
 		g.frame(.05)
-	expect("stamps: the board draws with the stamp down", g.mode == "stamps")
+	expect("stamps: a double tap on today's box keeps the board up to show the stamp", g.mode == "stamps")
+	_tap(g, 210, 300)
+	expect("stamps: a tap on the card itself never closes it", g.mode == "stamps")
+	_wait(g, 4)
+	_tap(g, 210, 760)
+	expect("stamps: once stamped, a tap outside closes it", g.mode == "home")
+	g.open_stamps()
+	g.frame(.016)
+	var x: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 52 and b.y < g.STAMP_PANEL.position.y + 60)
+	_tap(g, x[0].x + 26, x[0].y + 26)
+	expect("stamps: the X closes it", x.size() == 1 and g.mode == "home")
 	# The home button and its dot.
 	g.day_now = func() -> int: return day + 4
 	g.go_home()
 	g.frame(.016)
-	var at: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.x == 12 and b.y == 76 and b.w == 52)
-	expect("stamps: the lobby has the board's button", at.size() == 1)
-	_tap(g, 38, 100)
+	var at: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.x == 6 and b.y == g.TAB_TOP and b.w == 64)
+	expect("stamps: the board's tile tops the lobby's left column", at.size() == 1)
+	var row: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.y < 20 and b.h <= 52)
+	row.sort_custom(func(a: Core.Hit, b: Core.Hit) -> bool: return a.x < b.x)
+	var apart := row.size() == 4
+	for k in range(1, row.size()):
+		apart = apart and row[k].x >= row[k - 1].x + row[k - 1].w
+	expect("stamps: the top row holds 프로필, 설정, 소리, 음악 side by side", apart)
+	g.bank = 98765
+	g.dia = 12345
+	expect("stamps: 5-digit coins and diamonds end before 설정", 74 + 26 + g.pen.measure("98765", 18) < row[1].x and 74 + 26 + g.pen.measure("12345", 18) < row[1].x)
+	# Two columns of four 64px tiles down the sides, clear of the hero's tap, the title, the chapter line and 탐험 시작.
+	var tiles: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 64 and b.h == 64)
+	var hero_tap: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 250 and b.h == 250)
+	var start: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 320 and b.h == 52)
+	var clear_of := tiles.size() == 8 and hero_tap.size() == 1 and start.size() == 1
+	for t in tiles:
+		clear_of = clear_of and (t.x + t.w <= hero_tap[0].x or t.x >= hero_tap[0].x + hero_tap[0].w) and t.y >= 300 and t.y + t.h <= 666 and (t.x == 6 or t.x == 350)
+	expect("stamps: eight tiles in two side columns, none over the hero, the chapter line or the start", clear_of and start[0].y >= 666 + 44)
+	_tap(g, 38, g.TAB_TOP + 32)
 	expect("stamps: it opens the board", g.mode == "stamps")
 	drop(g)
 	clear()
@@ -5396,3 +5433,154 @@ func _ladder_shape(g: Node2D) -> bool:
 		if not ids.has(old):
 			return false
 	return true
+
+
+## A silent stand-in for a recorded file, long enough to still sound while the next copies start.
+func _quiet_wav(seconds := 2.0) -> AudioStreamWAV:
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = 24000
+	var bytes := PackedByteArray()
+	bytes.resize(int(seconds * 24000) * 2)
+	w.data = bytes
+	return w
+
+
+## Recorded sounds from the sound brief: today's sound until a file is there, then the file, in turns of its
+## variants, a few copies at most, and never a roll taken from the fight or from the global random source.
+func _sound_cues() -> void:
+	var g := fresh()
+	g.sound = true
+	g.audible = true
+	var rolls := [0]
+	g.rnd = func() -> float:
+		rolls[0] += 1
+		return .5
+	seed(4242)
+	var want := randf()
+	seed(4242)
+	expect("sound: a file is named by its cue, a variant by its number", g.cue_name("hit_wall.wav") == "hit_wall"
+		and g.cue_name("hit_wall_2.wav.import") == "hit_wall" and g.cue_name("ui_tap.mp3") == "ui_tap"
+		and g.cue_name("hit_wall_b.wav") == "" and g.cue_name("music_main.ogg") == "" and g.cue_name("hit_wall.txt") == "")
+	# A typo in a name would fall back for ever without a sound, so every name the code asks for must be listed.
+	var names := RegEx.create_from_string("\"([a-z]+_[a-z_]+)\"")
+	var asks := RegEx.create_from_string("\\b(has_)?cue\\(|return \"|SAMPLE_CUES :=")
+	var unknown: Array = []
+	var asked := 0
+	for file in DirAccess.get_files_at("res://src"):
+		if not file.ends_with(".gd"):
+			continue
+		for line in FileAccess.get_file_as_string("res://src/" + file).split("\n"):
+			if not asks.search(line) or line.contains("func ") or line.contains("return \"") and file != "sound.gd":
+				continue
+			for m in names.search_all(line):
+				var name := m.get_string(1)
+				if name.begins_with("bgm_") or name in ["ui_time"]:
+					continue
+				asked += 1
+				if not g.SFX.has(name):
+					unknown.append(file + " " + name)
+	expect("sound: every name the code asks for is in the table %s" % [unknown], unknown.is_empty() and asked > 80
+		and g.CAST.size() == 15 and g.FIELD_TUNES.size() == g.FIELDS.size())
+	# The made files: every tune has its file and the effects load with their variants.
+	var tune_files: Array = g.TUNES.filter(func(t: String) -> bool: return g.tune_file(t) != "")
+	expect("sound: the made files are found (%d tunes, %d effects)" % [tune_files.size(), g.cues.size()],
+		tune_files.size() == g.TUNES.size() and g.cues.size() >= 60 and g.cues.get("hit_wall", []).size() == 3)
+	# No files: each call plays what it played before.
+	g.cues = {}
+	g.tune_wait = {}
+	for t in g.TUNES:
+		g.lanes.erase(t)
+	g.fired = {}
+	g.now = 10.0
+	var played0: int = g.cues_played
+	g.enemy(1, 120, 300, 5)
+	var foe: Object = g.foes[-1]
+	g.bump_sound("wall", 1, 210)
+	g.cast_sound(foe)
+	g.sample("bookFlip1", .15)
+	g.strike(210, 1)
+	expect("sound: with no files the old samples play", g.fired.has("bump") and g.fired.has("windup")
+		and g.fired.has("bookFlip1") and g.fired.has("impact") and g.cues_played == played0)
+	expect("sound: and cue() says so", not g.cue("hit_wall") and not g.cue("skill_robot"))
+	g.mode = "home"
+	var tunes := [g.tune_for()]
+	g.mode = "play"
+	g.boss = false
+	tunes.append(g.tune_for())
+	g.boss = true
+	tunes.append(g.tune_for())
+	g.mode = "lost"
+	tunes.append(g.tune_for())
+	g.mode = "capsule"
+	g.boss = false
+	tunes.append(g.tune_for())
+	expect("sound: with no new music today's tunes play, the result stays quiet", tunes == ["main", "battle", "boss", "", "battle"])
+	# Three takes of the wall bounce.
+	for i in 3:
+		g.add_cue("hit_wall", _quiet_wav())
+	g.fired = {}
+	g.now = 20.0
+	g.bump_sound("wall", 1, 210)
+	expect("sound: once the file is there it plays instead", g.cues_played == played0 + 1 and not g.fired.has("bump")
+		and g.last_cue[0] == "hit_wall")
+	expect("sound: at a little random pitch", absf(g.last_cue[2] - 1.0) <= g.SFX.hit_wall[1] + .0001)
+	var seen := {}
+	var last := -1
+	var twice := false
+	for i in 90:
+		var k: int = g.cue_pick("hit_wall")
+		twice = twice or k == last
+		last = k
+		g.cue_last["hit_wall"] = k
+		seen[k] = true
+	expect("sound: variants take turns, never the same one twice running", seen.size() == 3 and not twice)
+	g.add_cue("ui_page", _quiet_wav())
+	g.fired = {}
+	g.sample("bookFlip1", .15)
+	expect("sound: a plain page turn uses its file too", g.last_cue[0] == "ui_page" and not g.fired.has("bookFlip1"))
+	var at: int = g.cues_played
+	g.cue("hit_wall")
+	expect("sound: a second copy right away is skipped", g.cues_played == at)
+	# hit_wall sounds at most three at once: a fourth start, well apart in time, is dropped while they ring.
+	g.cue_live = {}
+	for i in 4:
+		g.now += .1
+		g.cue("hit_wall")
+	var live: Array = g.cue_live.get("hit_wall", [])
+	expect("sound: copies of one sound are capped", live.size() == g.SFX.hit_wall[2] and g.cues_played == at + g.SFX.hit_wall[2])
+	g.sound = false
+	at = g.cues_played
+	g.now += 1
+	g.cue("hit_wall")
+	expect("sound: nothing plays with sound off", g.cues_played == at)
+	g.sound = true
+	# The toy box names its attack before it turns to the next move.
+	foe.type = 4
+	foe.bomb = true
+	expect("sound: each enemy attack has its own name", g.attack_cue(foe) == "boss_bomb" and g.SFX.has(g.attack_cue(foe)))
+	foe.type = 14
+	expect("sound: the tin can throws its lid", g.attack_cue(foe) == "foe_lid")
+	# New music: the arena's tune, the forest for an arena still without one, the boss as before.
+	g.add_tune("bgm_forest", _quiet_wav(.5))
+	g.mode = "play"
+	g.field = 0
+	var forest: String = g.tune_for()
+	g.field = 1
+	var desert: String = g.tune_for()
+	g.boss = true
+	var big: String = g.tune_for()
+	g.boss = false
+	g.mode = "lost"
+	var result: String = g.tune_for()
+	g.add_tune("bgm_result", _quiet_wav(.5))
+	expect("sound: new tunes play where they are, fall back where not", forest == "bgm_forest" and desert == "bgm_forest"
+		and big == "boss" and result == "" and g.tune_for() == "bgm_result")
+	expect("sound: a recorded tune loops", (g.lanes.bgm_forest.player.stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD)
+	g.music = true
+	g.last_music = ""
+	g.soundtrack()
+	expect("sound: the result tune plays once it is there", g.lane == "bgm_result")
+	expect("sound: no roll from the fight's random source", rolls[0] == 0)
+	expect("sound: nor from the global one", randf() == want)
+	drop(g)

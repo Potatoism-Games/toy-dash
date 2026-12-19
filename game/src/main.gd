@@ -53,13 +53,19 @@ func _fetch_more_art(tries := 0) -> void:
 		more_arrived()
 		_fetch_pack("heroes.pck", 0, func() -> void:
 			pack_arrived()
-			_fetch_pack("show.pck", 0, func() -> void: pass, func() -> void: pass),
+			# Last the new music (sound.gd TUNES). Without sound.pck today's three tunes simply stay.
+			_fetch_pack("show.pck", 0, func() -> void: _fetch_sound(), func() -> void: _fetch_sound()),
 			func() -> void: more_failed = true),
 		func() -> void:
 			if tries < 5:
 				get_tree().create_timer(2.0 + tries * 2).timeout.connect(_fetch_more_art.bind(tries + 1))
 			else:
 				more_failed = true)
+
+
+## Asked once, never again: a build without sound.pck plays the tunes in its first download.
+func _fetch_sound() -> void:
+	_fetch_pack("sound.pck", 3, scan_tunes, func() -> void: pass)
 
 
 ## Downloads pack name next to the page and mounts it, then calls done, or failed.
@@ -78,7 +84,7 @@ func _fetch_pack(name: String, tries: int, done: Callable, failed: Callable) -> 
 	fetch.accept_gzip = false
 	add_child(fetch)
 	# The progress bar follows the downloads a run can wait for.
-	if name != "show.pck":
+	if name == "more.pck" or name == "heroes.pck":
 		more_get = fetch
 	fetch.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 		if more_get == fetch:

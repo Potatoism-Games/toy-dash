@@ -262,7 +262,7 @@ func next_wave() -> void:
 		spawn_left -= 2
 		summon()
 	elif boss:
-		sample("creature_roar_01", .17)
+		if not cue("boss_intro"): sample("creature_roar_01", .17)
 		_lord()
 		if room >= 10:
 			summon(3)
@@ -591,7 +591,7 @@ func rest_now() -> void:
 	rest = REST_TIME
 	mode = "rest"
 	warm_big(room + 1)
-	beep(500, 1400, .45)
+	if not cue("ui_wave"): beep(500, 1400, .45)
 	if record_wave(room + 1):
 		chime([784, 988, 1175, 1568], .07, .045)
 	# The arena moves first in full view, then the wave banner dims it.
@@ -821,10 +821,10 @@ func mission(kind: String, n: int, top := false) -> void:
 				dia += MISSION_DIA
 				run_dia += MISSION_DIA
 				note("오늘의 임무 모두 완료  +%d 코인" % (MISSION_GOLD + MISSION_ALL), GOLD, "%s %d  다이아 +%d" % [m[1], m[2], MISSION_DIA], 2.0)
-				chime([523, 659, 784, 1046, 1318], .07, .05)
+				if not cue("ui_mission"): chime([523, 659, 784, 1046, 1318], .07, .05)
 			else:
 				note("오늘의 임무 완료  +%d 코인" % MISSION_GOLD, GOLD, "%s %d" % [m[1], m[2]], 1.6)
-				chime([659, 784, 1046], .06, .04)
+				if not cue("ui_mission"): chime([659, 784, 1046], .06, .04)
 
 
 func pay(n: float) -> void:
@@ -1006,7 +1006,7 @@ func collect(a: Pt = null, d := 0.0) -> void:
 			hp_time = 2
 			note("체력 +%d" % amount, "#ff96ab")
 			impact(o.x, o.y, 2, "#ff647e")
-			beep(550, 1100, .22)
+			if not cue("pickup_heart"): beep(550, 1100, .22)
 		elif magnet:
 			left.append(o)
 		else:
@@ -1046,7 +1046,7 @@ func collect(a: Pt = null, d := 0.0) -> void:
 	xp += n * (1 + TALENT_XP * talent("xp")) * (1 + BOON_XP_MORE if boon() == BOON_XP else 1.0) * (2.0 if relic(RELIC_LOW) and hp < cap else 1.0) * (1 + tre_value(Treasure.MAGNET) / 100)
 	streak = (streak + 1) % 8 if time - last_chirp < .28 else 0
 	last_chirp = time
-	sample("item_gem_01", .076, 1.06 + .085 * streak, .035, "pickup")
+	if not cue("pickup_gem", 0, 1.06 + .085 * streak): sample("item_gem_01", .076, 1.06 + .085 * streak, .035, "pickup")
 	if n >= 1 or streak == 4:
 		pluck(1175, .11, .016, "sine", .036, 1568)
 	while xp >= need() and (pool_now().size() or evolve_ready().size()):
@@ -1080,7 +1080,7 @@ func reroll() -> void:
 	roll_rares()
 	buttons = []
 	reveal = ui_time
-	sample("reveal", .6, 1.15)
+	if not cue("ui_cards"): sample("reveal", .6, 1.15)
 
 
 func choose(chained := false) -> void:
@@ -1118,7 +1118,7 @@ func choose(chained := false) -> void:
 	mode = "pick"
 	reveal = ui_time
 	if not chained:
-		sample("reveal", .6)
+		if not cue("ui_cards"): sample("reveal", .6)
 
 
 ## Which of the cards on offer come up rare: two levels in one pick. The two guided picks never do.
@@ -1144,7 +1144,7 @@ func offer_boons() -> void:
 	back = mode
 	mode = "pick"
 	reveal = ui_time
-	sample("reveal", .6)
+	if not cue("ui_cards"): sample("reveal", .6)
 
 
 func take_boon(k: int) -> void:
@@ -1198,7 +1198,7 @@ func open_chest() -> void:
 	back = mode
 	mode = "pick"
 	reveal = ui_time
-	sample("reveal", .6, .9)
+	if not cue("ui_chest"): sample("reveal", .6, .9)
 
 
 func merchant_line() -> String:
@@ -1355,7 +1355,7 @@ func open_relics() -> void:
 	back = mode
 	mode = "pick"
 	reveal = ui_time
-	sample("reveal", .6, .8)
+	if not cue("ui_cards"): sample("reveal", .6, .8)
 
 
 func take_relic(i: int) -> void:
@@ -1498,7 +1498,7 @@ func hurt(moving: bool, why := "알 수 없는 공격", src: Pt = null, poison :
 		msg = {}
 		save()
 		pending_tone = {}
-		sample("death", .6)
+		if not cue("hero_down"): sample("death", .6)
 
 
 func revive_cost() -> int:
@@ -1559,7 +1559,7 @@ func revive(free := false) -> void:
 	mode = "play"
 	impact(p.x, p.y, 5, GOLD)
 	save()
-	sample("revive", .6)
+	if not cue("hero_revive"): sample("revive", .6)
 
 
 func give_up() -> void:
@@ -1984,14 +1984,14 @@ func _melee_step(e: Foe, moving: bool) -> void:
 	e.pop = .2
 	e.struck = time
 	act("slash", e.x, e.y, {"a": e.angle, "r": far, "col": "#ff7a5c"})
-	sample("metal_01" if e.type == 6 else "blade_01", .09, .85)
+	if not cue("foe_claw" if e.type == 6 else "foe_swing", (e.x - 210) / 600): sample("metal_01" if e.type == 6 else "blade_01", .09, .85)
 	# The drum monkey's cymbals send a ring out along the ground. Dash through it or stay out of reach.
 	if e.type == 3:
 		var q := Timed.new(e.x, e.y)
 		q.t = far
 		quakes.append(q)
 		shake = maxf(shake, 4)
-		sample("thud3", .16, .9)
+		if not cue("foe_cymbal", (e.x - 210) / 600): sample("thud3", .16, .9)
 	e.swing = false
 	e.t = maxf(1.6, e.cd)
 
@@ -2002,7 +2002,7 @@ func _enrage(e: Foe) -> void:
 	rage_at = ui_time
 	e.slam_wait = 2.2
 	note("태엽 왕이 화났다!", RED)
-	sample("creature_roar_01", .2, .8)
+	if not cue("boss_rage"): sample("creature_roar_01", .2, .8)
 	shake = maxf(shake, 10)
 	for i in 2:
 		if portals.size() + foes.size() < 7:
@@ -2015,7 +2015,7 @@ func _enrage_big(e: Foe) -> void:
 	e.rage = true
 	rage_at = ui_time
 	note(("카드 킹이" if e.type == 9 else "큰 꼬마 기차가") + " 화났다!", RED)
-	sample("creature_roar_01", .16, 1.1)
+	if not cue("boss_rage"): sample("creature_roar_01", .16, 1.1)
 	shake = maxf(shake, 8)
 	# A card king that leads a boss wave calls two card soldiers to its side.
 	if e.lord and e.type == 9:
@@ -2061,7 +2061,7 @@ func _enrage_box(e: Foe) -> void:
 	e.rage = true
 	rage_at = ui_time
 	note("장난감 상자가 화났다!", RED)
-	sample("creature_roar_01", .2, .9)
+	if not cue("boss_rage"): sample("creature_roar_01", .2, .9)
 	shake = maxf(shake, 10)
 	var crowd := portals.size() + foes.filter(func(o: Foe) -> bool: return o.h > 0).size()
 	for side in [-1, 1]:
@@ -2087,8 +2087,9 @@ func _step_slam(e: Foe, dt: float, moving: bool) -> void:
 		e.pop = .2
 		e.struck = time
 		shake = maxf(shake, 9)
-		sample("thud3", .3, .7)
-		sample("metal_01", .14, .6)
+		if not cue("boss_slam"):
+			sample("thud3", .3, .7)
+			sample("metal_01", .14, .6)
 		# A warp that started meanwhile goes first.
 		if not e.leap and not e.warp:
 			e.dazed = SLAM_DAZE
@@ -2328,7 +2329,7 @@ func _special_step(e: Foe, dt: float, moving: bool) -> void:
 			else:
 				_shot(e, e.angle, 305, e)
 			_release(e)
-			beep(310, 160, .07, .016)
+			if not cue("boss_spread" if e.mini else "foe_rapid", (e.x - 210) / 600): beep(310, 160, .07, .016)
 			e.rounds -= 1
 			e.t = .115 if e.rounds else e.cd
 		return
@@ -2360,6 +2361,8 @@ func _special_step(e: Foe, dt: float, moving: bool) -> void:
 	e.aim = null
 	e.t = e.cd
 	_release(e, k == 5 or k == 7 or k == 8 or k == 4 and (e.bomb or e.plan == "ring"))
+	# Named before the toy box turns to its next move.
+	var said := attack_cue(e)
 	if k >= 10 and k < 14:
 		_shot(e, e.angle, 157, e)
 	if k == 14:
@@ -2410,7 +2413,7 @@ func _special_step(e: Foe, dt: float, moving: bool) -> void:
 			_shot(e, e.angle, 305, e)
 			e.rounds = 4
 			e.t = .115
-	beep(230, 100, .14, .025)
+	if not cue(said, (e.x - 210) / 600): beep(230, 100, .14, .025)
 
 
 ## The next move in a boss's turn. The last one of the list only comes once it is angry.
@@ -2441,7 +2444,7 @@ func _train_rest(e: Foe) -> void:
 	e.dazed = 1.5
 	e.t += e.dazed
 	shake = 6
-	sample("metal_01", .16, .72)
+	if not cue("boss_bonk"): sample("metal_01", .16, .72)
 	if not e.mini:
 		return
 	e.second = false
@@ -2452,7 +2455,7 @@ func _train_rest(e: Foe) -> void:
 		var q := Timed.new(e.x, e.y)
 		q.why = "큰 꼬마 기차의 증기"
 		quakes.append(q)
-		sample("spell_02", .14, .6)
+		if not cue("boss_steam"): sample("spell_02", .14, .6)
 
 
 ## The next leg of a track run turns a quarter towards the player, or the other way when a wall is too close.
@@ -2548,7 +2551,7 @@ func _enrage_form(e: Foe) -> void:
 	var name := foe_name(e)
 	var last := name.unicode_at(name.length() - 1) - 0xAC00
 	note(name + ("이" if last >= 0 and last < 11172 and last % 28 else "가") + " 화났다!", RED)
-	sample("creature_roar_01", .18, 1.0)
+	if not cue("boss_rage"): sample("creature_roar_01", .18, 1.0)
 	shake = maxf(shake, 8)
 	if e.lord:
 		for i in 2:
@@ -2726,7 +2729,7 @@ func _form_act(e: Foe, at: Aim, moving: bool) -> void:
 			for j in n:
 				var lid := _shot(e, e.angle + (j - (n - 1) / 2.0) * .38, LID_SPEED, e)
 				lid.back = LID_REACH
-			sample("metal_01", .12, 1.2)
+			if not cue("boss_lids"): sample("metal_01", .12, 1.2)
 		"puff", "burst":
 			_form_puff(e, moving, 0.0)
 			if e.plan == "burst":
@@ -2734,7 +2737,7 @@ func _form_act(e: Foe, at: Aim, moving: bool) -> void:
 				e.t = .55
 		_:
 			# Floor marks go off by themselves (lullaby, puddle, flood).
-			sample("spell_02", .1, 1.1)
+			if not cue("boss_puff"): sample("spell_02", .1, 1.1)
 	if at and e.plan in ["lullaby", "puddle", "flood"]:
 		act("ring", e.x, e.y, {"r": e.r + 22, "col": FORMS[e.form][3]})
 
@@ -2763,7 +2766,7 @@ func _form_round(e: Foe, moving: bool) -> void:
 				_shot(e, e.angle + PI / 2 * j + turn, 165, e)
 				if e.plan == "duet":
 					_shot(e, e.angle + PI / 4 + PI / 2 * j - turn, 165, e)
-			beep(520 + 40 * (6 - k), 90, .06, .012)
+			if not cue("boss_spiral", 0, 1 + .06 * (6 - k)): beep(520 + 40 * (6 - k), 90, .06, .012)
 			e.t = .2
 		"chomp":
 			# A second bite: a new lane at the player, then the run. With no clear lane there is no second bite.
@@ -2806,7 +2809,7 @@ func _form_leg(e: Foe) -> void:
 	e.rush.left = far
 	if e.form != "crab":
 		e.angle = atan2(e.rush.dy, e.rush.dx)
-	sample("metal_01", .13, .7)
+	if not cue("boss_run"): sample("metal_01", .13, .7)
 
 
 ## A run along a lane. It ends at the lane's end or where something stops it; a bounce goes on along the next.
@@ -2834,7 +2837,7 @@ func _form_run(e: Foe, dt: float, moving: bool) -> void:
 		e.marks.pop_front()
 	if e.marks.size():
 		shake = maxf(shake, 4)
-		sample("thud3", .14, 1.1)
+		if not cue("boss_run"): sample("thud3", .14, 1.1)
 		_form_leg(e)
 		return
 	if e.plan == "chomp" and e.rounds > 0:
@@ -2847,7 +2850,7 @@ func _form_run(e: Foe, dt: float, moving: bool) -> void:
 		e.dazed = FORM_DAZE
 		e.t += e.dazed
 		shake = maxf(shake, 7)
-		sample("metal_01", .16, .72)
+		if not cue("boss_bonk"): sample("metal_01", .16, .72)
 		impact(e.x, e.y, 1, FORMS[e.form][3])
 
 
@@ -2855,7 +2858,7 @@ func _form_run(e: Foe, dt: float, moving: bool) -> void:
 func _form_ring(e: Foe, n: int, turn: float, speed: float) -> void:
 	for j in n:
 		_shot(e, e.angle + turn + TAU * j / n, speed, e)
-	beep(300, 150, .1, .015)
+	if not cue("boss_ring"): beep(300, 150, .1, .015)
 
 
 ## A ring along the ground from where it stands, like the drum monkey's but from a boss.
@@ -2866,7 +2869,7 @@ func _form_quake(e: Foe) -> void:
 	e.pop = .2
 	e.struck = time
 	shake = maxf(shake, 6)
-	sample("thud3", .22, .7)
+	if not cue("boss_quake"): sample("thud3", .22, .7)
 
 
 ## The crab's claws close over the fan in front of it.
@@ -2877,7 +2880,7 @@ func _form_pinch(e: Foe, moving: bool) -> void:
 	act("slash", e.x, e.y, {"a": e.angle, "r": PINCH_R, "col": "#ff7a5c"})
 	e.pop = .2
 	e.struck = time
-	sample("metal_01", .12, .8)
+	if not cue("boss_pinch"): sample("metal_01", .12, .8)
 
 
 ## The puffer swells out to PUFF_R, then fires spikes all round.
@@ -2944,7 +2947,7 @@ func _step_traps(dt: float, moving: bool) -> void:
 			foes[-1].enter = .22
 	if boom:
 		shake = maxf(shake, 5)
-		sample("thud3", .18, .85)
+		if not cue("foe_trap"): sample("thud3", .18, .85)
 	traps = traps.filter(func(o: Trap) -> bool: return o.t > 0)
 	for o in tracks:
 		o.t -= dt
@@ -2980,7 +2983,7 @@ func _king_charge(e: Foe, dt: float, moving: bool) -> bool:
 		e.rush = null
 		e.struck = time - .2
 		shake = maxf(shake, 7)
-		sample("thud3", .22, .75)
+		if not cue("boss_charge"): sample("thud3", .22, .75)
 		if room >= KING_RING_FROM:
 			var q := Timed.new(e.x, e.y)
 			q.why = "태엽 왕의 충격파"
@@ -3033,7 +3036,7 @@ func _king_charge(e: Foe, dt: float, moving: bool) -> bool:
 	e.angle = atan2(e.rush.dy, e.rush.dx)
 	e.turning = false
 	_release(e, true)
-	sample("metal_01", .14, .6)
+	if not cue("boss_bonk"): sample("metal_01", .14, .6)
 	return true
 
 
@@ -3153,7 +3156,7 @@ func _step_barrier(dt: float) -> void:
 		keep_all()
 		barrier.up = true
 		barrier.t = 3
-		sample("thud3", .21, .65)
+		if not cue("field_barrier"): sample("thud3", .21, .65)
 		return
 	var owner: Foe = null
 	for e in foes:
@@ -3601,7 +3604,7 @@ func _step_foe(e: Foe, dt: float, moving: bool) -> void:
 	if e.guard:
 		_king_next(e)
 	_release(e)
-	beep(260, 145, .16, .017)
+	if not cue("boss_volley" if e.guard else "foe_card", (e.x - 210) / 600): beep(260, 145, .16, .017)
 
 
 func _step_shots(dt: float, moving: bool) -> void:
@@ -3735,7 +3738,7 @@ func skill_gain(n: float) -> void:
 	gauge = minf(skill_need(), gauge + n)
 	if gauge >= skill_need():
 		skill_lit = ui_time
-		chime([784, 1175], .05, .035)
+		if not cue("skill_ready"): chime([784, 1175], .05, .035)
 
 
 ## The skill button. Only while a wave is on and the hero stands still.
@@ -3747,7 +3750,7 @@ func use_skill() -> void:
 	life_skills += 1
 	skill_lit = ui_time
 	haptic(30)
-	pluck(660, .12, .05, "triangle", 0, 990)
+	if not cue("skill_button"): pluck(660, .12, .05, "triangle", 0, 990)
 	match hero:
 		0:
 			armed = true
@@ -3769,7 +3772,7 @@ func use_skill() -> void:
 			_jet()
 		6:
 			_salvo()
-			beep(300, 900, .2, .05)
+			if not cue("skill_soldier"): beep(300, 900, .2, .05)
 		7:
 			_rain()
 		8:
@@ -3832,7 +3835,7 @@ func _splash(at: Pt) -> void:
 			throw(e, at, 40, 0)
 	act("splash", at.x, at.y)
 	act("ring", at.x, at.y, {"col": SKILL_INK[0], "r": SPLASH_R})
-	beep(900, 300, .14, .04)
+	if not cue("skill_duck"): beep(900, 300, .14, .04)
 	_skill_thud(1)
 
 
@@ -3844,7 +3847,7 @@ func _hug() -> void:
 		if e.h > 0 and d < HUG_R + e.r and d > HUG_STOP:
 			throw(e, at, -(d - HUG_STOP), .4)
 	_bomb("slam", at.x, at.y, HUG_WAIT, HUG_SLAM_R, HUG_HIT)
-	beep(220, 520, .3, .05)
+	if not cue("skill_bear"): beep(220, 520, .3, .05)
 
 
 ## The golem's lightning runs from the hero through the nearest foes in turn.
@@ -3866,7 +3869,7 @@ func _chain() -> void:
 		harm(best, CHAIN_HIT, from)
 		from = Pt.new(best.x, best.y)
 		reach = CHAIN_HOP
-	beep(1400, 200, .25, .05)
+	if not cue("skill_robot"): beep(1400, 200, .25, .05)
 	_skill_thud(1)
 
 
@@ -3882,7 +3885,7 @@ func _quake() -> void:
 	act("dust", at.x + 30, at.y)
 	act("dust", at.x, at.y + 10)
 	_bomb("quake", at.x, at.y, .45, QUAKE_R, 0)
-	beep(90, 36, .4, .09)
+	if not cue("skill_dino"): beep(90, 36, .4, .09)
 	_skill_thud(2.2)
 
 
@@ -3914,7 +3917,7 @@ func _jet() -> void:
 		var d := 30.0 + i * (JET_LONG - 30) / 7.0
 		act("splash", at.x + dx * d, at.y + dy * d, {"delay": i * .025})
 	jet = {"a": a, "x": at.x, "y": at.y, "t": time}
-	beep(500, 160, .35, .05)
+	if not cue("skill_elephant"): beep(500, 160, .35, .05)
 	_skill_thud(1.2)
 
 
@@ -3932,7 +3935,7 @@ func _rain() -> void:
 	piles.append(pile)
 	if piles.size() > PILE_MAX:
 		piles.pop_front()
-	beep(160, 80, .3, .06)
+	if not cue("skill_truck"): beep(160, 80, .3, .06)
 
 
 ## Frozen in place for t seconds: no steps and no attack. A boss or a big foe only puts its attack off by half that.
@@ -3968,7 +3971,7 @@ func _ink(e: Foe) -> void:
 			o.t += INK_WAIT
 	act("ring", at.x, at.y, {"col": SKILL_INK[12], "r": ink_r()})
 	act("splash", at.x, at.y)
-	beep(260, 90, .14, .04)
+	if not cue("hero_ink"): beep(260, 90, .14, .04)
 
 
 ## The bunny kicks the closest foe (two at mastery 10) where it lands.
@@ -3982,7 +3985,7 @@ func _kick() -> void:
 		throw(o, p, 30, 0)
 		act("ring", o.x, o.y, {"col": SKILL_INK[9], "r": o.r * 1.8})
 	act("dust", p.x, p.y)
-	beep(380, 160, .1, .04)
+	if not cue("hero_kick"): beep(380, 160, .1, .04)
 
 
 ## The penguin's blizzard: the close foes are hurt and frozen.
@@ -3998,14 +4001,14 @@ func _snow() -> void:
 	for k in 6:
 		var a := k * TAU / 6
 		act("splash", at.x + cos(a) * SNOW_R * .6, at.y + sin(a) * SNOW_R * .6, {"delay": k * .03})
-	beep(1200, 500, .3, .04)
+	if not cue("skill_penguin"): beep(1200, 500, .3, .04)
 	_skill_thud(1.2)
 
 
 ## The turtle's shell: for SHELL_TIME it stops every enemy shot that comes close, then bursts.
 func _shell() -> void:
 	shell_t = SHELL_TIME
-	beep(300, 600, .2, .05)
+	if not cue("skill_turtle"): beep(300, 600, .2, .05)
 	_skill_thud(.8)
 
 
@@ -4033,7 +4036,7 @@ func _fan() -> void:
 	for i in 4:
 		var d := 50.0 + i * 45
 		act("ring", at.x + cos(a) * d, at.y + sin(a) * d, {"col": SKILL_INK[11], "r": 26.0 + i * 8, "delay": i * .04})
-	beep(180, 90, .2, .06)
+	if not cue("skill_kangaroo"): beep(180, 90, .2, .06)
 	_skill_thud(1.6)
 
 
@@ -4046,7 +4049,7 @@ func _ink_cannon() -> void:
 		o.power = INK_SHOT_HIT
 	act("splash", p.x, p.y)
 	act("ring", p.x, p.y, {"col": SKILL_INK[12], "r": 70.0})
-	beep(220, 120, .2, .05)
+	if not cue("skill_octopus"): beep(220, 120, .2, .05)
 	_skill_thud(.8)
 
 
@@ -4055,7 +4058,7 @@ func _ink_cannon() -> void:
 func _ride() -> void:
 	ride_t = RIDE_TIME
 	ride_next = {}
-	beep(523, 784, .25, .04)
+	if not cue("skill_horse"): beep(523, 784, .25, .04)
 
 
 func _ride_step(dt: float) -> void:
@@ -4069,7 +4072,7 @@ func _ride_step(dt: float) -> void:
 				ride_next[e] = time + RIDE_GAP
 				harm(e, RIDE_HIT, q)
 				act("ring", e.x, e.y, {"col": SKILL_INK[13], "r": e.r * 1.6})
-				beep(880, 660, .05, .025)
+				if not cue("skill_horse_hit"): beep(880, 660, .05, .025)
 
 
 ## The nesting doll sends its three smaller dolls at the toughest foes.
@@ -4082,7 +4085,7 @@ func _dolls() -> void:
 		bombs[-1].to = Pt.new(p.x, p.y)
 		bombs[-1].foe = e
 		k += 1
-	beep(440, 880, .2, .04)
+	if not cue("skill_doll"): beep(440, 880, .2, .04)
 
 
 ## The armed plane drops a bomb every BOMB_GAP of its dash.
@@ -4131,32 +4134,32 @@ func _skill_step(dt: float) -> void:
 		match b.kind:
 			"bomb":
 				act("blast", b.x, b.y, {"r": b.r * 1.7})
-				beep(140, 60, .18, .05)
+				if not cue("skill_plane"): beep(140, 60, .18, .05)
 				_skill_thud(.6)
 			"block":
 				act("dust", b.x, b.y)
 				act("ring", b.x, b.y, {"col": SKILL_INK[7], "r": b.r * 1.6})
-				beep(260, 120, .08, .04)
+				if not cue("skill_truck_block"): beep(260, 120, .08, .04)
 				_skill_thud(.4)
 			"shell":
 				act("shell_bits", b.x, b.y, {"r": b.r})
 				act("dust", b.x, b.y)
-				beep(200, 70, .25, .07)
+				if not cue("skill_turtle_burst"): beep(200, 70, .25, .07)
 				_skill_thud(1.4)
 			"doll":
 				act("ring", b.x, b.y, {"col": SKILL_INK[14], "r": 46.0})
 				act("dust", b.x, b.y)
-				beep(330, 140, .12, .05)
+				if not cue("skill_doll_land"): beep(330, 140, .12, .05)
 				_skill_thud(.8)
 			"wall":
 				act("ring", b.x, b.y, {"col": SKILL_INK[11], "r": b.r * 1.8})
 				act("dust", b.x, b.y)
-				beep(150, 70, .1, .05)
+				if not cue("skill_kangaroo_wall"): beep(150, 70, .1, .05)
 				_skill_thud(.5)
 			"slam":
 				act("ring", b.x, b.y, {"col": SKILL_INK[1], "r": b.r * 1.2})
 				act("dust", b.x, b.y)
-				beep(110, 45, .3, .08)
+				if not cue("skill_bear_slam"): beep(110, 45, .3, .08)
 				_skill_thud(1.8)
 
 

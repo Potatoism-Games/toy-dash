@@ -59,6 +59,72 @@ var pan_level := PackedFloat32Array()
 var buzz_at := 0
 var now := 0.0
 
+## Recorded sounds from the sound brief (release/사운드_작업지시서.md). A name plays its file from SFX_DIR once one is
+## there: name.wav, and name_2, name_3 ... as variants (.ogg and .mp3 work too). Until then the caller plays the
+## sound it always did, so nothing goes quiet while the files come in one by one.
+## [volume, pitch spread either way, most copies sounding at once, least seconds between two]
+const SFX_DIR := "res://audio/sfx/"
+const SFX := {
+	# The hero and its hits
+	"hero_dash": [.5, .03, 2, .05], "hero_land": [.22, .05, 1, .14], "hero_hurt": [.55, .03, 1, .1],
+	"hero_down": [.6, 0.0, 1, .5], "hero_revive": [.6, 0.0, 1, .5], "hero_level": [.3, 0.0, 1, .2],
+	"hit_wall": [.34, .06, 3, .045], "hit_enemy": [.45, .07, 4, .045], "hit_kill": [.6, .06, 4, .045],
+	"hit_shield": [.3, .05, 2, .065], "hit_boss": [.45, .05, 2, .06], "hit_shot": [.3, .06, 3, .05],
+	"boss_down": [.6, 0.0, 1, .3], "pickup_gem": [.12, .02, 3, .035], "pickup_heart": [.3, .03, 1, .2],
+	# Skills: the button, the ready gauge, then one or two per hero
+	"skill_ready": [.25, 0.0, 1, .3], "skill_button": [.3, .02, 1, .1],
+	"skill_duck": [.35, .06, 3, .08], "skill_bear": [.45, .03, 1, .2], "skill_bear_slam": [.5, .03, 1, .2],
+	"skill_plane": [.4, .07, 3, .06], "skill_robot": [.45, .03, 1, .2], "skill_dino": [.55, .03, 1, .2],
+	"skill_elephant": [.45, .03, 1, .2], "skill_soldier": [.4, .03, 1, .2], "skill_truck": [.4, .03, 1, .2],
+	"skill_truck_block": [.3, .08, 3, .05], "skill_penguin": [.45, .03, 1, .2], "skill_bunny": [.4, .03, 1, .2],
+	"skill_turtle": [.4, .03, 1, .2], "skill_turtle_burst": [.5, .03, 1, .2], "skill_kangaroo": [.5, .03, 1, .2],
+	"skill_kangaroo_wall": [.35, .06, 3, .06], "skill_octopus": [.45, .03, 1, .2], "skill_horse": [.4, .03, 1, .2],
+	"skill_horse_hit": [.2, .08, 3, .08], "skill_doll": [.4, .03, 1, .2], "skill_doll_land": [.4, .06, 3, .06],
+	"hero_kick": [.3, .06, 2, .1], "hero_ink": [.3, .06, 2, .1],
+	# Enemy attacks
+	"foe_windup": [.1, .08, 3, .16], "foe_swing": [.1, .08, 3, .06], "foe_claw": [.1, .06, 2, .06],
+	"foe_cymbal": [.18, .05, 2, .1], "foe_card": [.1, .08, 3, .07], "foe_shot": [.1, .08, 3, .07],
+	"foe_rapid": [.08, .06, 3, .07], "foe_lid": [.12, .06, 2, .1], "foe_charge": [.2, .05, 2, .15],
+	"foe_frog": [.3, .05, 2, .15], "foe_water": [.2, .06, 2, .15], "foe_trap": [.18, .06, 2, .1],
+	# Bosses
+	"boss_intro": [.2, 0.0, 1, .5], "boss_warn": [.35, 0.0, 1, .5], "mini_warn": [.3, 0.0, 1, .5], "boss_tell": [.14, .04, 1, .3], "boss_rage": [.2, .03, 1, .5],
+	"boss_volley": [.14, .04, 1, .2], "boss_spread": [.14, .04, 1, .2], "boss_bomb": [.3, .04, 2, .2],
+	"boss_charge": [.22, .04, 1, .2], "boss_bonk": [.15, .05, 1, .2], "boss_slam": [.3, .04, 1, .2],
+	"boss_warp_out": [.14, .03, 1, .1], "boss_warp_in": [.16, .03, 1, .1], "boss_steam": [.14, .04, 1, .2],
+	"boss_ring": [.12, .04, 1, .1], "boss_spiral": [.05, .05, 2, .05], "boss_quake": [.25, .04, 1, .2],
+	"boss_pinch": [.14, .05, 1, .15], "boss_lids": [.14, .04, 1, .15], "boss_puff": [.14, .04, 1, .15],
+	"boss_run": [.14, .06, 2, .1], "field_barrier": [.2, .04, 1, .2], "field_morph": [.2, 0.0, 1, .5],
+	# Screens
+	"ui_tap": [.12, .04, 2, .035], "ui_page": [.14, .03, 1, .08], "ui_error": [.1, 0.0, 1, .1],
+	"ui_coin": [.15, .03, 2, .044], "ui_buy": [.3, 0.0, 1, .2], "ui_level": [.3, 0.0, 1, .2],
+	"ui_claim": [.3, 0.0, 1, .2], "ui_stamp": [.3, .03, 1, .1], "ui_card": [.15, .03, 1, .1],
+	"ui_cards": [.3, 0.0, 1, .2], "ui_chest": [.35, 0.0, 1, .3], "ui_wave": [.3, 0.0, 1, .5],
+	"ui_record": [.35, 0.0, 1, .5], "ui_lost": [.35, 0.0, 1, .5], "ui_mission": [.3, 0.0, 1, .3],
+	"cap_turn": [.12, .03, 1, .044], "cap_clack": [.1, .03, 1, .044], "cap_shake": [.11, .04, 2, .044],
+	"cap_open": [.18, 0.0, 1, .1], "cap_rare": [.35, 0.0, 1, .3], "cap_epic": [.4, 0.0, 1, .3],
+	"cap_legend": [.45, 0.0, 1, .3]}
+## Music from the brief in MUSIC_DIR, looped. Each falls back down its list, then to today's three tunes.
+const MUSIC_DIR := "res://audio/music/"
+const TUNES := ["bgm_home", "bgm_shop", "bgm_forest", "bgm_desert", "bgm_sky", "bgm_sea", "bgm_boss", "bgm_result"]
+## By arena (field.gd FIELDS): 숲, 사막, 하늘, 바다, 가을 숲, 밤하늘.
+const FIELD_TUNES := ["bgm_forest", "bgm_desert", "bgm_sky", "bgm_sea", "bgm_forest", "bgm_sky"]
+const SHOP_MODES := ["shop", "capsule", "treasure", "workshop"]
+const MENU_MODES := ["home", "ready", "board", "title", "daily", "feats", "missions", "profile", "stamps"]
+const SOUND_EXT := ["wav", "ogg", "mp3"]
+## Samples that mean one thing wherever they play: their recorded sound takes over inside sample().
+const SAMPLE_CUES := {"bookFlip1": "ui_page", "click_001": "ui_tap", "error_001": "ui_error", "handleCoins": "ui_coin"}
+
+## Name > its variants, and what each name has sounding now. Its own random source: the fight's rnd and the
+## global one stay untouched, so a replay with sound on and one with sound off take the same rolls.
+var cues := {}
+var cue_live := {}
+var cue_at := {}
+var cue_last := {}
+var cues_played := 0
+var last_cue: Array = []
+var sound_rng := RandomNumberGenerator.new()
+var tune_wait := {}
+
 
 func setup_sound() -> void:
 	var add := func(title: String, send: String) -> int:
@@ -98,9 +164,171 @@ func setup_sound() -> void:
 		add_child(player)
 		lanes[title] = {"player": player, "gain": Fade.new(0)}
 	_add_voices("Mix", 48)
+	sound_rng.randomize()
+	load_cues()
+	scan_tunes()
 	master.value = .63 if sound else 0.0
 	score_gate.value = 1.0 if music else 0.0
 	_warming = WorkerThreadPool.add_task(_warm_notes)
+
+
+## The name a file in SFX_DIR plays under: hit_wall.wav and hit_wall_2.wav are both hit_wall. "" if none.
+static func cue_name(file: String) -> String:
+	var base := file.trim_suffix(".import").trim_suffix(".remap")
+	if not base.get_extension().to_lower() in SOUND_EXT:
+		return ""
+	base = base.get_basename()
+	if SFX.has(base):
+		return base
+	var cut := base.rfind("_")
+	if cut > 0 and base.substr(cut + 1).is_valid_int() and SFX.has(base.substr(0, cut)):
+		return base.substr(0, cut)
+	return ""
+
+
+## Reads every recorded sound there is, in name order so a variant keeps its number.
+func load_cues() -> void:
+	cues = {}
+	if not DirAccess.dir_exists_absolute(SFX_DIR):
+		return
+	var files := DirAccess.get_files_at(SFX_DIR)
+	files.sort()
+	var seen := {}
+	for file in files:
+		var title := file.trim_suffix(".import").trim_suffix(".remap")
+		var name := cue_name(title)
+		if name.is_empty() or seen.has(title):
+			continue
+		seen[title] = true
+		var stream := load(SFX_DIR + title) as AudioStream
+		if stream:
+			add_cue(name, stream)
+
+
+func add_cue(name: String, stream: AudioStream) -> void:
+	if not cues.has(name):
+		cues[name] = []
+	cues[name].append(stream)
+
+
+func has_cue(name: String) -> bool:
+	return cues.has(name)
+
+
+## Which variant plays next: any but the one just heard, so a run of hits never repeats the same take.
+func cue_pick(name: String) -> int:
+	var n: int = cues[name].size()
+	if n < 2:
+		return 0
+	var last: int = cue_last.get(name, -1)
+	var i := sound_rng.randi_range(0, n - 2 if last >= 0 else n - 1)
+	if last >= 0 and i >= last:
+		i += 1
+	return i
+
+
+## Plays the recorded sound for name and says true, or says false when there is no file yet, so the caller plays
+## its old sound. pitch and gain scale the table's, which a climbing combo uses. At most SFX[name][2] copies sound
+## at once; one more is dropped, not cut, so a crowd of hits never clicks.
+func cue(name: String, pan := 0.0, pitch := 1.0, gain := 1.0) -> bool:
+	if not cues.has(name):
+		return false
+	if not sound or not audible:
+		return true
+	var o: Array = SFX[name]
+	if now - cue_at.get(name, -1.0) < o[3]:
+		return true
+	var live: Array = cue_live.get(name, []).filter(func(v: Array) -> bool: return voices[v[0]].is_stream_playing(v[1]))
+	cue_live[name] = live
+	if live.size() >= o[2]:
+		return true
+	var i := cue_pick(name)
+	cue_last[name] = i
+	cue_at[name] = now
+	var bend: float = pitch * (1.0 + sound_rng.randf_range(-o[1], o[1]))
+	var volume: float = o[0] * gain
+	var slot := PANS
+	if pan:
+		slot = clampi(roundi(pan / .4 * (PANS / 2)) + PANS / 2, 0, PANS - 1)
+		volume *= pan_level[slot]
+	var id := voices[slot].play_stream(cues[name][i], 0, linear_to_db(volume), bend)
+	if id != AudioStreamPlaybackPolyphonic.INVALID_ID:
+		live.append([slot, id])
+	cues_played += 1
+	last_cue = [name, i, bend]
+	return true
+
+
+## The file of a tune from the brief, or "" while there is none.
+func tune_file(name: String) -> String:
+	for ext in SOUND_EXT:
+		if ResourceLoader.exists(MUSIC_DIR + name + "." + ext):
+			return MUSIC_DIR + name + "." + ext
+	return ""
+
+
+## Starts reading the tunes there are in the background. Called again when the web's sound.pck arrives.
+func scan_tunes() -> void:
+	for name in TUNES:
+		if lanes.has(name) or tune_wait.has(name):
+			continue
+		var path := tune_file(name)
+		if path and ResourceLoader.load_threaded_request(path) == OK:
+			tune_wait[name] = path
+
+
+## True once the tune is read and ready to play.
+func tune_ready(name: String) -> bool:
+	if lanes.has(name):
+		return true
+	if not tune_wait.has(name):
+		return false
+	var path: String = tune_wait[name]
+	var state := ResourceLoader.load_threaded_get_status(path)
+	if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return false
+	tune_wait.erase(name)
+	if state != ResourceLoader.THREAD_LOAD_LOADED:
+		return false
+	add_tune(name, ResourceLoader.load_threaded_get(path) as AudioStream)
+	return lanes.has(name)
+
+
+func add_tune(name: String, stream: AudioStream) -> void:
+	if stream is AudioStreamOggVorbis or stream is AudioStreamMP3:
+		stream.loop = true
+	elif stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = int(stream.get_length() * stream.mix_rate)
+	else:
+		return
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.bus = "Music"
+	add_child(player)
+	lanes[name] = {"player": player, "gain": Fade.new(0)}
+
+
+## The tune for this moment: the first of its list that is ready, else today's tune.
+func tune_for() -> String:
+	var want: Array = []
+	if mode == "lost":
+		want = ["bgm_result"]
+	elif mode in SHOP_MODES:
+		want = ["bgm_shop", "bgm_home"]
+	elif mode in MENU_MODES:
+		want = ["bgm_home"]
+	elif boss:
+		want = ["bgm_boss"]
+	else:
+		want = [FIELD_TUNES[clampi(field, 0, FIELD_TUNES.size() - 1)], "bgm_forest"]
+	for name in want:
+		if tune_ready(name):
+			return name
+	if mode == "lost":
+		return ""
+	return "main" if mode in ["home", "ready", "shop", "board"] else "boss" if boss else "battle"
 
 
 func _add_voices(bus: String, count: int) -> void:
@@ -171,6 +399,8 @@ func pluck(hz: float, d := .25, g := .05, type := "sine", delay := 0.0, end := -
 
 
 func sample(title: String, volume := .15, pitch := 1.0, limit := .044, channel := "", pan := 0.0, delay := 0.0) -> void:
+	if channel.is_empty() and SAMPLE_CUES.has(title) and cue(SAMPLE_CUES[title], pan, pitch):
+		return
 	if channel.is_empty():
 		channel = title
 	if not sound or not audible or now - fired.get(channel, -1.0) < limit:
@@ -200,19 +430,24 @@ func beep(a: float, b: float, d := .12, g := .045) -> void:
 		pluck(587, .24, .036, "sine", 0, 294)
 		return
 	if a == 170 and b == 110:
-		sample("error_001", .14)
+		if not cue("ui_error"):
+			sample("error_001", .14)
 		return
 	if a == 170 and b == 50:
 		sample("spell_fire_02", .145, 1.08, .17)
 	if a == 610:
 		duck()
-		sample("dash", .55)
+		if not cue("hero_dash"):
+			sample("dash", .55)
 		return
 	if a == 180:
 		duck()
-		sample("hurt", .6)
+		if not cue("hero_hurt"):
+			sample("hurt", .6)
 		return
+	# The level up in a fight had no sound of its own; it gets one once the file is there.
 	if a == 730:
+		cue("hero_level")
 		return
 	pluck(a, d, g, "sine", 0, b)
 
@@ -280,28 +515,53 @@ func play_tune(title: String, level: float) -> void:
 func soundtrack() -> void:
 	if not sound or not audible:
 		return
+	# The result screen is quiet until its own tune is there.
+	var quiet := mode in QUIET and not (mode == "lost" and music and tune_ready("bgm_result"))
 	if mode != last_music:
-		var quiet := mode in QUIET
 		score_gate.to(1 if music and not quiet else 0, .055 if quiet else .16)
 		# The defeat sequence has already played its own cue.
-		if mode == "lost" and last_music != "dying" and last_music != "revive":
+		if mode == "lost" and last_music != "dying" and last_music != "revive" and not cue("ui_lost"):
 			chime([659, 523, 440, 330], .14, .042)
 		if mode == "pause":
 			pluck(440, .24, .032, "sine", 0, 294)
 		if mode == "rest":
 			var next := (room + 1) % 5
 			if next == 0 or daily_rule() == "boss":
-				chime([294, 294, 147], .16, .088)
+				if not cue("boss_warn"):
+					chime([294, 294, 147], .16, .088)
 			elif next == 3:
-				chime([392, 262], .14, .072)
-			else:
+				if not cue("mini_warn"):
+					chime([392, 262], .14, .072)
+			elif not has_cue("ui_wave"):
 				chime([523, 659, 784, 1046])
 		last_music = mode
-	if not music or mode in QUIET:
+	if not music or quiet:
+		return
+	var title := tune_for()
+	if title.is_empty():
 		return
 	# Aiming freezes the field, so the music steps back with it. A pick screen keeps it going, a little lower.
-	play_tune("main" if mode in ["home", "ready", "shop", "board"] else "boss" if boss else "battle",
-		TUNE_LEVEL * (.4 if drag else .7 if mode == "pick" else 1.0))
+	play_tune(title, TUNE_LEVEL * (.4 if drag else .7 if mode == "pick" else 1.0))
+
+
+## The recorded sound of an enemy's attack as it lets go, by kind. "" plays the old zap.
+func attack_cue(e: Foe) -> String:
+	match e.type:
+		4:
+			return "boss_bomb" if e.bomb else "" if e.plan == "ring" else "boss_spread"
+		5:
+			return "foe_charge"
+		7:
+			return "foe_frog"
+		8:
+			return "foe_water"
+		9:
+			return "boss_spread" if e.mini else "foe_rapid"
+		10, 11, 12, 13:
+			return "foe_shot"
+		14:
+			return "foe_lid"
+	return ""
 
 
 ## One cue per special arrival.
@@ -314,7 +574,8 @@ func arrival(k: int) -> void:
 
 
 func ui_press(kind: String, row: int) -> void:
-	sample("click_001", .125, [1.0, 1.12, 1.26][row] if kind == "card" else .92 + row * .07 if kind == "hero" else 1.0, .035)
+	if not cue("ui_tap", 0, [1.0, 1.12, 1.26][row] if kind == "card" else .92 + row * .07 if kind == "hero" else 1.0):
+		sample("click_001", .125, [1.0, 1.12, 1.26][row] if kind == "card" else .92 + row * .07 if kind == "hero" else 1.0, .035)
 	if kind == "card":
 		pluck([392, 494, 587][row], .14, .035, "triangle")
 
@@ -333,7 +594,8 @@ func duck() -> void:
 
 ## Damage that did not come from the body itself: shots, fire and blasts.
 func strike(x: float, count: int, dead := false) -> void:
-	sample("kill" if dead else "bounce", .5 if dead else .26, .9 + mini(count, 5) * .06, .05, "impact", (x - 210) / 540)
+	if not cue("hit_kill" if dead else "hit_shot", (x - 210) / 540, .9 + mini(count, 5) * .06):
+		sample("kill" if dead else "bounce", .5 if dead else .26, .9 + mini(count, 5) * .06, .05, "impact", (x - 210) / 540)
 	duck()
 
 
@@ -342,14 +604,20 @@ func bump_sound(kind: String, power: int, x: float) -> void:
 	var step := mini(power, 8) - 1
 	var pan := (x - 210) / 540
 	if kind == "shield":
-		sample("thud3", .25, .95, .065, "shield", pan)
-		sample("metal_01", .10, 1.12, .065, "clank", pan)
-		pluck(330, .12, .05, "triangle", 0, 165)
+		if not cue("hit_shield", pan):
+			sample("thud3", .25, .95, .065, "shield", pan)
+			sample("metal_01", .10, 1.12, .065, "clank", pan)
+			pluck(330, .12, .05, "triangle", 0, 165)
 	elif kind == "kill":
+		if cue("hit_kill", pan, 1 + step * .04):
+			duck()
+			return
 		sample("kill", .7, 1 + step * .04, .045, "bumpKill", pan)
 		# A body thump and a short snap under the sample.
 		pluck(168, .13, .13, "sine", 0, 46)
 		pluck(1500, .028, .022, "square", 0, 320)
+	elif cue("hit_wall" if kind == "wall" else "hit_enemy", pan, 1 + step * .07):
+		pass
 	else:
 		sample("bounce", .36 if kind == "wall" else .5, 1 + step * .07, .045, "bump", pan)
 		if kind == "enemy":
@@ -370,22 +638,28 @@ func blow_sound(n: int, dead: bool, boss: bool, kos: int, x: float) -> void:
 		var lift := mini(kos, 8) - 1
 		pluck(1900 + 160 * lift, .04, .02, "square", 0, 520)
 		pluck(523.25 * pow(2, lift * 2 / 12.0), .09, .022, "triangle", .012, 784 * pow(2, lift * 2 / 12.0))
-	if boss:
+	if boss and not cue("hit_boss", pan):
 		sample("impact_4", .42, .7, .06, "blowBoss", pan)
 		sample("thud3", .3, .6, .06, "blowThud", pan)
 		pluck(72, .34, .15, "sine", 0, 30)
 
 
 func finish_sound() -> void:
+	if cue("boss_down"):
+		return
 	pluck(98, .55, .15, "sine", 0, 36)
 	pluck(392, .5, .03, "triangle", .05, 784)
 
 
 func cast_sound(e: Foe) -> void:
+	if cue("boss_tell" if leads(e) or e.mini else "foe_windup", (e.x - 210) / 600):
+		return
 	sample("cloth1", .12 if e.type == 4 else .07, .7 if e.type == 4 else .95, .16, "windup", (e.x - 210) / 600)
 
 
 func warp_sound(into: bool) -> void:
+	if cue("boss_warp_in" if into else "boss_warp_out"):
+		return
 	sample("spell_02", .16 if into else .12, 1.35 if into else .72, .1, "warp")
 	pluck(220 if into else 660, .3 if into else .5, .05, "triangle", 0, 880 if into else 165)
 
@@ -417,6 +691,8 @@ func flush_tone() -> void:
 
 func pierce_sound(n: int) -> void:
 	# A short low landing accent leaves room for the last note.
+	if cue("hero_land"):
+		return
 	pluck(156, .18, .08, "sine", 0, 68)
 	sample("cloth1", .08, 1.55, .14, "landing")
 	if n >= 3:

@@ -212,7 +212,7 @@ func coin_text(x: float, y: float) -> void:
 
 func home_ui() -> void:
 	menu_back(false)
-	coin_text(74, 39)
+	_home_purse(74)
 	sound_switches()
 	online.draw_switch(254)
 	for i in TITLE.size():
@@ -221,49 +221,54 @@ func home_ui() -> void:
 		pen.text("최고 웨이브 %d     최고 점수 %d" % [best, high], 210, 240, 17, CREAM)
 		_mission_chips(264)
 		button(22, 256, 376, 44, open_missions)
-	# The chosen character stands in the field. Tapping it opens the character shop.
-	down(85, 300, 250, 250)
+	# The chosen character stands in the field, between the two button columns. Tapping it opens the shop.
+	down(85, 340, 250, 250)
 	var hop := absf(sin(ui_time * 2.2)) * 7
-	pen.oval(210, 530, 84 - hop, 19, "#0c2a2266")
-	unit(CAST[hero][1], 210, 410 - hop, 330)
+	pen.oval(210, 570, 84 - hop, 19, "#0c2a2266")
+	unit(CAST[hero][1], 210, 450 - hop, 330)
 	pen.restore()
-	button(85, 300, 250, 250, open_shop)
-	pen.text(CAST[hero][0], 210, 566, 28, WHITE)
-	mastery_badge(210 + pen.measure(CAST[hero][0], 28) / 2 + 10, 567, mastery_level(), 14)
-	skill_line(hero, 210, 598, 16, 380, "center")
-	chapter_row(626)
-	icon_button(50, 690, "play", go_ready, "탐험 시작", 320, true)
+	button(85, 340, 250, 250, open_shop)
+	pen.text(CAST[hero][0], 210, 606, 28, WHITE)
+	mastery_badge(210 + pen.measure(CAST[hero][0], 28) / 2 + 10, 607, mastery_level(), 14)
+	skill_line(hero, 210, 638, 16, 380, "center")
+	chapter_row(666)
+	icon_button(50, 740, "play", go_ready, "탐험 시작", 320, true)
 	daily_today()
-	_capsule_switch()
-	_workshop_switch()
-	_stamp_switch()
 	_profile_switch()
-	# Every menu is one tab in the row along the bottom. A dot marks something new or waiting inside.
-	home_tab(1, "상점", open_shop, _tab_icon.bind("bag"), null, unseen(shop_keys(0) + shop_keys(1), shop_seen))
-	_treasure_switch()
+	# Every menu is one tile in the two columns down the sides. A dot marks something new or waiting inside.
+	_stamp_switch()
 	home_tab(4, "오늘의 도전", open_daily, _tab_icon.bind("calendar"), null, not daily_paid)
 	home_tab(5, "랭킹", open_board, _tab_icon.bind("rank"))
+	home_tab(7, "업적", open_feats, _tab_icon.bind("cup"), null, feats_ready() > 0)
+	home_tab(1, "상점", open_shop, _tab_icon.bind("bag"), null, unseen(shop_keys(0) + shop_keys(1), shop_seen))
+	_capsule_switch()
+	_workshop_switch()
+	_treasure_switch()
 	not_stored(812)
 
 
-## One tab of the lobby's bottom row: slot 0-5 from the left, a picture drawn around (0, 0), and its name under it.
-## Six slots of 64; slot 1 (x 75-139) still holds the old shop button's tap at (110, 760).
-const TAB_Y := 750.0
-const TAB_X := 6.0
+## The lobby's menu tiles stand in two columns down the screen's sides, beside the hero, four to a side:
+## left 출석, 오늘의 도전, 랭킹, 업적; right 상점, 뽑기, 공방, 보물. Slot ids stay what callers pass:
+## 0 공방, 1 상점, 2 뽑기, 3 보물, 4 오늘의 도전, 5 랭킹, 6 출석, 7 업적. Each slot is [column, row].
+const TAB_SLOTS := {6: [0, 0], 4: [0, 1], 5: [0, 2], 7: [0, 3], 1: [1, 0], 2: [1, 1], 0: [1, 2], 3: [1, 3]}
+const TAB_COLS := [6.0, 350.0]
+const TAB_TOP := 312.0
 const TAB_W := 64.0
+const TAB_GAP := 8.0
 func home_tab(i: int, label: String, go: Callable, art: Callable, edge: Variant = null, dot := false) -> void:
-	var x := TAB_X + i * (TAB_W + 5)
-	var held := down(x, TAB_Y, TAB_W, 64)
-	panel_box(x, TAB_Y, TAB_W, 64, 16, "#ffffff3d" if held else "#0d1f23cc", edge if edge else "#ffffff38", 2.0 if edge else 1.5)
+	var x: float = TAB_COLS[TAB_SLOTS[i][0]]
+	var y: float = TAB_TOP + TAB_SLOTS[i][1] * (TAB_W + TAB_GAP)
+	var held := down(x, y, TAB_W, 64)
+	panel_box(x, y, TAB_W, 64, 16, "#ffffff3d" if held else "#0d1f23cc", edge if edge else "#ffffff38", 2.0 if edge else 1.5)
 	pen.save()
-	pen.translate(x + TAB_W / 2, TAB_Y + 25)
+	pen.translate(x + TAB_W / 2, y + 25)
 	art.call()
 	pen.restore()
-	fit(label, x + TAB_W / 2, TAB_Y + 50, 14, TAB_W - 6, WHITE, "center")
+	fit(label, x + TAB_W / 2, y + 50, 14, TAB_W - 6, WHITE, "center")
 	if dot:
-		new_dot(x + TAB_W - 7, TAB_Y + 7)
+		new_dot(x + TAB_W - 7, y + 7)
 	pen.restore()
-	button(x, TAB_Y, TAB_W, 64, go)
+	button(x, y, TAB_W, 64, go)
 
 
 func _tab_icon(id: Variant) -> void:
@@ -814,9 +819,9 @@ func open_profile() -> void:
 
 
 ## The profile button in the top-left corner, where the back arrow sits on the other screens.
-## Achievements live inside it, so its dot shows while a reward waits there.
 func _profile_switch() -> void:
-	icon_button(14, 15, "profile", open_profile, "", 0, false, true, feats_ready() > 0)
+	# The 업적 tile on the lobby carries the reward dot now.
+	icon_button(14, 15, "profile", open_profile)
 
 
 func _profile_stat(label: String, value: String, x: float, y: float) -> void:
@@ -912,8 +917,9 @@ func buy_talent(i: int) -> void:
 	workshop_note = "%s %d단계" % [TALENTS[i][1], talents[i]]
 	workshop_bad = false
 	online.log_event("shop_buy", {"item": "talent", "id": TALENTS[i][0], "price": price})
-	sample("handleCoins", .16)
-	chime([523, 659, 784, 1046] if talents[i] == TALENTS[i][3].size() else [659, 880], .061, .034)
+	if not cue("ui_buy"):
+		sample("handleCoins", .16)
+		chime([523, 659, 784, 1046] if talents[i] == TALENTS[i][3].size() else [659, 880], .061, .034)
 
 
 func talent_line(i: int, lv: int) -> String:
@@ -989,7 +995,9 @@ func _workshop_switch() -> void:
 	# The dot shows only for a level that came within reach since the last visit.
 	home_tab(0, "공방", open_workshop, _tab_icon.bind(5), null, unseen(work_keys(), work_seen))
 	if talent_ready() and hint_up("work", 6.0):
-		hint_box("코인이 충분해요! 공방에서 강해져요", 342)
+		# Beside the 공방 tile, ending just short of the right column.
+		var t := "코인으로 공방에서 강해져요!"
+		hint_box(t, TAB_TOP + 2 * (TAB_W + TAB_GAP) + 32, TAB_COLS[1] - 8 - minf(pen.measure(t, 15) + 56, 404) / 2)
 
 
 # Hero mastery (MASTERY_* in core.gd): level badges, the XP bar and what the next level gives
@@ -1119,8 +1127,9 @@ func tap_level(who: int) -> void:
 	toast = "%s Lv %d 달성   %s" % [CAST[who][0], hero_lv[who], mastery_gift(who, hero_lv[who])]
 	save()
 	online.log_event("hero_level", {"hero": who, "level": hero_lv[who]})
-	sample("handleCoins", .16)
-	chime([523, 659, 784, 1046], .07, .045)
+	if not cue("ui_level"):
+		sample("handleCoins", .16)
+		chime([523, 659, 784, 1046], .07, .045)
 
 
 ## The shop's panel under the cards: the chosen hero's grade, name and level, its skill in one line, the shard bar
@@ -1217,7 +1226,7 @@ func _mastery_result(y: float) -> void:
 func _mastery_up(m: Dictionary) -> void:
 	if not m.has("up_at"):
 		m.up_at = ui_time
-		chime([523, 659, 784, 1046], .07, .045)
+		if not cue("ui_level"): chime([523, 659, 784, 1046], .07, .045)
 	var line := "Lv %d 조각이 모였어요   상점에서 Lv 업" % (mastery_level(m.who) + 1)
 	var pw := minf(pen.measure(line, 15) + 34, 390)
 	pen.save()
@@ -1471,8 +1480,9 @@ func pick_trail(i: int) -> void:
 	trail_buying = -1
 	save()
 	toast = title + " 꼬리 구매 완료"
-	sample("handleCoins", .16)
-	chime([523, 659, 784, 1046], .061, .034)
+	if not cue("ui_buy"):
+		sample("handleCoins", .16)
+		chime([523, 659, 784, 1046], .061, .034)
 
 
 func _trail_shop() -> void:
@@ -1701,15 +1711,21 @@ func _cap_cues(show: Dictionary) -> Array:
 
 func _cap_sound(kind: String, lead: Dictionary) -> void:
 	match kind:
-		"turn": sample("roll", .12, 1.1)
-		"clack": sample("lock_01", .1, 1.15)
+		"turn":
+			if not cue("cap_turn"): sample("roll", .12, 1.1)
+		"clack":
+			if not cue("cap_clack"): sample("lock_01", .1, 1.15)
 		"bounce": sample("bounce", .08, 1.25)
-		"shake": sample("click_001", .11, 1.2 + .1 * lead.grade)
+		"shake":
+			if not cue("cap_shake", 0, 1 + .1 * lead.grade): sample("click_001", .11, 1.2 + .1 * lead.grade)
 		"rise": chime([523, 659, 784], .04, .03)
 		"pop": sample("click_001", .09, 1.5)
-		"open": sample("reveal", .14)
+		"open":
+			if not cue("cap_open"): sample("reveal", .14)
 		"prize":
-			if lead.hero >= 0:
+			if lead.hero >= 0 and cue(["cap_rare", "cap_epic", "cap_legend"][clampi(lead.grade, 0, 2)]):
+				pass
+			elif lead.hero >= 0:
 				chime([[523, 659, 784, 1046], [523, 659, 784, 1046, 1318], [392, 523, 659, 784, 1046, 1318, 1568]][lead.grade], .07, .05)
 			else:
 				sample("handleCoins", .16)
@@ -2491,7 +2507,7 @@ func claim_gift(k: int) -> void:
 	tre_pick = g[1]
 	tre_note = "%s  %s" % [Treasure.LIST[g[1]][1], "획득" if r.new else "Lv.%d" % r.to if r.to > r.from else "+%d 코인" % r.coins]
 	tre_bad = false
-	chime([523, 659, 784, 1046], .061, .034)
+	if not cue("ui_claim"): chime([523, 659, 784, 1046], .061, .034)
 
 
 ## n draws, paid in coins or diamonds. Paid and saved before anything shows, so closing the game loses nothing.
@@ -3350,7 +3366,7 @@ func _result() -> void:
 		pen.text("최고 기록!", 210, 251, 16, "#26221c")
 		if not cheered:
 			cheered = true
-			chime([523, 659, 784, 1046, 1318], .08, .05)
+			if not cue("ui_record"): chime([523, 659, 784, 1046, 1318], .08, .05)
 	pen.text("%d 점" % score, 210, 294, 41, GOLD)
 	var at := board_place()
 	var line := "오늘 최고 %s점" % commas(maxi(score, daily_best)) if today.size() else "최고 %d점     최고 웨이브 %d" % [maxi(score, high), best]
@@ -3596,7 +3612,7 @@ func _pick_card(k: int, i: int, x: float, y: float) -> void:
 	if card_out.size():
 		return
 	card_out = {"k": k, "i": i, "x": x, "y": y, "t": ui_time}
-	sample("item_gem_01", .09, 1.5, .1, "cardPick")
+	if not cue("ui_card"): sample("item_gem_01", .09, 1.5, .1, "cardPick")
 
 
 ## Called every frame. Takes the card when its exit is done, or drops it if the pick screen went away.
@@ -4252,6 +4268,9 @@ var twist_heard := {"wave": 0, "at": -99.0}
 ## Whether hint id is drawn now. The first call ever starts it, marks it seen in the save and plays a soft note.
 ## Its time runs only while it is drawn, so a hint hidden by aiming waits. Drawing only: no rule, clock or rnd.
 func hint_up(id: String, hold := HINT_TIME) -> bool:
+	# The lobby drawn under the stamp popup starts and counts no hint.
+	if mode == "stamps":
+		return false
 	if hint_on.get("id") == id:
 		hint_on.shown += minf(maxf(0, ui_time - hint_on.last), .1)
 		hint_on.last = ui_time
@@ -4355,12 +4374,31 @@ func new_dot(x: float, y: float) -> void:
 	pen.ring(x, y, 7, "#0b2420", 2)
 
 
+## The lobby's coins over its diamonds, two short lines between 프로필 and 설정 (x to 248), so counts of 4 digits
+## and more never run under the gear. Other screens keep coin_text's single line.
+func _home_purse(x: float) -> void:
+	pen.save()
+	pen.translate(x + 11, 28)
+	pen.scale(.5, .5)
+	icon("gold", 0, 0, GOLD)
+	pen.restore()
+	fit(str(bank), x + 26, 29, 18, 248 - x - 26, GOLD)
+	dia_icon(x + 11, 54, 9.5)
+	fit(str(dia), x + 26, 55, 18, 248 - x - 26, DIA_INK)
+
+
 # Attendance stamp board (board.gd STAMP_GIFTS, stamp, stamp_board). Opens by itself once a day from the title.
 
 const STAMP_RED := "#e2574c"
-const STAMP_BOX := 124.0
-## Day 1-6 in two rows of three, day 7 wide under them.
-const STAMP_TOP := 168.0
+## The popup: a rounded panel in the middle of the dimmed lobby. Day 1-6 in two rows of three, day 7 wide under them.
+const STAMP_PANEL := Rect2(24, 145, 372, 532)
+const STAMP_BOX := Vector2(109, 106)
+## The board's painted card (release/출석_작업지시서.md), 744 x 1064 art kept at 558 x 798. A flat panel until it is in.
+const STAMP_ART := "res://art/ui/stamp_board.webp"
+var stamp_pic: Texture2D
+## The coin picture of each coin day: a coin, a stack, a pot.
+const STAMP_COINS := ["", "gold", "", "coin_pack_s", "", "coin_pack_m", ""]
+var stamp_art_known := false
 
 
 func open_stamps() -> void:
@@ -4378,22 +4416,10 @@ func stamps_on_entry() -> void:
 		open_stamps()
 
 
-## The board's round button on the lobby's left edge: its name under it, a dot while today is unstamped.
+## The board's tile, first in the lobby's left column: its own red stamp, so it never reads as the
+## 오늘의 도전 calendar, and a dot while today is unstamped.
 func _stamp_switch() -> void:
-	var x := 14.0
-	var y := 78.0
-	var held := down(x - 2, y - 2, 52, 52)
-	if ui_skin == "toy":
-		panel_box(x + 5, y, 38, 38, 19, "#ffffff3d" if held else "#0d1f2399", "#ffffff38", 1.5)
-	else:
-		pen.disc(x + 24, y + 19, 19, "#41675b" if held else "#0d1f23b3")
-	# The board's own red stamp, so it never reads as the 오늘의 도전 calendar.
-	_stamp_seal(x + 24, y + 19, 12.5, 9.0, 2, false)
-	pen.text("출석", x + 24, y + 46, 11.5, CREAM)
-	if stamp_due():
-		pen.disc(x + 38, y + 5, 6, "#ff6b5e")
-	pen.restore()
-	button(x - 2, y - 2, 52, 52, open_stamps)
+	home_tab(6, "출석", open_stamps, func() -> void: _stamp_seal(0, 0, 15, 9.0, 2, false), null, stamp_due())
 
 
 func stamp_tap() -> void:
@@ -4401,40 +4427,79 @@ func stamp_tap() -> void:
 		return
 	haptic(25)
 	pluck(150, .12, .08, "sine", 0, 80)
-	sample("handleCoins", .16, 1.0, .044, "", 0.0, .08)
-	chime([659, 880], .06, .035)
+	if not cue("ui_stamp"):
+		sample("handleCoins", .16, 1.0, .044, "", 0.0, .08)
+		chime([659, 880], .06, .035)
 
 
 ## Where box i sits: [x, y, w, h].
 static func stamp_rect(i: int) -> Array:
+	var top := STAMP_PANEL.position.y + 92
 	if i == 6:
-		return [19.0, STAMP_TOP + 2 * (STAMP_BOX + 12), 382.0, 132.0]
+		return [38.0, top + 2 * (STAMP_BOX.y + 8), 344.0, 112.0]
 	@warning_ignore("integer_division")
-	return [19.0 + i % 3 * (STAMP_BOX + 5), STAMP_TOP + i / 3 * (STAMP_BOX + 12), STAMP_BOX, STAMP_BOX]
+	return [38.0 + i % 3 * (STAMP_BOX.x + 8.5), top + i / 3 * (STAMP_BOX.y + 8), STAMP_BOX.x, STAMP_BOX.y]
 
 
+func stamp_art() -> Texture2D:
+	if not stamp_art_known:
+		stamp_art_known = true
+		stamp_pic = load(STAMP_ART) if ResourceLoader.exists(STAMP_ART) else null
+	return stamp_pic
+
+
+## The board pops up over the lobby, which stays drawn and dimmed behind it. Its taps go first; a tap anywhere
+## else closes it once today is stamped, and does nothing before that (the X always closes).
 func stamps_ui() -> void:
-	menu_back(true)
-	back_button(go_home)
-	coin_text(74, 39)
-	pen.text("출석 도장", 210, 104, 34, WHITE)
+	home_ui()
+	buttons = []
+	pen.rect(0, 0, W, H, "#07131acc")
+	var p := STAMP_PANEL
+	if stamp_art():
+		pen.picture(stamp_pic, p.position.x, p.position.y, p.size.x, p.size.y)
+	else:
+		pen.box(p.position.x, p.position.y, p.size.x, p.size.y, 22, "#163a32", "#ffffff38", 2)
+	var top := p.position.y
+	var art := stamp_art() != null
+	# The title sits on the card's red band (card 186, 49), the X at the band's right end.
+	pen.text("출석 도장", 210, top + 49, 30, WHITE)
+	if art:
+		var held := down(341, top + 9, 52, 52)
+		pen.save()
+		pen.translate(367, top + 35)
+		pen.scale(.5, .5)
+		icon("close", 0, 0, WHITE)
+		pen.restore()
+		pen.restore()
+		button(341, top + 9, 52, 52, go_home)
+		if held:
+			pen.disc(367, top + 35, 18, "#ffffff2e")
+	else:
+		icon_button(p.end.x - 54, top + 10, "close", go_home)
 	var board := stamp_board()
 	var done: int = board[1]
 	var due := stamp_due()
-	pen.text("%d주차  7일째 큰 선물" % stamp_week(), 210, 140, 15, CREAM)
 	# Today's box: the one to stamp, or the one stamped today. -1 for a save that took today's
 	# attendance under the old banner, before the board.
 	var today := done if due else done - 1
 	for i in STAMP_GIFTS.size():
 		_stamp_box(i, i < done, i == today, due)
-	var y := STAMP_TOP + 2 * (STAMP_BOX + 12) + 150
+	var y := top + 446
 	if due:
-		icon_button(50, y, "attend", stamp_tap, "도장 찍기", 320, true)
+		pill(50, y, 320, 52, "도장 찍기", stamp_tap)
 	else:
-		pen.text("오늘 도장 완료", 210, y + 14, 20, ICE)
-		pen.text(daily_left().replace("새 도전까지", "다음 도장까지"), 210, y + 42, 15, CREAM)
-	pill(110, y + 76, 200, 48, "닫기", go_home, false)
-	not_stored(806)
+		# On the card's cream strip the words are dark; on the flat panel light.
+		pen.text("오늘 도장 완료", 210, y + 14, 19, "#2c5b4c" if art else ICE)
+		pen.text(daily_left().replace("새 도전까지", "다음 도장까지"), 210, y + 40, 14, "#5d7a6f" if art else CREAM)
+	# Taps on the card itself never close it; outside it they do once today is stamped, and not in the
+	# moment right after, so a quick double tap on today's box still shows its stamp.
+	button(p.position.x, p.position.y, p.size.x, p.size.y, func() -> void: pass)
+	button(0, 0, W, H, _stamp_outside)
+
+
+func _stamp_outside() -> void:
+	if not stamp_due() and ui_time - stamp_at > .6:
+		go_home()
 
 
 func _stamp_box(i: int, stamped: bool, today: bool, due: bool) -> void:
@@ -4451,46 +4516,39 @@ func _stamp_box(i: int, stamped: bool, today: bool, due: bool) -> void:
 	var t := ui_time - stamp_at
 	if today and not due and t > .14 and t < .3:
 		pen.translate(0, sin((t - .14) / .16 * PI) * 3)
+	# The painted card has its own plates; on it only today's glow and the stamped shade are drawn.
 	var fill := ("#ffcb7059" if held else "#ffcb702e") if open else "#0b1d1bb3" if stamped else "#0d1f23a6"
-	panel_box(x, y, w, h, 16, fill, GOLD if open else "#ffffff22", 2.5 if open else 1.0)
+	if not stamp_art() or open or stamped:
+		pen.box(x, y, w, h, 14, fill, GOLD if open else null if stamp_art() else "#ffffff22", 2.5 if open else 1.0)
 	var cx := x + w / 2
+	var bob := absf(sin(ui_time * 3)) * 4 if open else 0.0
 	pen.alpha = .45 if stamped else 1.0
 	if i == 6:
-		pen.text("7일", x + 22, y + 26, 18, GOLD, "left")
-		pen.save()
-		pen.translate(x + 74, y + 78 - (absf(sin(ui_time * 3)) * 4 if open else 0.0))
-		pen.scale(1.3, 1.3)
-		icon("gift", 0, 0, GOLD)
-		pen.restore()
-		dia_icon(x + 150, y + 66, 15)
-		pen.text("+%d" % gift[0], x + 170, y + 67, 24, DIA_INK, "left")
-		pen.save()
-		pen.translate(x + 262, y + 66)
-		pen.scale(.62, .62)
-		icon("gold", 0, 0, GOLD)
-		pen.restore()
-		pen.text("+%d" % gift[1], x + 282, y + 67, 24, GOLD, "left")
-		pen.text("큰 선물", x + 150, y + 104, 15, CREAM, "left")
+		# Day 7: one big diamond, its day and what it gives (card 110.5, 376 / 232, 356 / 232, 390).
+		dia_icon(x + 96.5, y + 56 - bob, 31)
+		pen.text("7일", x + 218, y + 36, 19, GOLD)
+		var words := "다이아 %d개" % gift[0] if gift[0] else ""
+		if gift[1]:
+			words += ("  " if words else "") + "코인 %d" % gift[1]
+		fit(words, x + 218, y + 70, 26, 240, WHITE, "center")
 	else:
-		pen.text("%d일" % (i + 1), cx, y + 22, 16, GOLD if open else CREAM)
-		var bob := absf(sin(ui_time * 3)) * 4 if open else 0.0
+		pen.text("%d일" % (i + 1), cx, y + 19, 15, GOLD if open else WHITE)
 		if gift[0]:
-			dia_icon(cx, y + 64 - bob, 17)
-			pen.text("+%d" % gift[0], cx, y + 103, 20, DIA_INK)
+			dia_icon(cx, y + 53 - bob, 18.5)
 		else:
 			pen.save()
-			pen.translate(cx, y + 64 - bob)
-			pen.scale(.74, .74)
-			icon("gold", 0, 0, GOLD)
+			pen.translate(cx, y + 53 - bob)
+			pen.scale(.82, .82)
+			icon(STAMP_COINS[i], 0, 0, GOLD)
 			pen.restore()
-			pen.text("+%d" % gift[1], cx, y + 103, 20, GOLD)
+		pen.text("+%d" % (gift[0] if gift[0] else gift[1]), cx, y + 88, 18, WHITE)
 	pen.alpha = 1
 	if open:
-		panel_box(x + w - 50, y - 9, 46, 22, 11, GOLD)
-		pen.text("오늘", x + w - 27, y + 2, 12.5, "#26221c")
+		pen.box(cx - 22, y - 14, 44, 20, 10, GOLD)
+		pen.text("오늘", cx, y - 4, 12, "#26221c")
 	if stamped:
 		# Over the gift picture, so the amount under it still says what came.
-		_stamp_seal(x + 74 if i == 6 else cx, y + 72 if i == 6 else y + 62, 40.0 if i == 6 else 31.0, (ui_time - stamp_at) if today else 9.0, i)
+		_stamp_seal(x + 96.5 if i == 6 else cx, y + 56 if i == 6 else y + 53, 34.0 if i == 6 else 24.0, (ui_time - stamp_at) if today else 9.0, i)
 	pen.restore()
 	if open:
 		pen.restore()

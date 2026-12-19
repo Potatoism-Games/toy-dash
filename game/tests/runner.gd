@@ -7,8 +7,10 @@ func _ready() -> void:
 	var out := args[1]
 	DirAccess.make_dir_recursive_absolute(out)
 	var view := SubViewport.new()
-	view.size = Vector2i(840, 1640)
-	view.size_2d_override = Vector2i(420, 820)
+	# "view": [w, h] in game pixels tries another screen shape (default 420 x 820); shots are twice that.
+	var shape: Array = job.get("view", [420, 820])
+	view.size = Vector2i(int(shape[0]) * 2, int(shape[1]) * 2)
+	view.size_2d_override = Vector2i(int(shape[0]), int(shape[1]))
 	view.size_2d_override_stretch = true
 	view.msaa_2d = Viewport.MSAA_4X
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS

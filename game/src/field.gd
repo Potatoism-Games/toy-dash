@@ -89,7 +89,7 @@ func begin_morph(to: int) -> void:
 	morph = {"from": field, "to": to, "t": 0.0}
 	field = to
 	fires = []
-	chime([392, 523, 659], .085, .032)
+	if not cue("field_morph"): chime([392, 523, 659], .085, .032)
 
 
 ## Everything that stands on the floor, after the walls or pillars moved. The hero keeps its own line.

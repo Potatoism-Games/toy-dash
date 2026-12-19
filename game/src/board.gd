@@ -44,8 +44,8 @@ const LADDERS := [
 const LADDER_DIA := [3, 5, 5, 8, 10, 15, 20, 25, 30]
 const LADDER_TABS := ["전투", "성장"]
 ## The stamp board: seven days, then it starts again. A missed day does not reset it: the next visit stamps the next day.
-## [diamonds, coins] for days 1-7. The diamonds add up to 35 a week, the same as the old 5 a day, plus 750 coins.
-const STAMP_GIFTS := [[5, 0], [0, 100], [5, 0], [0, 150], [5, 0], [0, 200], [20, 300]]
+## [diamonds, coins] for days 1-7: 65 diamonds and 450 coins a week. Day 7 is diamonds only (the card's big diamond).
+const STAMP_GIFTS := [[5, 0], [0, 100], [5, 0], [0, 150], [5, 0], [0, 200], [50, 0]]
 const DAILY_STARTS := [1, 3, 5, 7, 9, 11]
 const DAILY_WAVES := 5
 const DAILY_PRIZE := 100
@@ -316,8 +316,9 @@ func feat_claim(id: String) -> int:
 	dia += gift
 	feat_flash = {"id": id, "at": ui_time, "dia": gift}
 	save()
-	sample("handleCoins", .16)
-	chime([523, 659, 784], .055, .03)
+	if not cue("ui_claim"):
+		sample("handleCoins", .16)
+		chime([523, 659, 784], .055, .03)
 	return gift
 
 
@@ -337,8 +338,9 @@ func feat_claim_all(tab: int) -> int:
 		dia += paid
 		feat_flash = {"id": "", "at": ui_time, "dia": paid}
 		save()
-		sample("handleCoins", .16)
-		chime([523, 659, 784, 1046], .055, .03)
+		if not cue("ui_claim"):
+			sample("handleCoins", .16)
+			chime([523, 659, 784, 1046], .055, .03)
 	return paid
 
 
