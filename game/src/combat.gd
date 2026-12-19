@@ -35,6 +35,7 @@ func start(kit := {}) -> void:
 	fever = 0
 	fever_from = -9.0
 	fevers = 0
+	held_notes = []
 	fever_sparks = []
 	fever_tune = false
 	buttons = []
@@ -585,11 +586,12 @@ func rest_now() -> void:
 		add_score(CLEAN_SCORE * room)
 		var coins := clean_gold()
 		pay(coins)
-		note("무사 통과 %d연속  +%d 코인" % [clean_run, coins] if clean_run > 1 else "무사 통과  +%d 코인" % coins, ICE)
+		var healed := ""
 		if relic(RELIC_CLEAN) and hp < cap:
 			hp += 1
 			hp_time = 2
-			msg.line = "%s  ♥ +1" % RELIC_INFO[RELIC_CLEAN][0]
+			healed = "%s  ♥ +1" % RELIC_INFO[RELIC_CLEAN][0]
+		note("무사 통과 %d연속  +%d 코인" % [clean_run, coins] if clean_run > 1 else "무사 통과  +%d 코인" % coins, ICE, healed)
 	elif not first:
 		clean_run = 0
 	fresh()
@@ -989,6 +991,7 @@ func tick_chain(dt: float) -> void:
 		if fever <= 0:
 			end_fever()
 	fever_step(dt)
+	show_held_note()
 	if combo_sum.size():
 		combo_sum.t -= dt
 		if combo_sum.t <= 0:
@@ -4030,7 +4033,7 @@ func _punch(e: Foe, from: Pt, d: float, wall_hit: int) -> void:
 		_bomb("wall", q.x, q.y, .16, e.r + 10, wall_hit)
 
 
-## The octopus's ink where its third hit of a dash lands: the close foes are hurt and attack later.
+## The octopus's ink where its second hit of a dash lands: the close foes are hurt and attack later.
 func _ink(e: Foe) -> void:
 	var at := Pt.new(e.x, e.y)
 	for o in foes:

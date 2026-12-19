@@ -70,7 +70,7 @@ const REAP_KILLS := [0, 5, 4]
 ## name, sprite, price in coins, line, power. Powers: 0 refill, 1 heart, 2 bank shot, 3 lightning,
 ## 4 landing stomp that shoves, 5 six hearts and a shockwave when hit, 6 a homing volley after a dash that missed,
 ## 7 more coins and a block pile on landing that stops shots, 8 a hit chills the foe, 9 a kick on landing,
-## 10 the shell takes one blow a wave, 11 a punch that throws (into a wall it hurts), 12 an ink burst on the third hit,
+## 10 the shell takes one blow a wave, 11 a punch that throws (into a wall it hurts), 12 an ink burst on the second hit,
 ## 13 one dash that comes back at once after a hit, 14 two hearts and each lost heart a dash more and a quicker charge.
 ## The line is what the shop shows, with the real numbers. Grades are in src/capsule.gd (POOL).
 ## Price 0 past the duck means capsule only (src/capsule.gd HEROES): a new way to play, not more power.
@@ -88,7 +88,7 @@ const CAST := [
 	["토끼", "bunny", 120, "착지하면 곁의 적 1명을 걷어차 1 피해", 9],
 	["거북이", "turtle", 150, "웨이브마다 공격 1번을 등껍질이 막아요", 10],
 	["캥거루", "kangaroo", 0, "맞힌 적을 날려요, 벽에 꽝 1 피해", 11],
-	["문어", "octopus", 0, "한 돌진에 3명째 맞히면 먹물! 곁의 적 1 피해", 12],
+	["문어", "octopus", 0, "한 돌진에 2명째 맞히면 먹물! 곁의 적 1 피해", 12],
 	["흔들목마", "horse", 0, "돌진 1회, 2명 맞히고 착지하면 바로 다시 차요", 13],
 	["마트료시카", "matryoshka", 0, "하트 2칸, 잃은 하트마다 돌진 +1, 충전 15% 빨라요", 14]]
 ## The penguin's chill: how long a struck foe stands frozen (no steps, no attack). Bosses only wait.
@@ -99,8 +99,9 @@ const KICK_HIT := 1
 ## The kangaroo's punch: how far a struck foe flies, and the damage if it would fly into a wall.
 const PUNCH_PUSH := 56.0
 const PUNCH_WALL := 1
-## The octopus's ink on the third hit of a dash: reach, damage, how much later the foes attack.
-const INK_AT := 3
+## The octopus's ink on the second hit of a dash: reach, damage, how much later the foes attack. It was the third,
+## which the octopus seldom reached early: the weakest hero in every balance batch (night-balance.md).
+const INK_AT := 2
 const INK_R := 90.0
 const INK_HIT := 1
 const INK_WAIT := .6
@@ -306,7 +307,7 @@ const FORM_MOVES := {"spin": "회전", "bounce": "튕기기", "storm": "튕기�
 	"spiral": "소용돌이", "lullaby": "자장가", "duet": "소용돌이", "puddle": "물웅덩이", "chomp": "돌진", "flood": "물웅덩이",
 	"pinch": "집게", "scuttle": "옆걸음", "snap": "집게", "lids": "뚜껑", "roll": "구르기", "lids5": "뚜껑", "puff": "가시", "bump": "들이받기", "burst": "가시"}
 ## From this wave crowns come in five kinds.
-const ELITE_MORE := 16
+const ELITE_MORE := 18
 
 
 class Pt:
@@ -1153,6 +1154,8 @@ const MERCH_LEVEL_COST := 80
 const MERCH_LINES := ["좋은 물건 있어요!", "보스를 이겼다고요? 대단해요!", "코인은 챙겼죠?", "오늘은 특별히 반짝여요", "또 만났네요!"]
 var land: Dictionary = {}
 var msg: Dictionary = {}
+## Notes made during a fever, shown after it: [text, colour, line, hold].
+var held_notes: Array = []
 var flash := 0.0
 ## When a boss last flew into a rage, for a short red pulse at the screen's edge.
 var rage_at := -9.0
@@ -1654,10 +1657,10 @@ func partner_kind(n: int) -> String:
 	return pool[deal_hash(boss_deal, 3, n) % pool.size()]
 
 
-## The first boss keeps its old life. Past it the life climbs steeply: about twice the old by wave 15, where a
-## built-up hero used to sweep it in a dash or two. 14, 24, 40, 60 and 100 on waves 5, 10, 15, 20 and 30.
+## The first boss keeps its old life. Past it the life climbs steeply, and from wave 13 faster still, so a late boss
+## wave is a fight and not a rest between swarms. 14, 24, 46, 76 and 136 on waves 5, 10, 15, 20 and 30.
 func boss_life() -> int:
-	return 14 + maxi(0, room - 5) * 2 + maxi(0, room - 12) * 2
+	return 14 + maxi(0, room - 5) * 2 + maxi(0, room - 12) * 4
 
 
 ## A mini boss grows with every wave after the first ones: 6 on wave 3, 9 on wave 8, 14 on 13 and 24 on 23.
@@ -1721,7 +1724,22 @@ func tint() -> String:
 
 
 func note(t: String, col := GOLD, line := "", hold := 1.0) -> void:
+	# In a fever its banner and bar own the screen: a note waits for the fever to end (show_held_note), the last two
+	# kept. A warning (red) cannot wait.
+	if fever > 0 and col != RED:
+		held_notes.append([t, col, line, hold])
+		if held_notes.size() > 2:
+			held_notes.pop_front()
+		return
 	msg = {"t": t, "col": col, "end": clock + hold, "line": line}
+
+
+## After a fever, the notes it held, one after another. Drawing only: no rule reads msg.
+func show_held_note() -> void:
+	if fever > 0 or held_notes.is_empty() or msg.size() and msg.end > clock:
+		return
+	var n: Array = held_notes.pop_front()
+	note(n[0], n[1], n[2], n[3])
 
 
 func add_score(n: float) -> void:

@@ -465,6 +465,22 @@ func board_open() -> Dictionary:
 	return board_data
 
 
+## A save older than the board file can hold a best score the board never saw (the board came later, or its file is
+## newer than the save). That best goes in as this device's record, so the ranking is not empty for a player who has
+## played. Local only: it is not sent online (only board_submit sends, for a run just played). Called once at start,
+## right after the save loads, so a score from a run played since never counts as an old best. A best that some
+## record (a daily one too) already reaches is left alone.
+func board_seed() -> void:
+	if high <= 0:
+		return
+	for r in board_open().runs:
+		if r.score >= high:
+			return
+	board_open().runs.append({"name": board_me(), "score": high, "wave": best, "hero": clampi(hero, 0, CAST.size() - 1), "lv": 0, "tre": [], "at": "",
+		"daily": 0})
+	board_open().runs.sort_custom(board_before)
+
+
 ## One record read from the local file or the online board, cleaned: {} when it cannot be shown.
 static func board_clean(r: Variant) -> Dictionary:
 	if not r is Dictionary or whole(r.get("score")) <= 0 or whole(r.get("hero")) >= CAST.size():

@@ -16,6 +16,7 @@ func _ready() -> void:
 			ui_skin = "toy"
 	load_art()
 	load_save()
+	board_seed()
 	online.setup(self)
 	store.setup(self)
 	ads.setup(self)
@@ -1793,7 +1794,8 @@ func _fight(guide: Array[Seg]) -> void:
 	_draw_shots()
 	draw_piles()
 	draw_skill()
-	if first and not drag:
+	# The first dash's guide only for a new player's first runs (first_look); the wave itself is the same for all.
+	if first_look() and not drag:
 		pen.box(14, 101, 392, 598, 20, "#10231827")
 		pen.dash = 3
 		pen.gap = 10
@@ -1816,7 +1818,7 @@ func _fight(guide: Array[Seg]) -> void:
 	if hp > 0:
 		stand.append(p)
 	stand.sort_custom(func(a: Pt, b: Pt) -> bool: return a.y < b.y)
-	if aim and first:
+	if aim and first_look():
 		_reticle(aim.x, aim.y, GOLD)
 	for o: Pt in stand:
 		rail_upto(o.y)
@@ -1902,7 +1904,7 @@ func _hud(route: Array[Seg]) -> void:
 		pen.rect(0, 88, W, 4, "#0a1a15")
 	var wave := room + 1 if rest > 0 else room
 	# Score and coins each sit on a darker pill, so their numbers stand apart from the bar; the wave is in Korean.
-	if first:
+	if first_look():
 		fit(" ".join(TITLE), 18, 24, 22, 124, WHITE)
 	else:
 		var puff := _hud_puff("score", score)
@@ -2003,7 +2005,7 @@ func _hud(route: Array[Seg]) -> void:
 	# The banner dims the field, but notes between waves stay bright on top of it.
 	if rest > 0 and not drag and mode == "rest":
 		wave_banner()
-	if first and not drag and mode != "pick":
+	if first_look() and not drag and mode != "pick":
 		first_guide()
 	# Not under the cards: the clock stands still while picking, so a note waits and shows after.
 	if msg.size() and msg.end > clock and not drag and mode != "pick":
@@ -2027,9 +2029,9 @@ func _hud(route: Array[Seg]) -> void:
 		pen.restore()
 	_combo_glow()
 	fever_banner()
-	if not first or drag:
+	if not first_look() or drag:
 		_flare()
-	if first and not drag:
+	if first_look() and not drag:
 		pen.fade_rect(0, 687, W, 133, "#10262000", "#102620ee")
 		# A guided run says one thing at a time, in first_guide.
 		if not tut_run:

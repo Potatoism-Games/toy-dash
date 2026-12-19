@@ -1059,10 +1059,16 @@ func workshop_ui() -> void:
 func _workshop_switch() -> void:
 	# The dot shows only for a level that came within reach since the last visit.
 	home_tab(0, "공방", open_workshop, _tab_icon.bind(5), null, unseen(work_keys(), work_seen))
+	# Only once a level can be bought, so the tap leads somewhere. The line sits low, at the hero's feet and above its
+	# name, clear of its face and of the best-score row under the title; the hand points at the tile.
 	if talent_ready() and hint_up("work", 6.0):
-		# Beside the 공방 tile, ending just short of the right column.
 		var t := "코인으로 공방에서 강해져요!"
-		hint_box(t, TAB_TOP + 2 * (TAB_W + TAB_GAP) + 32, TAB_COLS[1] - 8 - minf(pen.measure(t, 15) + 56, 404) / 2)
+		hint_box(t, 556, TAB_COLS[1] - 8 - minf(pen.measure(t, 15) + 56, 404) / 2)
+		var u: float = hint_on.shown
+		pen.save()
+		pen.alpha = clampf(minf(u / .2, (6.0 - u) / .4), 0, 1)
+		tut_hand(TAB_COLS[1] - 6 - 6 * absf(sin(ui_time * 5)), TAB_TOP + 2 * (TAB_W + TAB_GAP) + 32, false, PI / 2)
+		pen.restore()
 
 
 # Hero mastery (MASTERY_* in core.gd): level badges, the XP bar and what the next level gives
@@ -3438,6 +3444,11 @@ func open_result_more() -> void:
 	sample("bookFlip1", .11, 1.3)
 
 
+## Whether this run's board (all-time, or its day) holds a record under another name.
+func board_rivals() -> bool:
+	return board_run.size() > 0 and board_list(board_run.daily).any(func(r: Dictionary) -> bool: return r.name != board_run.name)
+
+
 func close_result_more() -> void:
 	result_more = false
 
@@ -3454,7 +3465,8 @@ func _result() -> void:
 			cheered = true
 			if not cue("ui_record"): chime([523, 659, 784, 1046, 1318], .08, .05)
 	pen.text("%d 점" % score, 210, 294, 41, GOLD)
-	var at := board_place()
+	# A rank only once the board holds someone else's record: alone, "1위" says nothing.
+	var at := board_place() if board_rivals() else {}
 	var line := "오늘 최고 %s점" % commas(maxi(score, daily_best)) if today.size() else "최고 %d점     최고 웨이브 %d" % [maxi(score, high), best]
 	if at.size():
 		line = "%d위%s     " % [at.rank, " 신기록" if at.record else ""] + line
@@ -3526,7 +3538,7 @@ func _result_card() -> void:
 	if evolved.size() or relics.size() or seen.size():
 		_kept_line(y + 4)
 		y += 34
-	var at := board_place()
+	var at := board_place() if board_rivals() else {}
 	if at.size():
 		var tip := ""
 		if at.next.size():
@@ -4406,7 +4418,8 @@ func hint_box(t: String, y: float, cx := W / 2, tip := Vector2.ZERO) -> void:
 
 ## Hints over the fight, under the fence: the chapter twist as its banner first comes up, and the first star.
 func _fight_hint() -> void:
-	if first or drag or mode == "pick":
+	# Not in a fever: its banner and bar own the screen, and a hint waits for its end.
+	if first or drag or mode == "pick" or fever > 0:
 		return
 	# In the rest, only once the banner is up: the arena may still be moving to the next field before it.
 	var turn := twist_now() >= 0 or mode == "rest" and rest > 0 and rest <= REST_TIME and (room + 1) % CHAPTER_WAVES == 1 and twist_for(room + 1) >= 0
@@ -4807,11 +4820,11 @@ var tut_replay := false
 ## attendance board may open by itself again.
 var tut_tap := {}
 var tut_reveal := -1.0
-var tut_point := -99.0
 var tut_stamps := -1.0
 ## The lobby's queue (_home_queue): the mode last frame, no popup before home_calm, and the sign-in gift's note:
 ## the payment last told, and when its note began.
 var home_was := ""
+var lobby_after_run := false
 var home_calm := 0.0
 var signin_told := -99.0
 ## A short line over a menu screen for a moment (say): a sign-in that did not go through.
@@ -4831,6 +4844,13 @@ func quit_twice() -> void:
 
 func say(t: String) -> void:
 	say_note = {"t": t, "at": ui_time, "mode": mode}
+
+
+## The first dash's guide (first_guide, the dashed aim, the title in the score's place) shows in a guided run and in a
+## new player's first FIRST_LOOK_RUNS runs. Old players see the score and no guide; the first wave plays the same.
+const FIRST_LOOK_RUNS := 2
+func first_look() -> bool:
+	return first and (tut_run or plays <= FIRST_LOOK_RUNS)
 
 
 func tut_shut(i: int) -> bool:
@@ -4939,6 +4959,10 @@ func tutor_ui() -> void:
 	# The lobby's popups wait a breath each time the lobby comes back (a popup closed, a run ended).
 	if mode == "home" and home_was != "home":
 		home_calm = ui_time + .8
+		# The nudge only in the lobby a run just came back to (lost), never right after another popup.
+		lobby_after_run = home_was == "lost"
+	elif mode != "home":
+		lobby_after_run = false
 	home_was = mode
 	if mode == "home":
 		_tut_home()
@@ -5080,20 +5104,8 @@ func _tut_home() -> void:
 			chime([523, 659, 784, 1046], .06, .035)
 		if ui_time - tut_reveal > TUT_LOCKED.size() * .09 + .55:
 			tutor = 2
-			tut_point = ui_time
-			tut_stamps = ui_time + 4.2
-			if not hints_seen.has("work"):
-				hints_seen.append("work")
+			tut_stamps = ui_time + .6
 			save()
-		return
-	var u := ui_time - tut_point
-	if u < 4.0:
-		var y := TAB_TOP + 2 * (TAB_W + TAB_GAP) + 32
-		pen.save()
-		pen.alpha = clampf(minf(u / .2, (4.0 - u) / .4), 0, 1)
-		tut_hand(344 - 6 * absf(sin(ui_time * 5)), y, false, PI / 2)
-		pen.restore()
-		_tut_line("코인으로 공방에서 강해져요!", y - 70, u, 4.0)
 		return
 	_home_queue()
 
@@ -5103,6 +5115,9 @@ func _tut_home() -> void:
 ## The board's own visit-time opening (stamps_on_entry from enter_lobby) comes first, before any of these.
 func _home_queue() -> void:
 	if ui_time < home_calm:
+		return
+	# A lobby hint on screen (the 공방 one) finishes first.
+	if hint_on.size() and hint_on.shown < hint_on.hold and ui_time - hint_on.last < .3:
 		return
 	if tut_stamps > 0 and ui_time > tut_stamps:
 		tut_stamps = -1.0
@@ -5138,6 +5153,9 @@ func nudge_due() -> bool:
 		return false
 	# Not right after the rating was asked on this run's result screen: one ask per run.
 	if online.rate_plays == plays:
+		return false
+	# Only in the lobby right after a run, so it never follows the attendance board or another popup.
+	if not lobby_after_run:
 		return false
 	return nudge.n == 0 or plays >= nudge.plays + 4 or day_now.call() >= nudge.day + 2
 

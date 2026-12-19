@@ -600,9 +600,11 @@ func open(kind: String) -> void:
 	whole.add_child(_head({"settings": "설정", "delete": "계정 삭제", "rate": "평가하기"}.get(kind, "")))
 	var body := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		body.add_theme_constant_override("margin_" + side, 14)
+		# Settings keeps 10 above, so every state fits a 360 x 640 phone whole. Below, the privacy link's own tap
+		# area (57 high, its text at the top) already leaves room.
+		body.add_theme_constant_override("margin_" + side, {"top": 10, "bottom": 0}.get(side, 14) if kind == "settings" else 14)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10 if kind != "settings" else 6)
+	column.add_theme_constant_override("separation", 10 if kind != "settings" else 4)
 	if kind == "settings":
 		_settings(column)
 		# The privacy link stays under the scrolling rows, always in view.
@@ -612,10 +614,13 @@ func open(kind: String) -> void:
 		var scroll := ScrollContainer.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.custom_minimum_size = Vector2(348, 640)
-		# Measured once the rows are on screen: as tall as they are, up to 640.
+		# Measured once the rows are on screen: as tall as they are, up to what the screen leaves under the title
+		# bar and above the link, 8 clear at the top and bottom. On a 360 x 640 phone every state fits whole.
 		(func() -> void:
-			if is_instance_valid(scroll):
-				scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, 640)).call_deferred()
+			if is_instance_valid(scroll) and is_instance_valid(game) and game.is_inside_tree():
+				var rest := box.get_combined_minimum_size().y - scroll.get_combined_minimum_size().y
+				var room := maxf(300, game.get_viewport().get_visible_rect().size.y - rest - 16)
+				scroll.custom_minimum_size.y = minf(column.get_combined_minimum_size().y, room)).call_deferred()
 		# A thin light bar shows there is more below.
 		var bar := scroll.get_v_scroll_bar()
 		bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
@@ -678,25 +683,30 @@ func close() -> void:
 	_panel = ""
 
 
-## Four groups of rows: sound, controls, account, info; then the privacy policy as a link.
+## Four groups: sound and view (tiles), controls, account, info; then the privacy policy as a link.
 func _settings(column: VBoxContainer) -> void:
-	_group(column, "소리", [
-		_row("sound", "효과음", _switch(game.sound, func() -> void:
-			game.toggle_sound()
-			open("settings"))),
-		_row("music", "배경 음악", _switch(game.music, func() -> void:
-			game.toggle_music()
-			open("settings"))),
-		_row("vibe", "진동", _switch(game.vibe, func() -> void:
-			game.vibe = not game.vibe
-			game.save()
-			if game.vibe:
-				game.buzz(25)
-			open("settings")))])
-	_group(column, "화면", [_row("shake", "화면 흔들림", _switch(not game.calm_view, func() -> void:
+	# The four on/off settings as two rows of tiles, so the whole popup fits a 360 x 640 phone without scrolling.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_child(_tile("sound", "효과음", game.sound, func() -> void:
+		game.toggle_sound()
+		open("settings")))
+	grid.add_child(_tile("music", "배경 음악", game.music, func() -> void:
+		game.toggle_music()
+		open("settings")))
+	grid.add_child(_tile("vibe", "진동", game.vibe, func() -> void:
+		game.vibe = not game.vibe
+		game.save()
+		if game.vibe:
+			game.buzz(25)
+		open("settings")))
+	grid.add_child(_tile("shake", "화면 흔들림", not game.calm_view, func() -> void:
 		game.calm_view = not game.calm_view
 		game.save()
-		open("settings")))])
+		open("settings")))
+	_group(column, "소리와 화면", [grid], 8)
 	_controls(column)
 	var account: Array[Control] = []
 	if not ready:
@@ -708,14 +718,13 @@ func _settings(column: VBoxContainer) -> void:
 				_js.call("backupOn")
 				open("settings"))))
 		else:
-			account.append(_row("cloud", "클라우드 백업", _value("켜짐")))
+			# The backup number is the note under this row, not a row of its own.
+			account.append(_row("cloud", "클라우드 백업", _value("켜짐"), "백업 번호 %s" % _uid.left(8) if _uid else ""))
 			if _uid:
-				account.append(_row("key", "백업 번호", _value(_uid.left(8))))
 				account.append(_action("trash", "계정 삭제", _ask_delete, "#ff9a8f"))
 	elif signed_in:
 		account.append(_row("profile", "Google 계정", _value(user_name.left(10) if user_name else "로그인됨")))
-		account.append(_action("out", "로그아웃", func() -> void: sign_out()))
-		account.append(_action("trash", "계정 삭제", _ask_delete, "#ff9a8f"))
+		account.append(_pair(_action("out", "로그아웃", func() -> void: sign_out()), _action("trash", "계정 삭제", _ask_delete, "#ff9a8f")))
 	else:
 		account.append(_row("profile", "게스트", _small("Google 로그인", true, func() -> void:
 			sign_note = ""
@@ -819,8 +828,8 @@ func _controls(column: VBoxContainer) -> void:
 		open("settings")), "조준선이 가까운 적에 붙어요")])
 
 
-## A group: its name, then its rows on one lighter card.
-func _group(column: VBoxContainer, title: String, rows: Array) -> void:
+## A group: its name, then its rows on one lighter card. pad: the card's inner margin, more around tiles.
+func _group(column: VBoxContainer, title: String, rows: Array, pad := 2) -> void:
 	var name := _label(title, 16, game.ICE)
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	column.add_child(name)
@@ -829,8 +838,11 @@ func _group(column: VBoxContainer, title: String, rows: Array) -> void:
 	face.set_corner_radius_all(14)
 	face.content_margin_left = 14
 	face.content_margin_right = 12
-	face.content_margin_top = 4
-	face.content_margin_bottom = 4
+	face.content_margin_top = pad
+	face.content_margin_bottom = pad
+	if pad > 2:
+		face.content_margin_left = pad
+		face.content_margin_right = pad
 	card.add_theme_stylebox_override("panel", face)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 0)
@@ -852,22 +864,69 @@ func _row(glyph: String, text: String, control: Control, note := "") -> Control:
 	line.add_child(mark)
 	var name := _label(text, 18, game.WHITE)
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(name)
+	if note:
+		# The note sits under the name in the same line, so the row stays one tap high.
+		var names := VBoxContainer.new()
+		names.add_theme_constant_override("separation", 0)
+		names.alignment = BoxContainer.ALIGNMENT_CENTER
+		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		names.add_child(name)
+		var small := _label(note, 14, "#cfe3da")
+		small.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		names.add_child(small)
+		line.add_child(names)
+	else:
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(name)
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(control)
 	col.add_child(line)
-	if note:
-		var small := _label(note, 16, "#cfe3da")
-		small.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		small.custom_minimum_size = Vector2(0, 28)
-		small.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		# Under the name, past the icon.
-		var indent := MarginContainer.new()
-		indent.add_theme_constant_override("margin_left", 38)
-		indent.add_child(small)
-		col.add_child(indent)
 	return col
+
+
+## An on/off tile, half a row wide: its icon, name and 켜짐 or 꺼짐. Mint when on, dark when off. 57 high to tap.
+func _tile(glyph: String, text: String, on: bool, go: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 57)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var face: StyleBoxFlat = game._panel(("#8fd8c2" if state == "pressed" else game.ICE) if on else ("#2a5a4e" if state == "pressed" else "#163a32"))
+		face.set_corner_radius_all(12)
+		b.add_theme_stylebox_override(state, face)
+	var ink: String = "#10302a" if on else game.CREAM
+	var inside := HBoxContainer.new()
+	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inside.offset_left = 12
+	inside.add_theme_constant_override("separation", 8)
+	inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mark := _glyph(glyph, ink)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	inside.add_child(mark)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", -2)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var name := _label(text, 16, ink)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	words.add_child(name)
+	var state_word := _label("켜짐" if on else "꺼짐", 13, "#1f5a4b" if on else "#9fb8ae")
+	state_word.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	words.add_child(state_word)
+	inside.add_child(words)
+	b.add_child(inside)
+	b.pressed.connect(go)
+	_boing(b)
+	return b
+
+
+## Two whole-row buttons side by side on one line.
+func _pair(a: Control, b: Control) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	for c in [a, b]:
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(c)
+	return line
 
 
 ## The value side of a row that only shows something.

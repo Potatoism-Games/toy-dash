@@ -713,6 +713,7 @@ func _ready() -> void:
 	_nudge()
 	_signin_gift()
 	_screen_flow()
+	_qa_round()
 	_sound_cues()
 	_fever()
 	_coin_rate()
@@ -816,6 +817,8 @@ func _board_kit() -> void:
 	g.board_back()
 	expect("then the board", g.mode != "board")
 	drop(g)
+	# Only the board file: the save's best (900) is not on this new file and would be added as an old best.
+	DirAccess.remove_absolute(SAVE)
 	put(BOARD, "{\"runs\":[{\"name\":\"a\",\"score\":10,\"hero\":0,\"lv\":99,\"tre\":[\"bird:9\",\"zzz:1\",\"bird:2\",\"bird:3\",5,\"key:4\",\"pig:1\",\"doll:1\"]},{\"name\":\"b\",\"score\":20,\"hero\":0,\"lv\":\"x\",\"tre\":\"bird:2\"},{\"name\":\"c\",\"score\":30,\"hero\":0,\"lv\":20,\"tre\":[]}]}")
 	g = fresh()
 	list = g.board_list()
@@ -1414,14 +1417,14 @@ func _variety() -> void:
 		g._step_traps(.1, false)
 	expect("an orange crown leaves embers that catch after a moment", g.tracks.size() == 1 and g.tracks[0].ember and early and g.hp == hp0 - 1)
 	expect("five crowns have colours and tips", g.CROWN_INK.size() == 5 and g.ELITE_TIPS.size() == 5)
-	g.room = 16
+	g.room = g.ELITE_MORE
 	g.spawned = 0
 	var ranks := {}
 	for i in 40:
 		g.enemy(1, 210, 300, 5)
 		if g.foes[-1].elite:
 			ranks[g.foes[-1].rank] = true
-	expect("from wave 16 all five crowns turn up", ranks.size() == 5)
+	expect("from wave %d all five crowns turn up" % g.ELITE_MORE, ranks.size() == 5)
 	g.room = 12
 	ranks = {}
 	for i in 40:
@@ -4866,16 +4869,16 @@ func _heroes2() -> void:
 	g.use_skill()
 	expect("원투 펀치 hurts the foe in front for %d and leaves the one behind" % g.FAN_HIT, front.h == 5 - g.FAN_HIT and behind.h == 5 and g.fan_fx.size() > 0)
 	drop(g)
-	# Octopus: the third hit of a dash splashes ink; the cannon fires eight straight blobs.
+	# Octopus: the second hit of a dash splashes ink; the cannon fires eight straight blobs.
 	g = _hero_at(12)
 	var hit3 := _foe(g, 270, 600, 9)
 	var side := _foe(g, 270, 660, 5)
 	g.dash = Core.Dash.new()
-	g.dash.contacts = 1
+	g.dash.contacts = g.INK_AT - 2
 	_touch(g, hit3)
-	expect("문어: no ink on the second hit", side.h == 5)
+	expect("문어: no ink on the hit before", side.h == 5)
 	_touch(g, hit3)
-	expect("ink on the third: %d to the close foes" % g.INK_HIT, side.h == 5 - g.INK_HIT)
+	expect("ink on hit %d: %d to the close foes" % [g.INK_AT, g.INK_HIT], side.h == 5 - g.INK_HIT)
 	drop(g)
 	g = _hero_at(12)
 	var up := _foe(g, 210, 470, 5)
@@ -5929,7 +5932,7 @@ func _tutor() -> void:
 	_wait(g, 2, .016)
 	var mid: float = g.tut_pop(0)
 	_wait(g, 14)
-	expect("tutor: the tiles open one after another, then the lobby remembers", mid >= 0 and mid < 1 and g.tutor == 2 and g.hints_seen.has("work"))
+	expect("tutor: the tiles open one after another; the 공방 hint waits for coins", mid >= 0 and mid < 1 and g.tutor == 2 and not g.hints_seen.has("work"))
 	var shop := _tile(g, 1)
 	_tap(g, shop.x, shop.y)
 	expect("tutor: open tiles work", g.mode == "shop")
@@ -6032,6 +6035,7 @@ func _nudge() -> void:
 	g.mode = "play"
 	g.frame(0)
 	expect("nudge: never in a fight", g.mode == "play")
+	g.home_was = "lost"
 	g.go_home()
 	g.frame(0)
 	var breath: bool = g.mode == "home"
@@ -6046,8 +6050,9 @@ func _nudge() -> void:
 		g.plays = k[0]
 		var today: int = test_day() + k[1]
 		g.day_now = func() -> int: return today
+		g.home_was = "lost"
 		g.go_home()
-		_wait(g, 9)
+		_wait(g, 11)
 		if g.mode == "nudge":
 			_wait(g, 4)
 			_tap(g, 210, 566)
@@ -6063,6 +6068,7 @@ func _nudge() -> void:
 	g.plays = 5
 	g.online.ready = true
 	g.online.android = true
+	g.lobby_after_run = true
 	var phone: bool = g.nudge_due()
 	g.online.android = false
 	g.online.signed_in = true
@@ -6276,6 +6282,19 @@ func _impact() -> void:
 			found = found or (n as Label).text == "화면 흔들림"
 	expect("impact: the settings show a 화면 흔들림 row", found)
 	g.online.close()
+	# The whole settings popup, in its tallest state (signed in), fits the 820-high screen of a 360 x 640 phone.
+	g.online.ready = true
+	g.online.signed_in = true
+	g.online.open("settings")
+	var tall := 0.0
+	if g.online._layer:
+		for n in g.online._layer.find_children("*", "ScrollContainer", true, false):
+			var rest: float = n.get_parent().get_parent().get_parent().get_parent().get_combined_minimum_size().y - n.get_combined_minimum_size().y
+			tall = rest + (n as ScrollContainer).get_child(0).get_combined_minimum_size().y
+	expect("ui: the settings fit a 360 x 640 phone whole, signed in", tall > 400 and tall <= 820 - 16)
+	g.online.close()
+	g.online.ready = false
+	g.online.signed_in = false
 	drop(g)
 	clear()
 	var draws := []
@@ -6414,8 +6433,13 @@ func _screen_flow() -> void:
 	var after_board: String = g.mode
 	_wait(g, 37)
 	var noted: bool = g.signin_told == g.signin_at and g.mode == "home"
-	_wait(g, 8)
-	expect("flow: the lobby brings up the board, then the gift note, then the nudge, one at a time", first_up == "stamps" and after_board == "home" and noted and g.mode == "nudge")
+	_wait(g, 20)
+	var held: bool = g.mode == "home"
+	g.mode = "lost"
+	g.frame(0)
+	g.go_home()
+	_wait(g, 12)
+	expect("flow: the board, then the gift note, one at a time; the nudge waits for the lobby a run comes back to", first_up == "stamps" and after_board == "home" and noted and held and g.mode == "nudge")
 	drop(g)
 	clear()
 	g = fresh()
@@ -6433,4 +6457,60 @@ func _screen_flow() -> void:
 	g.go_home()
 	_wait(g, 12)
 	expect("flow: the nudge waits a run when the rating was just asked", waits and g.mode == "nudge")
+	drop(g)
+
+
+## The full play-through findings: the first dash's guide for new players only, a rank only with rivals, an old best
+## on the board, notes and hints held through a fever.
+func _qa_round() -> void:
+	clear()
+	var g := fresh()
+	g.tutor = 2
+	g.plays = 1
+	g.start({})
+	var new_player: bool = g.first and g.first_look()
+	g.plays = 30
+	expect("qa: the first dash guide is for a new player's first runs, not an old player", new_player and g.first and not g.first_look())
+	g.frame(0)
+	drop(g)
+	# A rank only once someone else is on the board.
+	clear()
+	g = fresh()
+	g.start({})
+	g.score = 500
+	g.room = 3
+	g.board_submit()
+	var alone: bool = not g.board_rivals() and g.board_place().size() > 0
+	g.board_open().runs.append({"name": "친구", "score": 900, "wave": 6, "hero": 0, "lv": 0, "tre": [], "at": "", "daily": 0})
+	expect("qa: no rank when the board holds only this player's runs; a rank once a friend is there", alone and g.board_rivals())
+	drop(g)
+	# An old save's best goes on a board that never saw it, once.
+	clear()
+	put(SAVE, JSON.stringify({"high": 12345, "best": 17, "bank": 5}))
+	put(BOARD, JSON.stringify({"name": "", "runs": [{"name": "탐험가", "score": 300, "wave": 2, "hero": 0, "at": "2026-12-19T00:00:00Z", "daily": 0}]}))
+	g = fresh()
+	var rows: Array = g.board_list()
+	g.board_save()
+	drop(g)
+	g = fresh()
+	expect("qa: an old best shows on the ranking, once", rows.size() > 0 and rows[0].score == 12345 and g.board_open().runs.filter(func(r: Dictionary) -> bool: return r.score == 12345).size() == 1)
+	drop(g)
+	clear()
+	put(SAVE, JSON.stringify({"high": 800, "best": 5}))
+	g = fresh()
+	expect("qa: with no board file the best is still there", g.board_list().size() == 1 and g.board_list()[0].score == 800)
+	drop(g)
+	# Notes wait for a fever to end; a warning does not.
+	clear()
+	g = _at(3)
+	g.fever = 2.0
+	g.msg = {}
+	g.note("오늘의 임무 완료  +20 코인")
+	var waited: bool = g.msg.is_empty() and g.held_notes.size() == 1
+	g.note("마지막 하트", g.RED)
+	var warned: bool = g.msg.get("t") == "마지막 하트"
+	g.msg = {}
+	g.fever = 0.0
+	g.show_held_note()
+	expect("qa: a note waits for the fever to end, a warning shows at once", waited and warned and g.msg.get("t") == "오늘의 임무 완료  +20 코인" and g.held_notes.is_empty())
 	drop(g)
