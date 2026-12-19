@@ -805,8 +805,8 @@ func skill_piece(id: String, f: int, x: float, y: float, a := 0.0, k := 1.0) -> 
 
 
 ## A sheet laid end to end from x, y to bx, by (its top runs along the way), w game pixels wide, with an optional
-## head piece at the far end. False while the sheet is not there.
-func skill_strip(id: String, head: String, x: float, y: float, bx: float, by: float, f: int, w: float) -> bool:
+## head piece at the far end. The first taper game pixels start narrow and widen. False while the sheet is not there.
+func skill_strip(id: String, head: String, x: float, y: float, bx: float, by: float, f: int, w: float, taper := 0.0) -> bool:
 	var sheet := skill_sheet(id)
 	if not sheet:
 		return false
@@ -821,9 +821,16 @@ func skill_strip(id: String, head: String, x: float, y: float, bx: float, by: fl
 	pen.scale(k / 2, k / 2)
 	var s := 0.0
 	var end: float = d - (o[1] if cap else 0.0)
+	var thin := taper * 2 / k
 	while s < end - .5:
-		var piece := minf(o[1], end - s)
-		pen.part(sheet, Rect2(left, SKILL_PAD + o[1] - piece, o[0], piece), -o[0] / 2.0, -s - piece, o[0], piece)
+		# Inside the taper the strip goes in thin slices, each a little wider than the last.
+		# Rows go on from where the last piece stopped, so the sheet still joins end to end.
+		var row := fmod(s, o[1])
+		var piece := minf(o[1] - row, end - s)
+		if s < thin:
+			piece = minf(piece, 6.0)
+		var wide: float = o[0] * (lerpf(.4, 1, smoothstep(0, 1, (s + piece / 2) / thin)) if s < thin else 1.0)
+		pen.part(sheet, Rect2(left, SKILL_PAD + o[1] - row - piece, o[0], piece), -wide / 2, -s - piece, wide, piece)
 		s += piece
 	if cap:
 		var h: Array = SKILL_ART[head]
@@ -872,7 +879,7 @@ func draw_skill() -> void:
 		var y: float = jet.y
 		var long := JET_LONG * minf(1, k * 4)
 		pen.alpha = (.35 if drag else 1.0) * (1 - k * k)
-		if not skill_strip("skill_jet", "skill_jet_end", x, y, x + cos(a) * long, y + sin(a) * long, skill_cell("skill_jet", time - jet.t, true), JET_HALF * 2):
+		if not skill_strip("skill_jet", "skill_jet_end", x, y, x + cos(a) * long, y + sin(a) * long, skill_cell("skill_jet", time - jet.t, true), JET_HALF * 2, 28):
 			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, Color(SKILL_INK[5], .5), JET_HALF * 2 * (1 - .4 * k))
 			pen.line(x, y, x + cos(a) * long, y + sin(a) * long, "#d9f4ff", 10 * (1 - k) + 2)
 	if armed and hp > 0:

@@ -2287,23 +2287,33 @@ func _bosses() -> void:
 	var rounds_ok := true
 	var firsts := {}
 	var seams_ok := true
+	var late_ok := true
+	var after_own := 0
+	var orders := {}
 	for d in 300:
 		g.boss_deal = d
 		var order := []
 		for w in range(5, 205, 5):
 			order.append(g.boss_kind(w))
 		firsts[order[0]] = true
-		for r in 10:
-			var four: Array = order.slice(r * 4, r * 4 + 4)
-			rounds_ok = rounds_ok and four.has("king") and four.has("box") and four.has("card") and four.has("train")
-			rounds_ok = rounds_ok and four.find("card") % 2 == 0 and four.find("train") % 2 == 1
+		orders[str(order.slice(0, 8))] = true
+		# Every kind leads one of the first eight boss waves, and then once in each eight after.
+		for r in 5:
+			var eight: Array = order.slice(r * 8, r * 8 + 8)
+			rounds_ok = rounds_ok and g.BOSS_KINDS.all(func(k: String) -> bool: return eight.count(k) == 1)
 		for i in order.size() - 1:
 			seams_ok = seams_ok and order[i] != order[i + 1]
+		for i in order.size():
+			late_ok = late_ok and g.BOSS_FROM.get(order[i], 0) <= 5 * (i + 1)
+			if order[i] == g.mini_kind(5 * (i + 1) - 2):
+				after_own += 1
 		for w in range(5, 205, 5):
 			rounds_ok = rounds_ok and g.guard_wave(w) == (g.boss_kind(w) == "king")
-	expect("each round of four boss waves brings all four bosses, the card king and the train in their own slots", rounds_ok)
+	expect("every boss kind leads one of each eight boss waves", rounds_ok)
 	expect("the same boss never leads two boss waves in a row", seams_ok)
-	expect("wave 5 can open with the king, the toy box or the card king", firsts.size() == 3 and not firsts.has("train"))
+	expect("wave 5 opens with a gentle boss, and the harder ones only come later", firsts.keys().all(func(k: String) -> bool: return g.BOSS_EASY.has(k)) and firsts.size() >= 3 and late_ok)
+	expect("a boss almost never follows its own mini boss wave", after_own < 300 * 40 / 50)
+	expect("deals give many different orders", orders.size() > 200)
 	g.boss_deal = -1
 	expect("without a deal the old order stays", g.boss_kind(5) == "king" and g.boss_kind(10) == "box" and g.boss_kind(15) == "king")
 	g.run_kit = {"daily": {"rule": "boss"}, "mult": 1.0}
@@ -2311,10 +2321,11 @@ func _bosses() -> void:
 	var rush := []
 	for w in range(1, 9):
 		rush.append(g.boss_kind(w))
-	expect("the boss rush deals its bosses wave after wave", rush.slice(0, 4).has("card") and rush.slice(0, 4).has("king") and rush.slice(4).has("train") and rush.slice(4).has("box"))
+	expect("the boss rush deals its bosses wave after wave", range(7).all(func(i: int) -> bool: return rush[i] != rush[i + 1]) and rush.slice(0, 4).all(func(k: String) -> bool: return g.BOSS_EASY.has(k)) and rush.slice(0, 4).count(rush[0]) == 1)
 	g.run_kit = {}
 	g.boss_deal = _deal_for(g, 10, "train")
 	expect("the banner shows the boss of the deal", g.boss_intro(10)[0] == "큰 꼬마 기차" and g.big_sheets(10) == ["train_giant"])
+	_forms()
 	drop(g)
 
 	# The king slams before his rage too, and stands dizzy after.
@@ -2385,13 +2396,15 @@ func _bosses() -> void:
 	g = _boss_at(10, "train")
 	var train := _lord_of(g)
 	expect("a big train leads a wave 10 boss", train != null and train.type == 5 and train.lord and train.full == g.boss_life())
+	# The drawn arena may stand pillars in the lane or narrow it, so the player waits close by.
+	g.rocks.clear()
 	train.x = 100
 	train.y = 300
 	train.t = .9
 	train.aim = null
 	train.rush = null
 	train.dazed = 0
-	g.p = Core.Pt.new(320, 300)
+	g.p = Core.Pt.new(220, 300)
 	_run(g, train, 1)
 	var lane_mark: bool = train.aim != null and train.aim.left > 150 and train.aim.dx > .9 and g.boss_next(train)[0] == "돌진"
 	hp0 = g.hp
@@ -2425,6 +2438,204 @@ func _bosses() -> void:
 	expect("the wave 25 card king brings two crowns and a big train", g.boss and crowns == 2 and bigs.has(9) and bigs.has(5) and g.big_sheets(25) == ["card_king", "train_giant"])
 	drop(g)
 	clear()
+
+
+## A new boss or mini boss kind on the field, standing still with its first move a little off.
+func _form_foe(g: Node2D, form: String, lord := false) -> Core.Foe:
+	g.enemy(g.FORMS[form][1], 210, 260, 5, true, true)
+	var e: Core.Foe = g.foes[-1]
+	g._form_init(e, form)
+	if lord:
+		g._make_lord(e)
+	e.t = g.FORM_WARN + .05
+	return e
+
+
+## Steps a form foe with the floor (traps, pools, quakes) and the shots; the player never dies.
+func _form_run(g: Node2D, e: Core.Foe, n: int, seen: Dictionary) -> void:
+	for i in n:
+		g.hp = 99
+		g._step_foe(e, .016, false)
+		g._field_step(.016, false)
+		g._step_shots(.016, false)
+		g.inv = 0
+		if e.aim:
+			seen["warn " + e.plan] = true
+		if e.rush:
+			seen.rush = true
+		if e.dazed > 0:
+			seen.daze = true
+			seen.next = g.boss_next(e)[0]
+		seen.shots = maxi(seen.get("shots", 0), g.shots.size())
+		seen.traps = maxi(seen.get("traps", 0), g.traps.size())
+		seen.quakes = maxi(seen.get("quakes", 0), g.quakes.size())
+		seen.pools = maxi(seen.get("pools", 0), g.pools.size())
+		seen.legs = maxi(seen.get("legs", 0), e.marks.size())
+		seen.hurt = seen.get("hurt", 0) + (99 - g.hp)
+
+
+## Each new kind warns before every move, then does it, and hurts a player who stays in it.
+func _forms() -> void:
+	# Mini bosses and arenas are dealt from the same deal.
+	var g := fresh()
+	var seams := true
+	var opens := true
+	var all_six := true
+	var arenas := true
+	var partners := true
+	var tours := {}
+	for d in 200:
+		g.boss_deal = d
+		var minis := []
+		for w in range(3, 103, 5):
+			minis.append(g.mini_kind(w))
+			partners = partners and (g.partner_kind(w) == "" if w < 13 else g.partner_kind(w) != g.mini_kind(w) and g.partner(w) == g.MINI_TYPES[g.partner_kind(w)])
+		opens = opens and g.MINI_EASY.has(minis[0])
+		all_six = all_six and g.MINI_KINDS.all(func(k: String) -> bool: return minis.slice(0, 6).count(k) == 1)
+		for i in minis.size() - 1:
+			seams = seams and minis[i] != minis[i + 1]
+		var tour := []
+		for w in range(1, 73, 2):
+			tour.append(g.index_for(w))
+		tours[str(tour.slice(0, 12))] = true
+		arenas = arenas and tour[0] == 0 and g.index_for(2) == 0
+		for lap in 6:
+			var six: Array = tour.slice(lap * 6, lap * 6 + 6)
+			arenas = arenas and range(6).all(func(f: int) -> bool: return six.count(f) == 1)
+			arenas = arenas and range(6).all(func(i: int) -> bool: return (six[i] >= 3) == (i % 2 == 1))
+		for i in tour.size() - 1:
+			arenas = arenas and tour[i] != tour[i + 1]
+	expect("each run deals its mini bosses: a gentle one first, all six by wave 28, never twice in a row", opens and all_six and seams)
+	expect("partners from wave 13 are dealt too and never the wave's own mini boss", partners)
+	expect("the arenas come in a dealt order: forest first, open and blocked in turn, all six each round", arenas and tours.size() > 20)
+	g.boss_deal = -1
+	expect("without a deal the old arenas and mini bosses stay", range(1, 25).all(func(w: int) -> bool: return g.index_for(w) == g.TOUR[(w - 1) / 2 % 6]) and g.mini_kind(3) == "train" and g.mini_kind(8) == "card" and g.partner(13) == 7)
+	var day: Dictionary = g.daily_today()
+	g.boss_deal = 5
+	expect("the daily screen shows the day's own arena", g.index_for(day.start, int(day.day) & 0xFFFF) == g.index_for(day.start, int(day.day) & 0xFFFF) and g.boss_deal == 5)
+	drop(g)
+
+	# A run keeps its deal through a revive.
+	g = fresh()
+	g.start({})
+	var before := [g.boss_kind(15), g.mini_kind(13), g.index_for(9)]
+	g.bank = 999
+	g.mode = "revive"
+	g.revive()
+	expect("a revive keeps the run's bosses, mini bosses and arenas", before == [g.boss_kind(15), g.mini_kind(13), g.index_for(9)])
+	drop(g)
+
+	# A dealt wave brings what it says.
+	for form: String in ["top", "drum", "music", "croc"]:
+		g = _at(14)
+		g.boss_deal = _deal_for(g, 15, form)
+		g.next_wave()
+		var lord: Core.Portal = null
+		for o: Core.Portal in g.portals:
+			if o.lord:
+				lord = o
+		expect("a %s boss wave brings it as the boss, with its banner and sheet" % form, lord != null and lord.form == form and g.boss_intro(15)[0] == g.FORMS[form][0] and g.big_sheets(15).has(g.form_sheet(form)))
+		drop(g)
+	for form: String in ["crab", "can", "puffer"]:
+		g = _at(12)
+		for d in 400:
+			g.boss_deal = d
+			if g.mini_kind(13) == form:
+				break
+		g.next_wave()
+		var big: Core.Portal = null
+		for o: Core.Portal in g.portals:
+			if o.mini and o.form == form:
+				big = o
+		for i in 90:
+			g.frame(.016)
+		var e: Core.Foe = null
+		for o: Core.Foe in g.foes:
+			if o.form == form:
+				e = o
+		expect("a %s mini boss wave brings it, drawn in its stand-in" % form, big != null and e != null and e.mini and e.type == g.FORMS[form][1] and g.boss_intro(13)[0] == g.FORMS[form][0] and g.form_sheet(form) == g.FORMS[form][2] and g.form_tint(form) != Color.WHITE)
+		drop(g)
+
+	# Each kind on its own: the warning, then the move.
+	var seen := {}
+	g = _at(15)
+	var top := _form_foe(g, "top", true)
+	g.p = Core.Pt.new(210, 560)
+	_form_run(g, top, 600, seen)
+	expect("팽이 대왕 warns its spin with shot lanes, then fires rings", seen.has("warn spin") and seen.shots >= 16)
+	expect("then warns a bouncing run of three lanes, runs it and stands dazed", seen.has("warn bounce") and seen.legs == 3 and seen.rush and seen.daze and seen.next == "빈틈!")
+	expect("and its runs and rings hurt", seen.hurt > 0)
+	g.msg = {}
+	g.harm(top, top.h - top.full / 2, Core.Pt.new(top.x, top.y + 60), true)
+	expect("at half life it rages", top.rage and g.msg.size() > 0)
+	seen = {}
+	top.rounds = 0
+	top.rush = null
+	top.aim = null
+	top.dazed = 0
+	top.turns = 1
+	top.t = g.FORM_WARN + .05
+	_form_run(g, top, 30, seen)
+	expect("angry, it adds a five lane storm", seen.has("warn storm") and seen.legs == 5)
+	drop(g)
+
+	seen = {}
+	g = _at(15)
+	var drum := _form_foe(g, "drum", true)
+	g.p = Core.Pt.new(210, 380)
+	_form_run(g, drum, 360, seen)
+	expect("북 대장 marks beats on the player one after another", seen.has("warn beat") and seen.traps >= 1 and seen.hurt >= 2)
+	expect("and pounds rings along the ground", seen.has("warn quake") and seen.quakes >= 1)
+	drop(g)
+
+	seen = {}
+	g = _at(15)
+	var music := _form_foe(g, "music", true)
+	g.p = Core.Pt.new(210, 520)
+	_form_run(g, music, 330, seen)
+	expect("오르골 여왕 warns four arms, then turns a spiral of notes", seen.has("warn spiral") and seen.shots >= 20)
+	expect("then rings the player with circles and leaves one gap", seen.has("warn lullaby") and seen.traps == 7 and seen.hurt > 0)
+	drop(g)
+
+	seen = {}
+	g = _at(15)
+	var croc := _form_foe(g, "croc", true)
+	g.p = Core.Pt.new(210, 520)
+	_form_run(g, croc, 420, seen)
+	expect("악어 대장 marks three puddles that stay on the floor", seen.has("warn puddle") and seen.traps == 3 and seen.pools == 3)
+	expect("then bites along a lane twice and stands dazed", seen.has("warn chomp") and seen.rush and seen.daze)
+	drop(g)
+
+	seen = {}
+	g = _at(13)
+	var crab := _form_foe(g, "crab")
+	crab.angle = PI / 2
+	g.p = Core.Pt.new(210, 360)
+	_form_run(g, crab, 200, seen)
+	expect("큰 집게 로봇 marks a claw fan and pinches in it", seen.has("warn pinch") and seen.hurt > 0)
+	expect("its front is shielded, its back is open", not g.vulnerable(crab, Core.Pt.new(crab.x + cos(crab.angle) * 60, crab.y + sin(crab.angle) * 60)) and g.vulnerable(crab, Core.Pt.new(crab.x - cos(crab.angle) * 60, crab.y - sin(crab.angle) * 60)))
+	_form_run(g, crab, 200, seen)
+	expect("then runs sideways along a marked lane", seen.has("warn scuttle") and seen.rush)
+	drop(g)
+
+	seen = {}
+	g = _at(13)
+	var can := _form_foe(g, "can")
+	g.p = Core.Pt.new(210, 480)
+	_form_run(g, can, 75, seen)
+	var lids: int = g.shots.filter(func(o: Core.Shot) -> bool: return o.back > 0 and o.owner == can).size()
+	expect("큰 깡통 marks three lanes, then throws three lids that come back", seen.has("warn lids") and lids == 3)
+	_form_run(g, can, 300, seen)
+	expect("then rolls along a lane and stops dazed", seen.has("warn roll") and seen.rush and seen.daze)
+	drop(g)
+
+	seen = {}
+	g = _at(13)
+	var puffer := _form_foe(g, "puffer")
+	g.p = Core.Pt.new(210, 330)
+	_form_run(g, puffer, 75, seen)
+	expect("큰 풍선 복어 marks how far it swells, then hurts within it and fires ten spikes", seen.has("warn puff") and seen.hurt > 0 and seen.shots == 10)
+	drop(g)
 
 
 ## Takes relic i the way a tap on its card does.

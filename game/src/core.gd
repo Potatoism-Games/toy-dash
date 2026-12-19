@@ -185,6 +185,32 @@ const LID_SPEED := 285.0
 const LID_REACH := 250.0
 ## The second big one on mini boss waves from wave 13: frog, frog, card king, train, then round again.
 const PARTNERS := [7, 7, 9, 5]
+## Who leads a boss wave. Each run deals its own order from its deal (boss_kind): every kind once before any comes
+## back, never the same twice in a row. The first boss comes from the gentle ones, some only from a later wave.
+const BOSS_KINDS := ["king", "box", "card", "train", "top", "drum", "music", "croc"]
+const BOSS_EASY := ["king", "box", "card", "drum"]
+const BOSS_FROM := {"train": 10, "top": 10, "croc": 10, "music": 15}
+## The mini boss of waves 3, 8, 13 and so on, dealt the same way (mini_kind), and its enemy type.
+const MINI_KINDS := ["train", "card", "frog", "crab", "can", "puffer"]
+const MINI_EASY := ["train", "crab", "puffer"]
+const MINI_FROM := {"card": 8, "frog": 8, "can": 8}
+const MINI_TYPES := {"train": 5, "card": 9, "frog": 7, "crab": 6, "can": 14, "puffer": 11}
+## The new boss and mini boss kinds (combat.gd _form_step). They fight on an old enemy type, which keeps its rules
+## of being hit (the crab's front shield, the music box guarding its friends), and stand in its sheet in their own
+## colour and size until their own sheet is in art/foes (art.gd form_sheet).
+## [name, enemy type, stand-in sheet, tint, own sheet, moves: the last one only once angry]
+const FORMS := {
+	"top": ["팽이 대왕", 1, "top", "#ffc27a", "top_king", ["spin", "bounce", "storm"]],
+	"drum": ["북 대장", 3, "monkey", "#ff9c8a", "monkey_drum", ["beat", "quake", "march"]],
+	"music": ["오르골 여왕", 10, "musicbox", "#f2b8ff", "musicbox_queen", ["spiral", "lullaby", "duet"]],
+	"croc": ["악어 대장", 8, "croc", "#9cf0c0", "croc_captain", ["puddle", "chomp", "flood"]],
+	"crab": ["큰 집게 로봇", 6, "crab", "#ffb0a0", "crab_giant", ["pinch", "scuttle", "snap"]],
+	"can": ["큰 깡통", 14, "tincan", "#ffe28a", "tincan_giant", ["lids", "roll", "lids5"]],
+	"puffer": ["큰 풍선 복어", 11, "balloon", "#b8d8ff", "balloon_giant", ["puff", "bump", "burst"]]}
+## What the boss bar says each move is.
+const FORM_MOVES := {"spin": "회전", "bounce": "튕기기", "storm": "튕기기", "beat": "북소리", "quake": "충격파", "march": "행진",
+	"spiral": "소용돌이", "lullaby": "자장가", "duet": "소용돌이", "puddle": "물웅덩이", "chomp": "돌진", "flood": "물웅덩이",
+	"pinch": "집게", "scuttle": "옆걸음", "snap": "집게", "lids": "뚜껑", "roll": "구르기", "lids5": "뚜껑", "puff": "가시", "bump": "들이받기", "burst": "가시"}
 ## From this wave crowns come in five kinds.
 const ELITE_MORE := 16
 
@@ -328,10 +354,13 @@ class Foe extends Pt:
 	var lay: Track
 	## A card king or big train that leads a boss wave: boss life, and the wave ends when it falls.
 	var lord := false
+	## One of the new boss and mini boss kinds (FORMS), or "". Its warned lanes: a list of [from, to] points.
+	var form := ""
+	var marks: Array = []
 
 	func copy() -> Foe:
 		var o := Foe.new(x, y)
-		for key in ["type", "mini", "guard", "t", "h", "full", "r", "cd", "angle", "stride", "side", "blink", "kick", "bomb", "gold", "elite", "rank", "shell"]:
+		for key in ["type", "mini", "guard", "t", "h", "full", "r", "cd", "angle", "stride", "side", "blink", "kick", "bomb", "gold", "elite", "rank", "shell", "form"]:
 			o.set(key, get(key))
 		return o
 
@@ -405,6 +434,7 @@ class Portal extends Pt:
 	var plain := false
 	var crown := -1
 	var lord := false
+	var form := ""
 
 
 ## A round pillar, or a square one when hw and hh are set. Doors use it too.
@@ -759,7 +789,10 @@ var first := true
 var boss := false
 ## The boss order of this run, drawn at its start (combat.gd start). Below zero, before any run, the king and
 ## the toy box take turns as they always did.
+## The same deal also orders the mini bosses, their partners and the arenas, so a revive or a pause keeps them all.
 var boss_deal := -1
+## The orders dealt so far, for the deal and rule they were dealt from (boss_kind, mini_kind).
+var _dealt := {}
 ## When this wave began on the field clock, and how long the last boss wave took.
 var wave_from := 0.0
 var boss_took := 0.0
@@ -1073,27 +1106,76 @@ func guard_wave(n: int) -> bool:
 func boss_kind(n: int) -> String:
 	if boss_deal < 0:
 		return "king" if (n % 10 == 5 if n % 5 == 0 else n % 2 == 1) else "box"
+	var rush := daily_rule() == "boss"
 	@warning_ignore("integer_division")
-	var slot := n - 1 if daily_rule() == "boss" else maxi(0, n / 5 - 1)
-	var order := []
+	var slot := n - 1 if rush else maxi(0, n / 5 - 1)
+	var order: Array = _order("boss" if not rush else "rush")
+	while order.size() <= slot:
+		var i := order.size()
+		var wave := i + 1 if rush else 5 * (i + 1)
+		# A card king or a big train never leads a boss wave just after its own mini boss wave.
+		var avoid := "" if rush or wave < 5 else mini_kind(wave - 2)
+		order.append(_deal_next(order, BOSS_EASY if i == 0 else BOSS_KINDS.filter(func(k: String) -> bool: return BOSS_FROM.get(k, 0) <= wave), avoid, 1))
+	return order[slot]
+
+
+## The mini boss of mini boss wave n (3, 8, 13 ...), dealt like the bosses. Any other wave gets the last one's.
+## Without a deal the big train takes waves 3, 13, 23 and the card king 8, 18, 28 as before.
+func mini_kind(n: int) -> String:
+	if boss_deal < 0:
+		return "train" if n % 10 == 3 else "card"
 	@warning_ignore("integer_division")
-	for r in slot / 4 + 1:
-		var h := (boss_deal + r * 0x9E3779B1) & 0xFFFFFFFF
-		h = ((h ^ (h >> 16)) * 0x45D9F3B) & 0xFFFFFFFF
-		h = ((h ^ (h >> 16)) * 0x45D9F3B) & 0xFFFFFFFF
-		h ^= h >> 16
-		var next := ["", "", "", ""]
-		next[2 * (h & 1)] = "card"
-		next[1 + 2 * (h >> 1 & 1)] = "train"
-		var left := ["king", "box"] if h >> 2 & 1 else ["box", "king"]
-		for i in 4:
-			if not next[i]:
-				next[i] = left.pop_back()
-		if order.size() and next[0] == order[3]:
-			next[0] = next[2]
-			next[2] = order[3]
-		order = next
-	return order[slot % 4]
+	var slot := maxi(0, (n - 3) / 5)
+	var order: Array = _order("mini")
+	while order.size() <= slot:
+		var i := order.size()
+		var wave := 3 + 5 * i
+		order.append(_deal_next(order, MINI_EASY if i == 0 else MINI_KINDS.filter(func(k: String) -> bool: return MINI_FROM.get(k, 0) <= wave), "", 2))
+	return order[slot]
+
+
+## The order dealt so far under this name. A new deal starts every order over.
+func _order(name: String) -> Array:
+	if _dealt.get("deal", -9) != boss_deal:
+		_dealt = {"deal": boss_deal}
+	if not _dealt.has(name):
+		_dealt[name] = []
+	return _dealt[name]
+
+
+## The next kind of an order: from pool, none dealt since the last time every kind came, never the last one again,
+## and not `avoid` while anything else is left. Of those, the one the deal scores lowest.
+func _deal_next(order: Array, pool: Array, avoid: String, salt: int) -> String:
+	var all: Array = BOSS_KINDS if salt == 1 else MINI_KINDS
+	var seen := {}
+	for k: String in order:
+		seen[k] = true
+		if seen.size() == all.size():
+			seen = {}
+	var last: String = order[-1] if order.size() else ""
+	var fresh_ones := pool.filter(func(k: String) -> bool: return not seen.has(k) and k != last)
+	if fresh_ones.is_empty():
+		fresh_ones = pool.filter(func(k: String) -> bool: return k != last)
+	var picks := fresh_ones.filter(func(k: String) -> bool: return k != avoid)
+	if picks.is_empty():
+		picks = fresh_ones
+	var best: String = picks[0]
+	var low := 1 << 40
+	for k: String in picks:
+		var h := deal_hash(boss_deal, salt, order.size() * 16 + all.find(k))
+		if h < low:
+			low = h
+			best = k
+	return best
+
+
+## A number from a deal for slot i of the list named by salt. The same deal always gives the same numbers, and
+## nothing here draws from rnd.
+static func deal_hash(deal: int, salt: int, i: int) -> int:
+	var h := (deal * 0x9E3779B1 + salt * 0x85EBCA6B + i * 0xC2B2AE35) & 0xFFFFFFFF
+	h = ((h ^ (h >> 16)) * 0x45D9F3B) & 0xFFFFFFFF
+	h = ((h ^ (h >> 16)) * 0x45D9F3B) & 0xFFFFFFFF
+	return h ^ (h >> 16)
 
 
 ## The one a boss wave waits for: the king, the toy box, or a card king or big train that leads it.
@@ -1160,9 +1242,23 @@ func foe_life(type: int) -> int:
 
 
 ## The second big one on a mini boss wave, or 0.
-static func partner(n: int) -> int:
+func partner(n: int) -> int:
+	if boss_deal >= 0:
+		return MINI_TYPES[partner_kind(n)] if partner_kind(n) else 0
 	@warning_ignore("integer_division")
 	return PARTNERS[(n - 13) / 5 % PARTNERS.size()] if n >= 13 and n % 5 == 3 else 0
+
+
+## The kind of the second big one on mini boss wave n from wave 13, dealt from the run's deal: any mini boss kind
+## but the wave's own. "" on other waves.
+func partner_kind(n: int) -> String:
+	if n < 13 or n % 5 != 3:
+		return ""
+	if boss_deal < 0:
+		return {5: "train", 7: "frog", 9: "card"}[partner(n)]
+	var own := mini_kind(n)
+	var pool := MINI_KINDS.filter(func(k: String) -> bool: return k != own)
+	return pool[deal_hash(boss_deal, 3, n) % pool.size()]
 
 
 ## The first boss keeps its old life. Past it the life climbs steeply: about twice the old by wave 15, where a
@@ -1218,6 +1314,8 @@ func shield(e: Foe) -> bool:
 
 
 func foe_name(e: Foe) -> String:
+	if e.form:
+		return FORMS[e.form][0]
 	if e.type == 4 and e.guard:
 		return "태엽 왕"
 	if e.type == 9 and e.mini:

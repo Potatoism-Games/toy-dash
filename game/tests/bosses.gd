@@ -6,7 +6,9 @@ extends Node
 ## run: whole runs from wave 1 with the bot never healed; the deal is set so wave 5 has the boss named, and the
 ##   line says where the run ended and the hearts lost on waves 5 and 10.
 
-const FIGHTS := [[5, "king"], [5, "box"], [5, "card"], [10, "king"], [10, "box"], [10, "train"]]
+const FIGHTS := [[5, "king"], [5, "box"], [5, "card"], [10, "king"], [10, "box"], [10, "train"],
+	[5, "drum"], [10, "top"], [10, "croc"], [15, "music"], [15, "card"], [15, "top"],
+	[3, "train"], [3, "crab"], [3, "puffer"], [8, "card"], [8, "frog"], [8, "can"], [8, "crab"]]
 const OPENERS := ["old", "king", "box", "card"]
 const FRAME_CAP := 60 * 60 * 20
 
@@ -50,7 +52,7 @@ func _deal(g: Node2D, n: int, kind: String) -> void:
 		return
 	for d in 400:
 		g.boss_deal = d
-		if g.boss_kind(n) == kind:
+		if (g.mini_kind(n) if n % 5 == 3 and g.has_method("mini_kind") else g.boss_kind(n)) == kind:
 			return
 
 

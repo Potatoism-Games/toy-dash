@@ -132,6 +132,11 @@ func unit(id: String, x: float, y: float, size: float, flip := false) -> void:
 	pen.restore()
 
 
+## The sheet a foe is drawn from, for its height.
+func foe_sheet(e: Foe) -> String:
+	return form_sheet(e.form) if e.form else MOBS.get(foe_sprite(e), "")
+
+
 func foe_sprite(e: Foe) -> String:
 	return "boss_guard" if e.guard else "king_card" if e.mini and e.type == 9 else "lancer_big" if e.mini and e.type == 5 else FOE_ART[e.type]
 
@@ -153,6 +158,10 @@ func draw_foe(e: Foe, flip: bool) -> void:
 	if MOBS.has(id):
 		var sheet: String = MOBS[id]
 		var cell := mob_cell(e, windup(e))
+		# A new boss kind stands in an old enemy's sheet in its own colour until its own sheet comes.
+		if e.form:
+			form_mob(e.form, cell, e.x, e.y + e.r * .8, e.r, flip, e.blink > .05)
+			return
 		# A knocked top wobbles on its own short loop until it falls.
 		if e.dizzy:
 			sheet = "top_dizzy" if e.fallen < 0 else "top"
@@ -436,8 +445,8 @@ func shield_art(e: Foe, front: bool) -> void:
 	if e.guard or e.type == 6:
 		if (sin(e.angle) >= 0) == front:
 			var side := posmod(roundi(e.angle / TAU * SHIELD_TURNS), SHIELD_TURNS)
-			var reach := 47.0 if e.guard else CRAB_REACH
-			mob("king_giant_shield" if e.guard else "crab_shield", side, e.x + reach * cos(e.angle), e.y + reach * sin(e.angle) * (1.0 if front else .72) + (16.0 if e.guard else CRAB_LIFT), e.r)
+			var reach := 47.0 if e.guard else CRAB_REACH * e.r / 19.0
+			mob("king_giant_shield" if e.guard else "crab_shield", side, e.x + reach * cos(e.angle), e.y + reach * sin(e.angle) * (1.0 if front else .72) + (16.0 if e.guard else CRAB_LIFT * e.r / 19.0), e.r)
 		return
 	var kit: Dictionary = SHIELDS[e.type]
 	var r: float = kit.r

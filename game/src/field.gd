@@ -23,8 +23,24 @@ const ITEM_PAD := 16.0
 const GEM_PAD := 10.0
 
 
-func index_for(wave: int) -> int:
-	return TOUR[((wave - 1) / 2) % TOUR.size()]
+## The arena of a wave. With a deal (the run's, or a daily's) each round of six arenas comes in its own order:
+## open and blocked ones still take turns, so no arena follows itself, and a run always opens in the forest.
+## Without one the old tour stays.
+func index_for(wave: int, deal := -2) -> int:
+	if deal == -2:
+		deal = boss_deal
+	@warning_ignore("integer_division")
+	var leg := maxi(0, wave - 1) / 2
+	if deal < 0:
+		return TOUR[leg % TOUR.size()]
+	@warning_ignore("integer_division")
+	var lap := leg / TOUR.size()
+	var at := leg % TOUR.size()
+	var group: Array = [0, 1, 2] if at % 2 == 0 else [3, 4, 5]
+	var score := func(f: int) -> int: return -1 if lap == 0 and f == 0 else deal_hash(deal, 4, lap * 8 + f)
+	group.sort_custom(func(a: int, b: int) -> bool: return score.call(a) < score.call(b))
+	@warning_ignore("integer_division")
+	return group[at / 2]
 
 
 func _rock(x: float, y: float, r: float, hw := 0.0, hh := 0.0) -> Rock:

@@ -301,8 +301,9 @@ func _lord() -> void:
 	if kind == "king" or kind == "box":
 		summon(4)
 		return
-	summon(9 if kind == "card" else 5, true)
+	summon(FORMS[kind][1] if FORMS.has(kind) else 9 if kind == "card" else 5, true)
 	portals[-1].lord = true
+	portals[-1].form = kind if FORMS.has(kind) else ""
 
 
 ## Later boss cycles bring company. The king from wave 15 walks in with two crowned teeth, and from wave 25
@@ -353,13 +354,16 @@ func summon(type := 0, big := false, crown := -1) -> void:
 	# From wave 26 a second big one walks in half way through ordinary waves. From 13 the mini boss brings a partner.
 	var second := not type and partner(room) > 0 and spawn_left == spawn_count - 2
 	var mini := big or not type and (room % 5 == 3 and spawn_left == spawn_count - 1 or room >= 26 and not boss and spawn_left * 2 == spawn_count) or second
+	var form := ""
 	if not type:
 		spawn_left -= 1
 		var n: float = rnd.call()
 		if second:
 			type = partner(room)
+			form = partner_kind(room) if FORMS.has(partner_kind(room)) else ""
 		elif mini:
-			type = 5 if room % 10 == 3 else 9
+			type = MINI_TYPES[mini_kind(room)]
+			form = mini_kind(room) if FORMS.has(mini_kind(room)) else ""
 		else:
 			if spawn_left == spawn_count - 1:
 				type = INTRO.get(room, 0)
@@ -385,6 +389,7 @@ func summon(type := 0, big := false, crown := -1) -> void:
 			break
 	_portal(type, pos.x, pos.y, .78 if boss else .58, mini)
 	portals[-1].crown = crown
+	portals[-1].form = form
 
 
 func enemy(type: int, x: float, y: float, t: float, mini := false, plain := false) -> void:
@@ -477,6 +482,8 @@ func spawns(dt: float) -> void:
 		enemy(f.type, f.x, f.y, 1.3 + rnd.call() * .8 + maxi(0, 5 - room) * .16, f.mini, f.plain or f.crown >= 0)
 		if f.crown >= 0:
 			_crown_up(foes[had], f.crown)
+		if f.form:
+			_form_init(foes[had], f.form)
 		if f.lord:
 			_make_lord(foes[had])
 		for e: Foe in foes.slice(had):
@@ -1364,6 +1371,8 @@ func harm(e: Foe, n: int, source: Pt, direct := false) -> void:
 		_enrage(e)
 	elif e.type == 4 and not e.guard and not e.rage and e.h > 0 and e.h <= e.full / 2.0:
 		_enrage_box(e)
+	elif e.form and (room >= 8 or e.lord) and not e.rage and e.h > 0 and e.h <= e.full / 2.0:
+		_enrage_form(e)
 	elif e.mini and (e.type == 5 or e.type == 9) and (room >= 8 or e.lord) and not e.rage and e.h > 0 and e.h <= e.full / 2.0:
 		_enrage_big(e)
 	var far := span(e, source)
@@ -1796,6 +1805,11 @@ func _step_slam(e: Foe, dt: float, moving: bool) -> void:
 ## Half a turn takes 1.7 seconds in all, long enough to dash past and strike the back. Angry, about one.
 ## What the boss does next and how much of the wait is left, 1 to 0. Only for the picture.
 func boss_next(e: Foe) -> Array:
+	if e.form and e.dazed <= 0:
+		if e.aim or e.rush or e.rounds:
+			return [FORM_MOVES.get(e.plan, "탄환"), 0.0]
+		var plans: Array = FORMS[e.form][5]
+		return [FORM_MOVES[plans[(e.turns + 1) % (plans.size() - (0 if e.rage else 1))]], clampf((e.t - FORM_WARN) / (_form_wait(e) - FORM_WARN), 0, 1)]
 	if e.dazed > 0:
 		return ["빈틈!", clampf(e.dazed / SLAM_DAZE, 0, 1)]
 	if e.leap or e.warp:
@@ -2187,6 +2201,387 @@ func _row(x: float, y: float, dx: float, dy: float) -> void:
 	o.by = b.y
 
 
+# New boss and mini boss kinds (core.gd FORMS). Each turns through its moves; every move shows its warning for
+# FORM_WARN before it goes: lanes for a run, circles on the floor, a fan, a ring, or the paths of its shots.
+
+## Seconds from one move to the next, calm and angry. Late waves shorten it with fury, never below FORM_FAST of it.
+const FORM_WAIT := 2.3
+const FORM_RAGE_WAIT := 1.75
+const FORM_FAST := .72
+const FORM_WARN := 1.05
+## Standing dazed after a run ends at a wall: the moment to hit back.
+const FORM_DAZE := 1.4
+const FORM_RUSH := 600.0
+const FORM_POOL_LIFE := 3.6
+## The drum major's beats, the crab's claw fan, the puffer's spikes and the music box queen's lullaby circles.
+const BEAT_R := 54.0
+const PINCH_R := 118.0
+const PUFF_R := 96.0
+const LULLABY_R := 38.0
+const LULLABY_RING := 94.0
+
+
+func _form_init(e: Foe, form: String) -> void:
+	e.form = form
+	# Its first warning deals the first move of its list (_next_plan).
+	e.turns = -1
+	e.plan = ""
+	e.marks = []
+	e.t += .8
+
+
+func _form_wait(e: Foe) -> float:
+	return (FORM_RAGE_WAIT if e.rage else FORM_WAIT) * maxf(FORM_FAST, fury())
+
+
+## Half life: a sharper turn of moves with the angry one in it. A boss calls two teeth.
+func _enrage_form(e: Foe) -> void:
+	e.rage = true
+	rage_at = ui_time
+	var name := foe_name(e)
+	var last := name.unicode_at(name.length() - 1) - 0xAC00
+	note(name + ("이" if last >= 0 and last < 11172 and last % 28 else "가") + " 화났다!", RED)
+	sample("creature_roar_01", .18, 1.0)
+	shake = maxf(shake, 8)
+	if e.lord:
+		for i in 2:
+			if portals.size() + foes.size() < 7:
+				summon(1)
+
+
+func _form_step(e: Foe, dt: float, moving: bool) -> void:
+	if e.dazed > 0:
+		e.dazed -= dt
+		return
+	if e.rush:
+		_form_run(e, dt, moving)
+		return
+	e.t -= dt
+	if e.rounds > 0:
+		if e.t <= 0:
+			_form_round(e, moving)
+		return
+	if not e.aim:
+		if not moving:
+			_patrol(e, dt)
+			_form_face(e, dt)
+		if e.t > FORM_WARN:
+			return
+		e.aim = Aim.new(p.x, p.y)
+		_form_face(e, 9)
+		cast_sound(e)
+		_next_plan(e, FORMS[e.form][5])
+		_form_marks(e)
+	if e.t > 0:
+		return
+	var at := e.aim
+	e.aim = null
+	e.t = _form_wait(e)
+	_release(e, e.marks.size() > 0)
+	_form_act(e, at, moving)
+
+
+## The crab turns its shield after the player slowly, so its back can be reached. The others look straight at them.
+func _form_face(e: Foe, dt: float) -> void:
+	var a := atan2(p.y - e.y, p.x - e.x)
+	if e.form != "crab":
+		e.angle = a
+		return
+	var gap := atan2(sin(a - e.angle), cos(a - e.angle))
+	e.angle += clampf(gap, -1.5 * dt, 1.5 * dt)
+
+
+## The warning laid when a move begins: the lanes of a run, or marks on the floor.
+func _form_marks(e: Foe) -> void:
+	var far := maxf(1, span(p, e))
+	var dx := (p.x - e.x) / far
+	var dy := (p.y - e.y) / far
+	var fuse := maxf(.1, e.t)
+	e.marks = []
+	match e.plan:
+		"bounce", "storm":
+			# Aimed a little to one side of the player, so it zigzags off the walls.
+			e.marks = _form_path(e, atan2(dy, dx) + .3 * e.side, (5 if e.plan == "storm" else 3), 600)
+		"chomp", "roll", "bump":
+			e.marks = _form_lane(e, atan2(dy, dx), 240 if e.plan == "bump" else 420)
+			# Hemmed in by a pillar or a wall: it does its first move instead.
+			if e.marks.is_empty():
+				e.plan = FORMS[e.form][5][0]
+				_form_marks(e)
+		"scuttle":
+			# A crab runs sideways: along its shield, to the side with more room.
+			var a := e.angle + PI / 2
+			var left := _form_path(e, a, 1, 300)
+			var right := _form_path(e, a + PI, 1, 300)
+			e.marks = left if span(left[0][0], left[0][1]) >= span(right[0][0], right[0][1]) else right
+		"beat", "march":
+			_trap("pop", p.x, p.y, BEAT_R, fuse, foe_name(e) + "의 북소리", "#ff8a6b")
+		"puddle", "flood":
+			var spots := [Pt.new(p.x, p.y)]
+			if e.plan == "puddle":
+				spots += [Pt.new(p.x - dy * 96, p.y + dx * 96), Pt.new(p.x + dy * 96, p.y - dx * 96)]
+			else:
+				for j in 4:
+					spots.append(Pt.new(p.x + cos(PI / 2 * j + .4) * 104, p.y + sin(PI / 2 * j + .4) * 104))
+			for q: Pt in spots:
+				keep(q, 20)
+				_trap("puddle", q.x, q.y, 58, fuse + .1, foe_name(e) + "의 물웅덩이", "#5fd0c8")
+		"lullaby":
+			# A ring of circles round the player with one gap, on the far side from the queen, and one in the middle.
+			_trap("pop", p.x, p.y, LULLABY_R, fuse + .3, foe_name(e) + "의 자장가", "#e9a2ff")
+			var gap := atan2(dy, dx)
+			for j in range(1, 7):
+				var q := Pt.new(p.x + cos(gap + TAU * j / 7) * LULLABY_RING, p.y + sin(gap + TAU * j / 7) * LULLABY_RING)
+				keep(q, 14)
+				_trap("pop", q.x, q.y, LULLABY_R, fuse + .3, foe_name(e) + "의 자장가", "#e9a2ff")
+
+
+## A straight run at the player, or the nearest clearer line when a pillar stands in the way, like the king's charge.
+## Empty when every line nearby is shorter than FORM_LANE_MIN.
+func _form_lane(e: Foe, a: float, cap: float) -> Array:
+	var best := []
+	var score := -INF
+	for turn: float in [0.0, .3, -.3, .6, -.6, .9, -.9, 1.3, -1.3, 1.6, -1.6]:
+		var leg := _form_path(e, a + turn, 1, cap)
+		var far := span(leg[0][0], leg[0][1])
+		if far >= FORM_LANE_MIN and far - 150 * absf(turn) > score:
+			score = far - 150 * absf(turn)
+			best = leg
+	return best
+
+
+const FORM_LANE_MIN := 90.0
+
+
+## Where a run goes from e along a: straight to a wall or pillar, then off it like a ball, legs times,
+## each leg at most cap long. Worked out by the same rule that stops a body (field.gd keep).
+func _form_path(e: Foe, a: float, legs: int, cap: float) -> Array:
+	var out := []
+	var q := Pt.new(e.x, e.y)
+	var dx := cos(a)
+	var dy := sin(a)
+	var pad := body_pad(e)
+	for leg in legs:
+		var from := Pt.new(q.x, q.y)
+		var went := 0.0
+		var nx := 0.0
+		var ny := 0.0
+		while went < cap:
+			var x := q.x + dx * 8
+			var y := q.y + dy * 8
+			q.x = x
+			q.y = y
+			keep(q, pad)
+			var back := hypot(q.x - x, q.y - y)
+			if back >= 1:
+				nx = (q.x - x) / back
+				ny = (q.y - y) / back
+				break
+			went += 8
+		out.append([from, Pt.new(q.x, q.y)])
+		if not nx and not ny:
+			break
+		var dot := dx * nx + dy * ny
+		dx -= 2 * dot * nx
+		dy -= 2 * dot * ny
+	return out
+
+
+func _form_act(e: Foe, at: Aim, moving: bool) -> void:
+	match e.plan:
+		"spin":
+			_form_ring(e, 8 if not e.rage else 10, 0.0, 175)
+			e.rounds = 2
+			e.t = .38
+		"bounce", "storm", "chomp", "scuttle", "roll", "bump":
+			# The croc captain bites twice: a second lane comes after the first run.
+			e.rounds = 1 if e.plan == "chomp" else 0
+			e.second = false
+			_form_leg(e)
+		"beat", "march":
+			e.rounds = 4 if e.plan == "march" else 2
+			e.t = 0
+		"quake":
+			_form_quake(e)
+			e.rounds = 1
+			e.t = .5
+		"spiral", "duet":
+			e.rounds = 6
+			e.t = 0
+		"pinch", "snap":
+			_form_pinch(e, moving)
+			if e.plan == "snap":
+				e.rounds = 1
+				e.second = false
+				e.t = 0
+		"lids", "lids5":
+			var n := 5 if e.plan == "lids5" else 3
+			for j in n:
+				var lid := _shot(e, e.angle + (j - (n - 1) / 2.0) * .38, LID_SPEED, e)
+				lid.back = LID_REACH
+			sample("metal_01", .12, 1.2)
+		"puff", "burst":
+			_form_puff(e, moving, 0.0)
+			if e.plan == "burst":
+				e.rounds = 1
+				e.t = .55
+		_:
+			# Floor marks go off by themselves (lullaby, puddle, flood).
+			sample("spell_02", .1, 1.1)
+	if at and e.plan in ["lullaby", "puddle", "flood"]:
+		act("ring", e.x, e.y, {"r": e.r + 22, "col": FORMS[e.form][3]})
+
+
+## The follow-ups of a move, one each time the wait runs out.
+func _form_round(e: Foe, moving: bool) -> void:
+	var k := e.rounds
+	match e.plan:
+		"spin":
+			_form_ring(e, 8 if not e.rage else 10, (3 - k) * .2, 175)
+			e.t = .38
+		"beat", "march":
+			var fuse := .62 if e.plan == "march" else .78
+			_trap("pop", p.x, p.y, BEAT_R, fuse, foe_name(e) + "의 북소리", "#ff8a6b")
+			cast_sound(e)
+			e.pop = .2
+			e.struck = time
+			e.t = fuse
+			if e.plan == "march" and k == 1:
+				_form_quake(e)
+		"quake":
+			_form_quake(e)
+		"spiral", "duet":
+			var turn := (6 - k) * .28
+			for j in 4:
+				_shot(e, e.angle + PI / 2 * j + turn, 165, e)
+				if e.plan == "duet":
+					_shot(e, e.angle + PI / 4 + PI / 2 * j - turn, 165, e)
+			beep(520 + 40 * (6 - k), 90, .06, .012)
+			e.t = .2
+		"chomp":
+			# A second bite: a new lane at the player, then the run. With no clear lane there is no second bite.
+			if not e.second:
+				e.marks = _form_lane(e, atan2(p.y - e.y, p.x - e.x), 420)
+				if e.marks.size():
+					e.second = true
+					cast_sound(e)
+					e.t = .62
+					return
+			else:
+				e.second = false
+				_form_leg(e)
+		"snap":
+			if not e.second:
+				_form_face(e, 9)
+				cast_sound(e)
+				e.second = true
+				e.t = .55
+				return
+			e.second = false
+			_form_pinch(e, moving)
+		"burst":
+			_form_puff(e, moving, PI / 14)
+	e.rounds -= 1
+	if e.rounds <= 0 and not e.rush:
+		e.rounds = 0
+		e.t = _form_wait(e)
+
+
+## Runs the first lane in marks.
+func _form_leg(e: Foe) -> void:
+	if e.marks.is_empty():
+		return
+	var b: Pt = e.marks[0][1]
+	var far := span(e, b)
+	e.rush = Aim.new(b.x, b.y)
+	e.rush.dx = (b.x - e.x) / far if far >= 1 else cos(e.angle)
+	e.rush.dy = (b.y - e.y) / far if far >= 1 else sin(e.angle)
+	e.rush.left = far
+	if e.form != "crab":
+		e.angle = atan2(e.rush.dy, e.rush.dx)
+	sample("metal_01", .13, .7)
+
+
+## A run along a lane. It ends at the lane's end or where something stops it; a bounce goes on along the next.
+## A long run ends dazed at the wall.
+func _form_run(e: Foe, dt: float, moving: bool) -> void:
+	if moving:
+		return
+	var u := e.rush
+	var d := minf(u.left, dt * FORM_RUSH * (1.15 if e.rage else 1.0))
+	var x := e.x + u.dx * d
+	var y := e.y + u.dy * d
+	e.x = x
+	e.y = y
+	keep(e, body_pad(e))
+	u.left = u.left - d if hypot(e.x - x, e.y - y) < 1 else 0.0
+	if floorf((u.left + d) / 22) != floorf(u.left / 22):
+		act("dust", e.x - u.dx * e.r * .7, e.y - u.dy * e.r * .7)
+	if span(e, p) < e.r + 13:
+		hurt(moving, foe_name(e) + ("의 " + FORM_MOVES.get(e.plan, "돌진")), e)
+	if u.left > 0:
+		return
+	e.rush = null
+	e.struck = time - .2
+	if e.marks.size():
+		e.marks.pop_front()
+	if e.marks.size():
+		shake = maxf(shake, 4)
+		sample("thud3", .14, 1.1)
+		_form_leg(e)
+		return
+	if e.plan == "chomp" and e.rounds > 0:
+		e.t = .45
+		e.marks = []
+		return
+	e.rounds = 0
+	e.t = _form_wait(e)
+	if e.plan in ["bounce", "storm", "chomp", "roll"]:
+		e.dazed = FORM_DAZE
+		e.t += e.dazed
+		shake = maxf(shake, 7)
+		sample("metal_01", .16, .72)
+		impact(e.x, e.y, 1, FORMS[e.form][3])
+
+
+## Shots all round, turned by `turn`.
+func _form_ring(e: Foe, n: int, turn: float, speed: float) -> void:
+	for j in n:
+		_shot(e, e.angle + turn + TAU * j / n, speed, e)
+	beep(300, 150, .1, .015)
+
+
+## A ring along the ground from where it stands, like the drum monkey's but from a boss.
+func _form_quake(e: Foe) -> void:
+	var q := Timed.new(e.x, e.y)
+	q.why = foe_name(e) + "의 충격파"
+	quakes.append(q)
+	e.pop = .2
+	e.struck = time
+	shake = maxf(shake, 6)
+	sample("thud3", .22, .7)
+
+
+## The crab's claws close over the fan in front of it.
+func _form_pinch(e: Foe, moving: bool) -> void:
+	var gap := absf(atan2(sin(atan2(p.y - e.y, p.x - e.x) - e.angle), cos(atan2(p.y - e.y, p.x - e.x) - e.angle)))
+	if span(e, p) <= PINCH_R + 10 and gap <= PI / 3:
+		hurt(moving, foe_name(e) + "의 집게", e)
+	act("slash", e.x, e.y, {"a": e.angle, "r": PINCH_R, "col": "#ff7a5c"})
+	e.pop = .2
+	e.struck = time
+	sample("metal_01", .12, .8)
+
+
+## The puffer swells out to PUFF_R, then fires spikes all round.
+func _form_puff(e: Foe, moving: bool, turn: float) -> void:
+	if span(e, p) <= PUFF_R:
+		hurt(moving, foe_name(e) + "의 가시", e)
+	act("blast", e.x, e.y, {"r": PUFF_R, "col": "#8ec5ff"})
+	_form_ring(e, 14 if e.plan == "burst" else 10, turn, 150)
+	shake = maxf(shake, 5)
+
+
 func _trap(kind: String, x: float, y: float, r: float, t: float, why: String, col: String) -> Trap:
 	var o := Trap.new(x, y)
 	o.kind = kind
@@ -2225,6 +2620,12 @@ func _step_traps(dt: float, moving: bool) -> void:
 		elif o.kind == "spit":
 			# A spat teeth lands in a puff of dust as wide as the spot it hurts.
 			act("spit_land", o.x, o.y, {"r": o.r})
+		elif o.kind == "puddle":
+			# The croc captain's spit lands as a puddle that hurts to stand in, like the rubber croc's.
+			var pool := Pool.new(o.x, o.y)
+			pool.t = FORM_POOL_LIFE
+			pools.append(pool)
+			act("splash", o.x, o.y)
 		else:
 			act("blast", o.x, o.y, {"r": o.r, "col": o.col})
 		if o.friends:
@@ -2823,6 +3224,9 @@ func _step_foe(e: Foe, dt: float, moving: bool) -> void:
 		e.pop -= dt
 	if e.enter > 0:
 		e.enter -= dt
+	if e.form:
+		_form_step(e, dt, moving)
+		return
 	if e.gold:
 		_step_gold(e, dt, moving)
 		return

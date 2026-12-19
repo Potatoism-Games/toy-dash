@@ -21,7 +21,9 @@ const MOBS := {"sword": "teeth", "archer": "card", "heavy": "monkey", "boss_mage
 	"alchemist": "croc", "crossbow": "jack", "priest": "musicbox", "powder": "balloon", "twin": "yoyo", "spike": "top", "boss_guard": "king_giant", "king_card": "card_king",
 	"lancer_big": "train_giant", "tincan": "tincan"}
 ## Tall bosses are shot in a wider cell with their feet lower. [cell size against the others, foot below the middle]
-const TALL := {"card_king": [1.3, .3], "king_giant": [1.3, .3], "box_giant": [1.3, .3], "train_giant": [1.3, .3]}
+const TALL := {"card_king": [1.3, .3], "king_giant": [1.3, .3], "box_giant": [1.3, .3], "train_giant": [1.3, .3],
+	"top_king": [1.3, .3], "monkey_drum": [1.3, .3], "musicbox_queen": [1.3, .3], "croc_captain": [1.3, .3], "crab_giant": [1.3, .3],
+	"tincan_giant": [1.3, .3], "balloon_giant": [1.3, .3]}
 ## Cells of an enemy sheet, 8 across: 12 idle, 8 warning, 12 attacking, 12 falling over, 8 walking.
 const WARN := 12
 const STRIKE := 20
@@ -204,7 +206,8 @@ func mob_sheet(id: String) -> Texture2D:
 
 ## The bosses are large and rare, so they leave the memory after their fight.
 ## Those the new wave still shows stay: they were read during the rest before it (warm_big).
-const BIG_FOES := ["king_giant", "king_giant_shield", "box_giant", "card_king", "train_giant"]
+const BIG_FOES := ["king_giant", "king_giant_shield", "box_giant", "card_king", "train_giant", "top_king", "monkey_drum", "musicbox_queen",
+	"croc_captain", "crab_giant", "tincan_giant", "balloon_giant"]
 
 
 func drop_king() -> void:
@@ -223,23 +226,58 @@ func drop_menu() -> void:
 			toons.erase("toys/" + key)
 
 
+## The sheet a new boss kind is drawn from: its own once art/foes holds it (see release/보스_작업지시서.md), else the
+## stand-in. Looked up once a kind.
+var form_sheets := {}
+
+
+func form_sheet(form: String) -> String:
+	if not form_sheets.has(form):
+		var own: String = FORMS[form][4]
+		form_sheets[form] = own if ResourceLoader.exists("res://art/foes/%s.webp" % own) and ResourceLoader.exists("res://art/foes/%s_light.webp" % own) else FORMS[form][2]
+	return form_sheets[form]
+
+
+## The stand-in's colour. Its own sheet is drawn as it is.
+func form_tint(form: String) -> Color:
+	return Color.WHITE if form_sheet(form) == FORMS[form][4] else Color.html(FORMS[form][3]).lerp(Color.WHITE, .25)
+
+
+## A new boss kind in its sheet. A stand-in gets its colour twice: multiplied in, and a light flat wash over it, so it
+## does not pass for the enemy it borrows. Its own sheet is drawn as it is.
+func form_mob(form: String, cell: int, x: float, y: float, size: float, flip := false, hit := false) -> void:
+	var own: bool = form_sheet(form) == FORMS[form][4]
+	var col := Color.html(FORMS[form][3])
+	mob(form_sheet(form), cell, x, y, size, flip, .78 if hit else 0.0 if own else FORM_WASH, Color(1, .97, .9) if hit else col, form_tint(form))
+
+
+const FORM_WASH := .34
+
+
 ## The large sheets wave n shows: its boss, or its mini bosses and their partner (see summon).
 func big_sheets(n: int) -> Array:
 	if boss_wave(n):
 		var kind := boss_kind(n)
-		var out: Array = ["king_giant", "king_giant_shield"] if kind == "king" else ["box_giant"] if kind == "box" else ["card_king"] if kind == "card" else ["train_giant"]
+		var out: Array = ["king_giant", "king_giant_shield"] if kind == "king" else ["box_giant"] if kind == "box" else ["card_king"] if kind == "card" else ["train_giant"] if kind == "train" else kind_sheets(kind)
 		# The big one that walks in beside it (combat.gd _escort).
 		if kind == "king" and n >= KING_RING_FROM or kind == "card" and n >= 25:
 			out.append("train_giant")
-		elif kind == "box" and n >= 20 or kind == "train" and n >= 25:
+		elif kind == "box" and n >= 20 or kind != "king" and kind != "card" and n >= 25:
 			out.append("card_king")
 		return out
 	var out := []
-	for type: int in [(5 if n % 10 == 3 else 9) if n % 5 == 3 or n >= 26 else 0, partner(n)]:
-		var id: String = "train_giant" if type == 5 else "card_king" if type == 9 else ""
-		if id and not out.has(id):
-			out.append(id)
+	for kind: String in [mini_kind(n) if n % 5 == 3 or n >= 26 else "", partner_kind(n)]:
+		for id: String in kind_sheets(kind):
+			if not out.has(id):
+				out.append(id)
 	return out
+
+
+## The sheets a boss or mini boss kind is drawn from.
+func kind_sheets(kind: String) -> Array:
+	if FORMS.has(kind):
+		return [form_sheet(kind)] + (["crab_shield"] if kind == "crab" else [])
+	return {"train": ["train_giant"], "card": ["card_king"], "frog": ["frog"]}.get(kind, [])
 
 
 ## Pictures read ahead one a frame while nothing is fighting, so an enemy or an effect does not stall
@@ -304,7 +342,7 @@ const MOB_TALL := [1.0, MOB_FOOT]
 
 
 ## x and y are where it stands, size is its radius.
-func mob(id: String, cell: int, x: float, y: float, size: float, flip := false, white := 0.0, glow := Color(1, .97, .9)) -> void:
+func mob(id: String, cell: int, x: float, y: float, size: float, flip := false, white := 0.0, glow := Color(1, .97, .9), tint := Color.WHITE) -> void:
 	var sheet := mob_sheet(id)
 	if not sheet:
 		return
@@ -317,7 +355,7 @@ func mob(id: String, cell: int, x: float, y: float, size: float, flip := false, 
 	var part := Rect2(cell % 8 * edge, cell / 8 * edge, edge, edge)
 	var to := Rect2(-w / 2, -w * (.5 + foot), w, w)
 	toon("foes/" + id)
-	pen.part_at(sheet, part, at, to)
+	pen.part_at(sheet, part, at, to, tint)
 	if white > 0:
 		pen.shader(flat_look.get_rid())
 		pen.part_at(sheet, part, at, to, Color(glow, white))

@@ -423,7 +423,7 @@ func daily_ui() -> void:
 	sound_switches()
 	_daily_card(172, 84)
 	icon("skip", 53, 214, CREAM)
-	pen.text(FIELDS[index_for(d.start)], 87, 200, 20, WHITE, "left")
+	pen.text(FIELDS[index_for(d.start, int(d.day) & 0xFFFF)], 87, 200, 20, WHITE, "left")
 	pen.text("웨이브 %d부터 시작" % d.start, 87, 230, 15, "#d0e3d8", "left")
 	_daily_card(266, 84)
 	if d.rule == "augs":
@@ -3101,13 +3101,15 @@ func wave_banner() -> void:
 	pen.rect(0, 92, W, H - 92, "#270e1cb8" if danger else "#0a1d19aa")
 	pen.translate(210, 397 + 26 * (1 - f) ** 2)
 	if danger:
-		var who_art: String = BOSS_UNIT[boss_kind(wave)] if major else "lancer" if wave % 10 == 3 else "king_card"
+		var kind := boss_kind(wave) if major else mini_kind(wave)
+		var who_art: String = BOSS_UNIT.get(kind, "boss_guard") if major else MINI_UNIT.get(kind, "lancer")
 		# Shown once its sheet is read. Until then it goes first in the reading list, so the rest never stalls on it.
-		var sheet: String = MOBS[who_art]
-		if mob_sheets.has(sheet) and toons.has("foes/" + sheet):
-			unit(who_art, 0, -74, 129)
-		elif Engine.get_process_frames() - warm_frame > 2:
-			unit(who_art, 0, -74, 129)
+		var sheet: String = form_sheet(kind) if FORMS.has(kind) else MOBS[who_art]
+		if mob_sheets.has(sheet) and toons.has("foes/" + sheet) or Engine.get_process_frames() - warm_frame > 2:
+			if FORMS.has(kind):
+				form_mob(kind, IDLE + int(ui_time * 8) % 12, 0, -74 + 129 * .32, 129 / 3.93)
+			else:
+				unit(who_art, 0, -74, 129)
 		elif not warming("mob:" + sheet) and not warming("foes/" + sheet):
 			warm_list.push_front("foes/" + sheet)
 			warm_list.push_front("mob:" + sheet)
@@ -3132,11 +3134,18 @@ func wave_banner() -> void:
 
 ## The picture of each boss on its wave banner. The train uses the small sheet like its mini boss wave: the big one stands too low here.
 const BOSS_UNIT := {"king": "boss_guard", "box": "boss_mage", "card": "king_card", "train": "lancer"}
+const MINI_UNIT := {"train": "lancer", "card": "king_card", "frog": "bomber"}
+## The hint under a new boss kind's name on its banner.
+const FORM_TIPS := {"top": "벽에 튕겨 달려요. 멈추면 빈틈", "drum": "북소리가 난 자리를 피해요", "music": "곁의 적을 지켜요. 음표가 돌아요",
+	"croc": "물웅덩이를 뱉고 두 번 물어요", "crab": "앞은 막혀요. 옆걸음 뒤 등을 노려요", "can": "뚜껑이 갔다가 돌아와요",
+	"puffer": "커지면 피해요. 가시가 날아요"}
 
 
 ## The name and one hint for the boss or mini boss that opens this wave.
 func boss_intro(wave: int, major := wave % 5 == 0) -> Array:
 	var kind := boss_kind(wave) if major else ""
+	if FORMS.has(kind):
+		return [FORMS[kind][0], "호위와 함께 와요. " + FORM_TIPS[kind].get_slice(".", 0) if wave >= 15 else FORM_TIPS[kind]]
 	if kind == "card":
 		return [CARD_KING, "호위와 함께 와요. 화나면 병정을 불러요" if wave >= 15 else "카드 부채를 피해요. 화나면 병정을 불러요"]
 	if kind == "train":
@@ -3146,7 +3155,15 @@ func boss_intro(wave: int, major := wave % 5 == 0) -> Array:
 	if major:
 		return ["장난감 상자", "카드 킹과 함께 와요" if wave >= 20 else "폭탄을 던지고 딱딱이를 뱉어요"]
 	var with := partner(wave)
-	if wave % 10 == 3:
+	var own := mini_kind(wave)
+	var mate := partner_kind(wave)
+	if FORMS.has(own) or own == "frog" or FORMS.has(mate):
+		var name: String = FORMS[own][0] if FORMS.has(own) else "큰 개구리" if own == "frog" else "큰 " + KINDS[5][0] if own == "train" else CARD_KING
+		var tip: String = FORM_TIPS[own] if FORMS.has(own) else KIND_TIPS[7] if own == "frog" else KIND_TIPS[5] if own == "train" else "카드 부채와 카드 줄을 써요"
+		if mate:
+			tip = (FORMS[mate][0] if FORMS.has(mate) else "큰 개구리" if mate == "frog" else "큰 기차" if mate == "train" else CARD_KING) + "도 와요"
+		return [name, tip]
+	if own == "train":
 		return ["큰 " + KINDS[5][0], KIND_TIPS[5] if wave < 13 else "선로를 깔아요. " + ("카드 킹도 와요" if with == 9 else "큰 개구리도 와요")]
 	return [CARD_KING, "카드 부채와 카드 줄을 써요" if wave < 13 else "큰 기차와 함께 와요" if with == 5 else "큰 개구리와 함께 와요"]
 

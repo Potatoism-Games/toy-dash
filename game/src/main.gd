@@ -1151,6 +1151,9 @@ func _warnings(e: Foe) -> void:
 ## Warnings for the boss moves and the tin can. Every shape is one the warning brief can map to:
 ## circle, 120 degree fan, lane or ring. Floor traps draw themselves in _draw_hazards.
 func _plan_warning(e: Foe) -> bool:
+	if e.form:
+		_form_warning(e)
+		return true
 	if e.guard and (e.aim or e.rush):
 		var u: Aim = e.rush if e.rush else e.aim
 		var h := e.r + 13
@@ -1176,6 +1179,48 @@ func _plan_warning(e: Foe) -> bool:
 			return true
 		return e.plan == "row"
 	return false
+
+
+## A new boss kind's warning (combat.gd _form_marks): the lanes of a run, red while it runs; a claw fan; a ground
+## ring; a circle it swells to; or the paths of its shots. Its marks on the floor draw themselves in _draw_hazards.
+func _form_warning(e: Foe) -> void:
+	var h := e.r + 13
+	if e.marks.size() and (e.aim or e.rush or e.rounds):
+		var c := 2.0 if e.rush else tg_clock(e)
+		for i in e.marks.size():
+			var a: Pt = e.marks[i][0] if i or not e.rush else Pt.new(e.x, e.y)
+			var b: Pt = e.marks[i][1]
+			var d := span(a, b)
+			if d < 1:
+				continue
+			var ux := (b.x - a.x) / d
+			var uy := (b.y - a.y) / d
+			tg_lane(Pt.new(a.x - ux * h, a.y - uy * h), Pt.new(b.x + ux * h, b.y + uy * h), h, c)
+		return
+	var again := e.rounds > 0 and e.t > 0 and (e.plan == "snap" and e.second or e.plan == "burst")
+	if not e.aim and not again:
+		return
+	match e.plan:
+		"spin":
+			var n := 10 if e.rage else 8
+			for j in n:
+				_shot_lane(e, e.angle + TAU * j / n, 130)
+		"spiral", "duet":
+			for j in 4:
+				_shot_lane(e, e.angle + PI / 2 * j, 150)
+				if e.plan == "duet":
+					_shot_lane(e, e.angle + PI / 4 + PI / 2 * j, 150)
+		"quake":
+			tg_ring(e.x, e.y, QUAKE_REACH + QUAKE_BAND)
+		"pinch", "snap":
+			tg_fan(e.x, e.y, PINCH_R, e.angle, tg_clock(e))
+		"lids", "lids5":
+			var n := 5 if e.plan == "lids5" else 3
+			for j in n:
+				var a := e.angle + (j - (n - 1) / 2.0) * .38
+				tg_lane(Pt.new(e.x - TG_SHOT * cos(a), e.y - TG_SHOT * sin(a)), Pt.new(e.x + (LID_REACH + TG_SHOT) * cos(a), e.y + (LID_REACH + TG_SHOT) * sin(a)), TG_SHOT, tg_clock(e))
+		"puff", "burst":
+			tg_circle(e.x, e.y, PUFF_R, tg_clock(e))
 
 
 ## Boss marks and laid track on the floor. A mark fills as its time runs out, then goes off.
@@ -1357,7 +1402,7 @@ func _draw_enemy(e: Foe, route: Array[Seg]) -> void:
 	if e.full > 1 and (not leads(e) or drag):
 		var w := 102.0 if leads(e) else 68.0 if e.mini else 44.0
 		# A tall boss carries its bar over its crown.
-		var top := e.y - e.r * (2.75 if TALL.has(MOBS.get(foe_sprite(e), "")) else 1.6 if MOBS.has(foe_sprite(e)) else 1.0) * (LORD_SIZE if e.lord else 1.0) - (40 if e.lord else 18)
+		var top := e.y - e.r * (2.75 if TALL.has(foe_sheet(e)) else 1.6 if MOBS.has(foe_sprite(e)) else 1.0) * (LORD_SIZE if e.lord else 1.0) - (40 if e.lord else 18)
 		var bar_x := clampf(e.x - w / 2, 16, W - w - 16)
 		var bar_y := e.y + e.r + 9 if top < 96 else top
 		_life_bar(e, bar_x, bar_y, w)
@@ -1386,7 +1431,7 @@ const LORD_SIZE := 1.25
 
 ## The lord's gold crown over its head, the elites' crown art at boss size. The card king wears its own already.
 func _lord_crown(e: Foe) -> void:
-	var k := 2.75 if TALL.has(MOBS.get(foe_sprite(e), "")) else 1.6 if MOBS.has(foe_sprite(e)) else 1.0
+	var k := 2.75 if TALL.has(foe_sheet(e)) else 1.6 if MOBS.has(foe_sprite(e)) else 1.0
 	var y := maxf(112, e.y - e.r * k * LORD_SIZE - 8 + 2 * sin(ui_time * 3))
 	pen.save()
 	pen.translate(e.x, y)
@@ -1404,8 +1449,9 @@ func _slam_mark(q: Timed) -> void:
 ## back (field.gd guard_span), so the claws read as a shield and the bar is the whole of it.
 func _crab_guard(e: Foe) -> void:
 	var s := guard_span(e)
-	var r := CRAB_REACH + 24
-	var y := e.y - CRAB_LIFT
+	var k := e.r / 19.0
+	var r := (CRAB_REACH + 24) * k
+	var y := e.y - CRAB_LIFT * k
 	pen.arc(e.x, y, r, e.angle - s, e.angle + s, "#1d3f6a55", 11)
 	pen.arc(e.x, y, r, e.angle - s, e.angle + s, "#bfe8ffaa", 6)
 	pen.arc(e.x, y, r + 1.5, e.angle - s * .7, e.angle + s * .7, "#ffffffcc", 1.5)
