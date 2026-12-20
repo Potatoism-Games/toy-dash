@@ -234,6 +234,12 @@ static func _shift(index: PackedInt32Array, by: int) -> PackedInt32Array:
 ## A filled outline as one white mesh with a soft edge f wide: index cuts the solid part, which stops f / 2 inside the
 ## outline, and a band fades it out to f / 2 outside.
 func _soft_fill(points: PackedVector2Array, index: PackedInt32Array, f: float) -> RID:
+	var o := _soft_fill_parts(points, index, f)
+	return _build(o[0], o[1], o[2])
+
+
+## What _soft_fill builds, as [triangles, points, colours].
+func _soft_fill_parts(points: PackedVector2Array, index: PackedInt32Array, f: float) -> Array:
 	var n := points.size()
 	var way := _outward(points)
 	var all := PackedVector2Array()
@@ -247,7 +253,7 @@ func _soft_fill(points: PackedVector2Array, index: PackedInt32Array, f: float) -
 		colors[n + i] = Color(1, 1, 1, 0)
 	var tris := index.duplicate()
 	tris.append_array(_band(n, true))
-	return _build(tris, all, colors)
+	return [tris, all, colors]
 
 
 ## The band between two outlines with as many points each, outer first, with a soft edge on both sides. thick is how far
@@ -316,6 +322,10 @@ func _mesh(mesh: RID, at: Transform2D, color: Variant) -> void:
 func begin(origin: Vector2) -> void:
 	if _meshes.size() > KEEP:
 		_forget()
+	if _box_rows.size() > KEEP:
+		for key in _box_rows:
+			RenderingServer.free_rid(_box_rows[key])
+		_box_rows.clear()
 	if _soft_geo.size() > KEEP:
 		_soft_geo.clear()
 	for bank in [_soft_rounds, _soft_rings]:
@@ -324,6 +334,7 @@ func begin(origin: Vector2) -> void:
 				RenderingServer.free_rid(bank[key])
 			bank.clear()
 	_used = 0
+	_multi_used = 0
 	_depth = 0
 	_xf = Transform2D(0, origin)
 	alpha = 1.0
@@ -564,6 +575,45 @@ func box(x: float, y: float, w: float, h: float, r: float, fill: Variant = null,
 		_mesh(_meshes[key], at, edge)
 
 
+## count of box(x, y, w, h, r, fill), each step further right, as one mesh. Every mesh is a draw call of its own, so
+## a boss's life bar of 39 segments took 78 of them; a row is one. The same shapes with the same soft edge.
+var _box_rows := {}
+
+
+func box_row(x: float, y: float, w: float, h: float, r: float, count: int, step: float, fill: Variant) -> void:
+	if count <= 0 or w <= 0 or h <= 0:
+		return
+	if count == 1 or r < .75:
+		for i in count:
+			box(x + i * step, y, w, h, r, fill)
+		return
+	w = snappedf(w, .25)
+	h = snappedf(h, .25)
+	if w <= 0 or h <= 0:
+		return
+	var px := _pixel()
+	var q := _pixel_step if px <= minf(w, h) * .5 else _step(minf(w, h) * .5)
+	var key := "%s %s %s %s %d %s" % [w, h, r, q, count, step]
+	var mesh: RID = _box_rows.get(key, _NONE)
+	if not mesh.is_valid():
+		var points := round_shape(0, 0, w, h, r)
+		var one := _soft_fill_parts(points, _fan(points.size()), _width(q))
+		var tris := PackedInt32Array()
+		var all := PackedVector2Array()
+		var colors := PackedColorArray()
+		var part: PackedVector2Array = one[1]
+		for i in count:
+			var base := all.size()
+			for v in part:
+				all.append(v + Vector2(i * step, 0))
+			colors.append_array(one[2])
+			for t: int in one[0]:
+				tris.append(base + t)
+		mesh = _build(tris, all, colors)
+		_box_rows[key] = mesh
+	_mesh(mesh, Transform2D(0, Vector2(x, y)), fill)
+
+
 ## A shape that bulges outward everywhere, with a soft edge one pixel wide.
 func convex(points: PackedVector2Array, color: Variant) -> void:
 	_sync()
@@ -728,6 +778,33 @@ func keep_mesh(key: Variant, index: PackedInt32Array, points: PackedVector2Array
 func mesh_raw(mesh: RID, at: Transform2D, modulate: Color) -> void:
 	_sync()
 	RenderingServer.canvas_item_add_mesh(_ci, mesh, at, modulate)
+
+
+## Copies of a kept mesh, each like mesh_raw(mesh, at[i], modulate[i]), in one draw call (a multimesh). The shadows
+## under the gems on the floor were a draw call each. Reused frame to frame; begin() hands them out again.
+var _multis: Array[RID] = []
+var _multi_used := 0
+
+
+func mesh_raw_many(mesh: RID, at: Array[Transform2D], modulate: Array[Color]) -> void:
+	var n := at.size()
+	if n == 0:
+		return
+	if n == 1:
+		mesh_raw(mesh, at[0], modulate[0])
+		return
+	_sync()
+	if _multi_used == _multis.size():
+		_multis.append(RenderingServer.multimesh_create())
+	var mm := _multis[_multi_used]
+	_multi_used += 1
+	if RenderingServer.multimesh_get_instance_count(mm) != n:
+		RenderingServer.multimesh_allocate_data(mm, n, RenderingServer.MULTIMESH_TRANSFORM_2D, true)
+	RenderingServer.multimesh_set_mesh(mm, mesh)
+	for i in n:
+		RenderingServer.multimesh_instance_set_transform_2d(mm, i, at[i])
+		RenderingServer.multimesh_instance_set_color(mm, i, modulate[i])
+	RenderingServer.canvas_item_add_multimesh(_ci, mm)
 
 
 func shaded(points: PackedVector2Array, colors: PackedColorArray) -> void:

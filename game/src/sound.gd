@@ -68,7 +68,7 @@ const SFX := {
 	# The hero and its hits
 	"hero_dash": [.5, .03, 2, .05], "hero_land": [.22, .08, 1, .14], "hero_hurt": [.55, .03, 1, .1],
 	"hero_down": [.6, 0.0, 1, .5], "hero_revive": [.5, 0.0, 1, .5], "hero_level": [.3, 0.0, 1, .2],
-	"hit_wall": [.34, .06, 3, .045], "hit_enemy": [.45, .07, 4, .045], "hit_kill": [.6, .06, 4, .045],
+	"hit_wall": [.34, .06, 3, .045], "hit_enemy": [.55, .07, 4, .045], "hit_kill": [.6, .06, 4, .045],
 	"hit_shield": [.3, .05, 2, .065], "hit_boss": [.45, .05, 2, .06], "hit_shot": [.3, .06, 3, .05],
 	"bump_boing": [.26, .05, 3, .04], "ball_clack": [.3, .08, 3, .04], "fence_boing": [.24, .06, 2, .06],
 	"boss_down": [.6, 0.0, 1, .3], "pickup_gem": [.12, .02, 3, .035], "pickup_heart": [.3, .03, 1, .2],

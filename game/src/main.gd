@@ -958,11 +958,10 @@ func _life_bar(e: Foe, x: float, y: float, w: float) -> void:
 		return
 	var step := (w - 2) / n
 	pen.box(x, y, w, 10, 4, "#231c26")
-	for j in n:
-		var a := x + 2 + j * step
-		pen.box(a, y + 2, step - 2, 6, 1, "#ff645e" if j < left else "#503944")
-		if j < left:
-			pen.box(a, y + 2, step - 2, 2, 1, "#ffaaa0")
+	# A row of segments of one colour is one mesh (pen.box_row). They do not overlap, so the order does not show.
+	pen.box_row(x + 2, y + 2, step - 2, 6, 1, left, step, "#ff645e")
+	pen.box_row(x + 2 + left * step, y + 2, step - 2, 6, 1, n - left, step, "#503944")
+	pen.box_row(x + 2, y + 2, step - 2, 2, 1, left, step, "#ffaaa0")
 
 
 func _marks(e: Foe) -> void:
@@ -1596,17 +1595,23 @@ func _dizzy(e: Foe) -> void:
 # Things on the ground and in the air
 
 func _draw_gems() -> void:
+	# Every shadow first, in one draw call (art.gd ground_shadows), then the gems in two layers (art.gd shards): one gem
+	# after another took three layers and a draw call for its shadow.
+	var shadows := []
+	var list := []
 	for g in gems:
 		var t := clampf((time - g.at) / g.span, 0, 1)
 		var u := (1 - t) ** 2
 		var x := g.x + (g.ox - g.x) * u
 		var y := g.y + (g.oy - g.y) * u
 		var lift := 4 * t * (1 - t) * g.lift
-		ground_shadow(x, y + 8, 8 * (1 - .42 * u), lift)
-		shard(g, x, y - lift, 1 - .42 * u)
+		shadows.append([x, y + 8, 8 * (1 - .42 * u), lift])
+		list.append([g, x, y - lift, 1 - .42 * u])
 	for o in pulls:
 		var t := clampf((time - o.start) / o.span, 0, 1)
-		shard(o.g, o.g.x + (p.x - o.g.x) * t * t, o.g.y + (p.y - o.g.y) * t * t - 14 * sin(t * PI), 1 - .78 * t * t)
+		list.append([o.g, o.g.x + (p.x - o.g.x) * t * t, o.g.y + (p.y - o.g.y) * t * t - 14 * sin(t * PI), 1 - .78 * t * t])
+	ground_shadows(shadows)
+	shards(list)
 
 
 func _targeted(o: Item, route: Array[Seg]) -> bool:
@@ -2141,6 +2146,8 @@ func _hud(route: Array[Seg]) -> void:
 
 
 ## The hero skill button, bottom right under the field. Its ring fills with dash hits; full, a tap fires the skill.
+## An armed skill (duck, plane, bunny: it fires with the next dash) wears a softly pulsing white rim and a soft light,
+## and a second tap takes it back (combat.gd cancel_skill).
 func _skill_button() -> void:
 	if first or hp <= 0 or not mode in ["play", "rest", "pick", "pause"]:
 		return
@@ -2158,11 +2165,17 @@ func _skill_button() -> void:
 		pen.translate(x, y)
 		pen.scale(s, s)
 		pen.translate(-x, -y)
+	var lit := .5 + .5 * sin(ui_time * 5)
+	if armed:
+		pen.glow(x, y, 54, Color(1, 1, 1, .16 + .12 * lit))
 	pen.disc(x, y + 3, 33, "#0a1a15")
-	pen.disc(x, y, 33, "#41675b" if held else "#294940" if ready else "#102620")
+	pen.disc(x, y, 33, "#41675b" if held else "#294940" if ready or armed else "#102620")
 	pen.ring(x, y, 28, "#35544b", 6)
 	if armed:
 		pen.ring(x, y, 28, ink, 6)
+		# A thin dark edge under the white rim keeps it clear on a bright field (the beach).
+		pen.ring(x, y, 36, Color("#0a1a15", .5), 6)
+		pen.ring(x, y, 35.5, Color(1, 1, 1, .72 + .28 * lit), 3.5)
 	elif k > 0:
 		pen.arc(x, y, 28, -PI / 2, -PI / 2 + TAU * k, ink if ready else ICE, 6)
 	pen.alpha *= 1.0 if ready or armed else .7
@@ -2170,10 +2183,12 @@ func _skill_button() -> void:
 	# here read it back each frame and drew a white square on the web.
 	toy(CAST[hero][1], IDLE + int(ui_time * 8) % 12, x, y + 1, 42)
 	pen.restore()
-	var name: String = SKILLS[hero][0]
+	var name: String = "눌러서 취소" if armed and not dash else SKILLS[hero][0]
 	var w := pen.measure(name, 13) + 16
-	pen.box(x - w / 2, y + 33, w, 20, 10, "#102620")
-	pen.text(name, x, y + 43, 13, GOLD if ready or armed else CREAM)
+	pen.box(minf(x - w / 2, W - 4 - w), y + 33, w, 20, 10, "#102620")
+	pen.text(name, minf(x, W - 4 - w / 2), y + 43, 13, WHITE if armed else GOLD if ready else CREAM)
 	pen.restore()
 	if ready and mode == "play" and not dash and not drag:
 		button(x - 34, y - 34, 68, 68, use_skill)
+	elif armed and mode == "play" and not dash and not drag:
+		button(x - 34, y - 34, 68, 68, cancel_skill)

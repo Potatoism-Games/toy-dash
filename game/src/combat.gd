@@ -54,6 +54,7 @@ func start(kit := {}) -> void:
 	trunk = null
 	gauge = 0.0
 	armed = false
+	arm_gift = false
 	bombs = []
 	jet = {}
 	cast_t = -9.0
@@ -3800,6 +3801,10 @@ func _hero_step(dt: float) -> void:
 
 # Hero signature skills
 
+## The plane's skill gave a dash when it was armed (charges were short), so taking the skill back takes it away.
+var arm_gift := false
+
+
 ## The gauge points the chosen hero's skill needs.
 func skill_need() -> float:
 	return float(skill_need_of(hero))
@@ -3838,6 +3843,7 @@ func use_skill() -> void:
 		2:
 			armed = true
 			bomb_run = 0.0
+			arm_gift = charges < slots()
 			if charges < slots():
 				charges += 1
 				charge_pulse = .16
@@ -3871,6 +3877,26 @@ func use_skill() -> void:
 			_dolls()
 	# The hero's own pose and burst (effects.gd), or the old ring until its art is there.
 	cast_begin()
+
+
+## A second tap on an armed skill (duck, plane, bunny) takes it back before its dash: the gauge is full again and
+## nothing the arming gave stays (the plane's extra dash, the use counts), so arming and taking back costs and pays
+## nothing. Only while the hero stands still.
+func cancel_skill() -> void:
+	if mode != "play" or dash or drag or first or not armed:
+		return
+	armed = false
+	gauge = skill_need()
+	skill_uses = maxi(0, skill_uses - 1)
+	life_skills = maxi(0, life_skills - 1)
+	if arm_gift:
+		charges = maxi(0, charges - 1)
+	arm_gift = false
+	bomb_run = 0.0
+	skill_lit = ui_time
+	tap("launch")
+	if not cue("skill_button", 0, .75): pluck(660, .12, .05, "triangle", 0, 990)
+	note(SKILLS[hero][0] + "  취소", CREAM)
 
 
 ## The soldier's volley: two homing shots for each of the closest SALVO / 2 foes, so they fall rather than scratch.
@@ -4182,6 +4208,7 @@ func _skill_land() -> void:
 	if not armed:
 		return
 	armed = false
+	arm_gift = false
 	if hero == 9:
 		act("ring", p.x, p.y, {"col": SKILL_INK[9], "r": 50.0})
 	if hero == 0:
@@ -4327,7 +4354,7 @@ func touch_move(id: int, at: Pt) -> void:
 		pressed.in = inside(at, pressed.b)
 		# The skill button sits where a thumb starts a pull. A press on it that moves past the cancel reach was a pull:
 		# the aim starts from where the finger came down, and the skill stays unused.
-		if pressed.b.go == use_skill and span(pressed.at, at) >= CANCEL_R:
+		if (pressed.b.go == use_skill or pressed.b.go == cancel_skill) and span(pressed.at, at) >= CANCEL_R:
 			var from: Pt = pressed.at
 			pressed = {}
 			_begin_aim(id, from)

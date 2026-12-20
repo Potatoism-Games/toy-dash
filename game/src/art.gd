@@ -253,6 +253,21 @@ func block(x: float, y: float, w: float, top: String, face: String) -> void:
 ## A soft shadow on the ground under a thing, w wide at its widest. h is how high the thing floats: higher is smaller and fainter.
 func ground_shadow(x: float, y: float, w: float, h := 0.0) -> void:
 	var k := clampf(1.0 - h / 110.0, .45, 1.0)
+	pen.mesh_raw(_shadow_mesh(), Transform2D(Vector2(w * k, 0), Vector2(0, w * k), Vector2(x, y)), Color(1, 1, 1, k * pen.alpha))
+
+
+## Many ground_shadow() at once, each [x, y, w, h], in one draw call.
+func ground_shadows(list: Array) -> void:
+	var at: Array[Transform2D] = []
+	var tint: Array[Color] = []
+	for o: Array in list:
+		var k := clampf(1.0 - o[3] / 110.0, .45, 1.0)
+		at.append(Transform2D(Vector2(o[2] * k, 0), Vector2(0, o[2] * k), Vector2(o[0], o[1])))
+		tint.append(Color(1, 1, 1, k * pen.alpha))
+	pen.mesh_raw_many(_shadow_mesh(), at, tint)
+
+
+func _shadow_mesh() -> RID:
 	# Both ovals in one kept mesh: the wide faint one, then the small darker one over it.
 	var mesh := pen.kept_mesh("shadow")
 	if not mesh.is_valid():
@@ -268,7 +283,7 @@ func ground_shadow(x: float, y: float, w: float, h := 0.0) -> void:
 			for i in 46:
 				index.append_array([base, base + i + 1, base + i + 2])
 		mesh = pen.keep_mesh("shadow", index, points, colors)
-	pen.mesh_raw(mesh, Transform2D(Vector2(w * k, 0), Vector2(0, w * k), Vector2(x, y)), Color(1, 1, 1, k * pen.alpha))
+	return mesh
 
 
 func footing(x: float, y: float, r: float, big := false) -> void:
@@ -332,6 +347,21 @@ func put(key: String, x: float, y: float, r: float) -> void:
 
 func shard(g: Gem, x: float, y: float, scale := 1.0) -> void:
 	vfx("gem", x, y + 5, time + g.x * .01, 0, (1.15 if g.v > .25 else .95) * scale)
+
+
+## Many shards at once, each [gem, x, y, scale] as shard() takes them: every glow, then every gem, two layers (pen) in
+## all instead of two or three for each. A fight with fire leaves dozens on the floor.
+func shards(list: Array) -> void:
+	if list.is_empty():
+		return
+	pen.shader(add_look.get_rid())
+	for glow: bool in [true, false]:
+		if not glow:
+			pen.shader(vfx_look("gem"))
+		for o: Array in list:
+			var g: Gem = o[0]
+			vfx_layer("gem", o[1], o[2] + 5, time + g.x * .01, 0, (1.15 if g.v > .25 else .95) * o[3], glow)
+	pen.shader(RID())
 
 
 ## "flat" is the drawn look. "toy" builds the UI from rendered toy plastic parts in art/ui/kit.
@@ -537,12 +567,17 @@ var vfx_specs := {}
 const VFX_NONE := []
 
 
-func vfx(id: String, x: float, y: float, t: float, a := 0.0, k := 1.0) -> bool:
+func _vfx_spec(id: String) -> Array:
 	var o: Array = vfx_specs.get(id, VFX_NONE)
 	if o.is_empty():
 		var v: Dictionary = VFX[id]
 		o = [v.frames, v.loop, v.game, v.ox, v.oy, v.aim, EDGED.has(id) or DANGER.has(id), null]
 		vfx_specs[id] = o
+	return o
+
+
+func vfx(id: String, x: float, y: float, t: float, a := 0.0, k := 1.0) -> bool:
+	var o := _vfx_spec(id)
 	var n: int = o[0]
 	var f := floori(t * VFX_FPS)
 	if o[1]:
@@ -569,6 +604,43 @@ func vfx(id: String, x: float, y: float, t: float, a := 0.0, k := 1.0) -> bool:
 	pen.part_at(body, from, at, to)
 	pen.shader(RID())
 	return true
+
+
+## The shader vfx() draws id's body with: the toy line for EDGED and DANGER, else none (also until its sheet is in).
+func vfx_look(id: String) -> RID:
+	var o := _vfx_spec(id)
+	if o[7] == null:
+		var pair := vfx_sheet(id)
+		if pair.is_empty():
+			return RID()
+		o[7] = _edge_look(id, o[2], (pair[0] as Texture2D).get_height()) if o[6] else RID()
+	return o[7]
+
+
+## One layer of vfx(), for drawing many of one effect in two passes: every glow under pen.shader(add_look), then
+## every body under pen.shader(vfx_look(id)), two layers in all instead of two or three for each.
+func vfx_layer(id: String, x: float, y: float, t: float, a: float, k: float, glow: bool) -> void:
+	var o := _vfx_spec(id)
+	var n: int = o[0]
+	var f := floori(t * VFX_FPS)
+	if o[1]:
+		f = posmod(f, n)
+	elif t < 0 or f >= n:
+		return
+	var pair := vfx_sheet(id)
+	if pair.is_empty():
+		return
+	var body: Texture2D = pair[0]
+	var cell: float = body.get_height()
+	var w: float = o[2] * k
+	var from := Rect2(f * cell, 0, cell, cell)
+	var at := Transform2D(a if o[5] else 0.0, Vector2(x, y))
+	var to := Rect2(-w * o[3], -w * o[4], w, w)
+	if glow:
+		var g: float = pair[1].get_height() / cell
+		pen.part_at(pair[1], Rect2(from.position * g, from.size * g), at, to)
+	else:
+		pen.part_at(body, from, at, to)
 
 
 func _edge_look(id: String, game: float, cell: float) -> RID:

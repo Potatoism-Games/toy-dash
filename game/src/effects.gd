@@ -227,6 +227,10 @@ func draw_fire() -> void:
 					pen.line(s.a.x, s.a.y, s.b.x, s.b.y, FIRE_FLOOR[pass_], r * 2)
 				else:
 					pen.disc(s.a.x, s.a.y, r, FIRE_FLOOR[pass_])
+	# Each flame is a glow (added light) and a body. Every glow goes first and then every body, in two layers (pen)
+	# instead of two for each flame: with two trails up that was over 250 layers a frame, each a draw call, and on a
+	# phone the fight slowed while a trail burned. The bodies keep their order, top of the screen first.
+	var stamps := []
 	for trail in fires:
 		if trail.t <= 0:
 			continue
@@ -241,7 +245,13 @@ func draw_fire() -> void:
 				continue
 			var kind := _flame_kind(q, f.stage)
 			var wide: float = FIRE_EDGE * 2 * FLAME_WIDE[kind] * f.size
-			vfx(kind, f.x, f.y, time + f.phase / 12.0, 0, wide / FLAME_MESH[kind] * (.35 + .65 * grow))
+			stamps.append([kind, f.x, f.y, time + f.phase / 12.0, wide / FLAME_MESH[kind] * (.35 + .65 * grow)])
+	pen.shader(add_look.get_rid())
+	for glow: bool in [true, false]:
+		if not glow:
+			pen.shader(RID())
+		for o: Array in stamps:
+			vfx_layer(o[0], o[1], o[2], o[3], 0, o[4], glow)
 	pen.restore()
 
 

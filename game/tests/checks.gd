@@ -730,6 +730,7 @@ func _ready() -> void:
 	_impact()
 	_aim_cancel()
 	_words()
+	_skill_cancel()
 	clear()
 	print("failed ", failed)
 	get_tree().quit(failed)
@@ -6636,6 +6637,91 @@ func _aim_cancel() -> void:
 	g.touch_up(1, Core.Pt.new(368, 754))
 	expect("a tap on the skill button still uses it", g.skill_uses == 1)
 	drop(g)
+	clear()
+
+
+
+## An armed skill (duck, plane, bunny) shows a white rim, and a second tap on its button takes it back for free.
+func _skill_cancel() -> void:
+	clear()
+	for who in [0, 2, 9]:
+		var g := _hero_at(who)
+		g.mode = "play"
+		g.spawn_left = 1
+		g.charges = g.slots() - 1
+		var c0: int = g.charges
+		g.gauge = g.skill_need()
+		g.frame(.016)
+		g.touch_down(1, Core.Pt.new(368, 754))
+		g.touch_up(1, Core.Pt.new(368, 754))
+		var armed_now: bool = g.armed and g.skill_uses == 1 and g.gauge == 0
+		g.frame(.016)
+		var cancel: Variant = null
+		for b in g.buttons:
+			if b.go == g.cancel_skill:
+				cancel = b
+		var r0: int = g.rolls
+		g.touch_down(1, Core.Pt.new(368, 754))
+		g.touch_up(1, Core.Pt.new(368, 754))
+		expect("skill cancel (%s): a tap arms it, the armed button stays tappable, a second tap takes it back" % Core.SKILLS[who][0],
+			armed_now and cancel != null and cancel.w >= 57 and not g.armed)
+		expect("skill cancel (%s): the gauge is full again, the use uncounted, the dashes as before, no random draw" % Core.SKILLS[who][0],
+			g.gauge == g.skill_need() and g.skill_ready() and g.skill_uses == 0 and g.charges == c0 and g.rolls == r0)
+		drop(g)
+	# Arming and taking back again and again earns nothing: the plane's extra dash does not pile up.
+	var g := _hero_at(2)
+	g.mode = "play"
+	g.spawn_left = 1
+	g.charges = 0
+	var lives: int = g.life_skills
+	for i in 5:
+		g.gauge = g.skill_need() if i == 0 else g.gauge
+		g.use_skill()
+		g.cancel_skill()
+	expect("skill cancel: five arm-and-back rounds leave the dashes, uses and gauge as they were",
+		g.charges == 0 and g.skill_uses == 0 and g.life_skills == lives and g.gauge == g.skill_need() and not g.armed)
+	# With full dashes the plane gives none, so taking it back takes none.
+	g.charges = g.slots()
+	g.use_skill()
+	g.cancel_skill()
+	expect("skill cancel: with full dashes the plane keeps them all", g.charges == g.slots())
+	# Not mid-dash or mid-aim: the armed skill goes with the dash.
+	g.use_skill()
+	g.dash = Core.Dash.new()
+	g.cancel_skill()
+	var kept: bool = g.armed
+	g.dash = null
+	g.drag = Core.Drag.new()
+	g.cancel_skill()
+	expect("skill cancel: never mid-dash or mid-aim", kept and g.armed)
+	g.drag = null
+	drop(g)
+	# A pull that starts on the armed button aims, as on a full one, and keeps the skill armed.
+	g = _hero_at(0)
+	g.mode = "play"
+	g.spawn_left = 1
+	g.gauge = g.skill_need()
+	g.use_skill()
+	g.frame(.016)
+	g.touch_down(1, Core.Pt.new(368, 754))
+	g.touch_move(1, Core.Pt.new(368, 770))
+	g.touch_move(1, Core.Pt.new(360, 800))
+	var aimed: bool = g.drag != null and g.pressed.is_empty() and is_equal_approx(g.drag.a.x, 368)
+	g.touch_up(1, Core.Pt.new(360, 800))
+	expect("skill cancel: a pull from the armed button aims and dashes with the skill armed", aimed and g.dash != null and g.armed)
+	drop(g)
+	# A hero whose skill fires at once has no armed state and no cancel button.
+	g = _hero_at(4)
+	g.mode = "play"
+	g.spawn_left = 1
+	g.gauge = g.skill_need()
+	g.use_skill()
+	g.frame(.016)
+	expect("skill cancel: a skill that fires at once leaves no cancel button",
+		not g.armed and g.buttons.all(func(b: Variant) -> bool: return b.go != g.cancel_skill))
+	drop(g)
+	var face: Font = load("res://fonts/GongGothicBold.woff")
+	expect("skill cancel: the font has 눌러서 취소", Array("눌러서취소".split("")).all(func(c: String) -> bool: return face.has_char(c.unicode_at(0))))
 	clear()
 
 
