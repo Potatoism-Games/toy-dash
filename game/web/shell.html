@@ -16,6 +16,8 @@ body { background: #101c19; color: #fff9ea; overflow: hidden; touch-action: none
 	transition: opacity .35s;
 }
 #load.gone { opacity: 0; pointer-events: none; }
+/* The title draws its own logo higher up: this one goes at once, so the two never show together while the screen fades. */
+#load.gone #logo { visibility: hidden; }
 #load.plain h1 { display: block; }
 #logo { display: block; width: 240px; height: auto; margin: 0 0 26px; }
 #logo.gone { display: none; }

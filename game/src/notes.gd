@@ -97,7 +97,7 @@ const LIST := [
 
 ## The rarer ones, in the order a run first plays them (waves 1 to 16 of the replay bot, then a web run to wave 13):
 ## a chime climbing with the combo, a run up a flush, a call sung at another pitch. Made beside the game where there
-## are threads, else one a frame where nothing moves (sound.gd warm_note); about 8 MB in all.
+## are threads, else a slice a frame (sound.gd bake_notes), in this order; about 8 MB in all.
 const MORE := [
 	["sine", 110.0, 38.0, 0.15, 0, 0.055],
 	["square", 1900.0, 520.0, 0.04, 0, 0.02],
@@ -234,16 +234,9 @@ const MORE := [
 	["triangle", 5587.71676017621, 5587.71676017621, 0.115, 0.012, 0.016],
 	["triangle", 659.0, 659.0, 0.48, 0, 0.035],
 	["triangle", 880.0, 880.0, 0.48, 0.06, 0.035],
-	# Then every chime, pluck and beep written with plain numbers in src/ (menus, the board, the first run's steps,
-	# unlocks) and the combo climb to its top (tests/notes_static.gd), about 4 MB more.
-	["triangle", 523.0, 523.0, 0.48, 0, 0.03],
-	["sine", 1046.0, 1046.0, 0.25, 0, 0.012],
-	["triangle", 659.0, 659.0, 0.48, 0.055, 0.03],
-	["sine", 1318.0, 1318.0, 0.25, 0.055, 0.012],
-	["triangle", 784.0, 784.0, 0.48, 0.11, 0.03],
-	["sine", 1568.0, 1568.0, 0.25, 0.11, 0.012],
-	["triangle", 1046.0, 1046.0, 0.48, 0.165, 0.03],
-	["sine", 2092.0, 2092.0, 0.25, 0.165, 0.012],
+	# Then every chime, pluck and beep written with plain numbers in src/ (tests/notes_static.gd), about 4 MB more: first
+	# the fight's (combat.gd: a wave won, the first run's steps, unlocks, the combo climb; tests/notes_order.gd), then the
+	# menus' and the board's.
 	["triangle", 784.0, 784.0, 0.48, 0, 0.045],
 	["sine", 1568.0, 1568.0, 0.25, 0, 0.018],
 	["triangle", 988.0, 988.0, 0.48, 0.07, 0.045],
@@ -322,6 +315,14 @@ const MORE := [
 	["sine", 330.0, 140.0, 0.12, 0, 0.05],
 	["sine", 150.0, 70.0, 0.1, 0, 0.05],
 	["sine", 1320.0, 1320.0, 0.12, 0, 0.014],
+	["triangle", 523.0, 523.0, 0.48, 0, 0.03],
+	["sine", 1046.0, 1046.0, 0.25, 0, 0.012],
+	["triangle", 659.0, 659.0, 0.48, 0.055, 0.03],
+	["sine", 1318.0, 1318.0, 0.25, 0.055, 0.012],
+	["triangle", 784.0, 784.0, 0.48, 0.11, 0.03],
+	["sine", 1568.0, 1568.0, 0.25, 0.11, 0.012],
+	["triangle", 1046.0, 1046.0, 0.48, 0.165, 0.03],
+	["sine", 2092.0, 2092.0, 0.25, 0.165, 0.012],
 	["triangle", 659.0, 659.0, 0.48, 0, 0.034],
 	["sine", 1318.0, 1318.0, 0.25, 0, 0.0136],
 	["triangle", 880.0, 880.0, 0.48, 0.061, 0.034],

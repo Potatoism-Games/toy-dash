@@ -841,14 +841,12 @@ func title_ui() -> void:
 ## Sign-in buttons in each brand's own look: Google white with the four-colour G, Apple black with the white apple.
 ## The marks are drawn in code. A store release should swap them for the official files from each branding kit.
 func _brand_button(x: float, y: float, w: float, h: float, kind: String, label: String, go: Callable) -> void:
-	var held := down(x, y, w, h)
 	if kind == "guest":
-		# Plain grey, so the two brand buttons stay the ones that stand out.
-		pen.box(x, y, w, h, 8, "#4f5452" if held else "#666b69")
-		pen.text(label, x + w / 2, y + h / 2, 19, "#ffffff")
-		pen.restore()
-		button(x, y, w, h, go)
+		# The way most players start, so it is the game's own gold start bar with the play mark, as 탐험 시작 in the
+		# lobby: a live first choice, not a grey one beside the two brand buttons. 52 high, centred in the 54 row.
+		icon_button(x, y + (h - 52) / 2, "play", go, label, w, true)
 		return
+	var held := down(x, y, w, h)
 	if kind == "google":
 		pen.box(x, y, w, h, 8, "#ececec" if held else "#ffffff", "#747775", 1)
 	else:
@@ -4601,9 +4599,9 @@ func stamps_on_entry() -> void:
 
 
 ## The board's tile, first in the lobby's left column: its own red stamp, so it never reads as the
-## 오늘의 도전 calendar, and a dot while today is unstamped.
+## 오늘의 도전 calendar, and a dot while today is unstamped. No dot before the first run: the hand is on 탐험 시작.
 func _stamp_switch() -> void:
-	home_tab(6, "출석", open_stamps, func() -> void: _stamp_seal(0, 0, 15, 9.0, 2, false), null, stamp_due())
+	home_tab(6, "출석", open_stamps, func() -> void: _stamp_seal(0, 0, 15, 9.0, 2, false), null, stamp_due() and tutor > 0)
 
 
 func stamp_tap() -> void:

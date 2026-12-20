@@ -369,61 +369,129 @@ func _warm_notes() -> void:
 	for o in Notes.LIST:
 		_note(o[1], o[3], o[0], o[4], o[2], o[5])
 	# The rarer ones (a chime climbing with the combo, a flush's run) beside the game too where there are threads.
-	# Without them (the web) this ran whole at launch, so those wait for frames where nothing moves (warm_note).
+	# Without them (the web) this ran whole at launch, so those are made a slice a frame (bake_notes).
 	if OS.has_feature("threads"):
 		for o in Notes.MORE:
 			_note(o[1], o[3], o[0], o[4], o[2], o[5])
 
 
-## The next note of Notes.MORE still to make without threads. Made on the spot in a fight, one took up to 50 ms on the
-## web, often several in the frame a wave was won.
+## Without threads (the web) a note is never made whole in the frame that asks for it: on a slow phone one took up to
+## 150 ms, several in the frame a wave was won. Notes.MORE is made a slice at a time, a few ms a frame (bake_notes), and a
+## note a frame asks for before it is made goes first: it plays when it is done if that is within LATE_NOTE, else that
+## one time it is left out.
+const LATE_NOTE := .12
+## Of each frame, in microseconds: in a fight, and elsewhere.
+const BAKE_FIGHT := 2000
+const BAKE_CALM := 6000
+## The next row of Notes.MORE to make, the note being made, and the ones asked for: [key, row, asked at (now)].
 var more_notes := 0
+var _baking := {}
+var _asked: Array = []
+## Asked-for notes made too late to play (the web test build counts them).
+var late_notes := 0
 
 
-## Makes one more of Notes.MORE. False once there is none left to make here.
-func warm_note() -> bool:
-	if OS.has_feature("threads") or more_notes >= Notes.MORE.size():
-		return false
-	var o: Array = Notes.MORE[more_notes]
-	more_notes += 1
-	_note(o[1], o[3], o[0], o[4], o[2], o[5])
-	return true
+static func _note_key(hz: float, d: float, type: String, delay: float, end: float, g: float) -> String:
+	return "%s %.1f %.1f %.3f %.3f %.4f" % [type, hz, end, d, delay, g]
 
 
 ## Every note fades from and to the same near silence, so a louder one rings longer.
 func _note(hz: float, d: float, type: String, delay: float, end: float, g: float) -> AudioStreamWAV:
-	var key := "%s %.1f %.1f %.3f %.3f %.4f" % [type, hz, end, d, delay, g]
+	var key := _note_key(hz, d, type, delay, end, g)
 	_lock.lock()
 	var ready: AudioStreamWAV = notes.get(key)
 	_lock.unlock()
 	if ready:
 		return ready
+	var job := _note_job(key, hz, d, type, delay, end, g)
+	_note_run(job, -1)
+	return job.wav
+
+
+func _note_job(key: String, hz: float, d: float, type: String, delay: float, end: float, g: float) -> Dictionary:
 	var lead := int(delay * RATE)
 	var n := int(d * RATE)
 	var bytes := PackedByteArray()
 	bytes.resize((lead + n) * 2)
-	var turn := 0.0
-	var pitch := hz
-	var bend := pow(end / hz, 1.0 / n)
 	var rise := int(.008 * RATE)
 	var level := .00001 / g
-	var up := pow(1 / level, 1.0 / rise)
-	var down := pow(level, 1.0 / maxi(1, n - rise))
-	for i in n:
+	return {"key": key, "type": type, "g": g, "bytes": bytes, "lead": lead, "n": n, "i": 0, "turn": 0.0, "pitch": hz,
+		"bend": pow(end / hz, 1.0 / n), "rise": rise, "level": level, "up": pow(1 / level, 1.0 / rise),
+		"down": pow(level, 1.0 / maxi(1, n - rise)), "asked": -1.0, "wav": null}
+
+
+## Makes job's samples until it is done or the clock passes until (Time.get_ticks_usec; below 0, no limit).
+## True once it is done: job.wav holds it and notes has it.
+func _note_run(job: Dictionary, until: int) -> bool:
+	var bytes: PackedByteArray = job.bytes
+	var type: String = job.type
+	var lead: int = job.lead
+	var n: int = job.n
+	var i: int = job.i
+	var turn: float = job.turn
+	var pitch: float = job.pitch
+	var bend: float = job.bend
+	var rise: int = job.rise
+	var level: float = job.level
+	var up: float = job.up
+	var down: float = job.down
+	while i < n:
 		var v := sin(TAU * turn) if type == "sine" else (1.0 - 4.0 * absf(fposmod(turn + .25, 1.0) - .5)) if type == "triangle" else (1.0 if turn < .5 else -1.0)
 		bytes.encode_s16((lead + i) * 2, int(clampf(v * level, -1, 1) * 32000))
 		turn += pitch / RATE
 		turn -= floorf(turn)
 		pitch *= bend
 		level *= up if i < rise else down
+		i += 1
+		if until >= 0 and i % 256 == 0 and Time.get_ticks_usec() > until:
+			break
+	job.bytes = bytes
+	job.i = i
+	job.turn = turn
+	job.pitch = pitch
+	job.level = level
+	if i < n:
+		return false
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = RATE
 	wav.data = bytes
 	_lock.lock()
-	notes[key] = wav
+	notes[job.key] = wav
 	_lock.unlock()
-	return wav
+	job.wav = wav
+	return true
+
+
+## Without threads, every frame: goes on making notes for a few ms, first the ones asked for, then Notes.MORE in order.
+func bake_notes() -> void:
+	if OS.has_feature("threads"):
+		return
+	var until := Time.get_ticks_usec() + (BAKE_FIGHT if mode in ["play", "rest", "dying", "pick"] else BAKE_CALM)
+	while Time.get_ticks_usec() < until:
+		if _baking.is_empty():
+			if _asked.size():
+				var o: Array = _asked.pop_front()
+				var r: Array = o[1]
+				_baking = _note_job(o[0], r[1], r[3], r[0], r[4], r[2], r[5])
+				_baking.asked = o[2]
+			elif more_notes < Notes.MORE.size():
+				var r: Array = Notes.MORE[more_notes]
+				more_notes += 1
+				var key := _note_key(r[1], r[3], r[0], r[4], r[2], r[5])
+				if notes.has(key):
+					continue
+				_baking = _note_job(key, r[1], r[3], r[0], r[4], r[2], r[5])
+			else:
+				return
+		if not _note_run(_baking, until):
+			return
+		if _baking.asked >= 0:
+			if now - _baking.asked <= LATE_NOTE and sound and audible:
+				voices[-1].play_stream(_baking.wav, 0, linear_to_db(_baking.g))
+			else:
+				late_notes += 1
+		_baking = {}
 
 
 func _play(title: String, volume: float, pitch: float, pan: float) -> void:
@@ -437,7 +505,22 @@ func _play(title: String, volume: float, pitch: float, pan: float) -> void:
 func pluck(hz: float, d := .25, g := .05, type := "sine", delay := 0.0, end := -1.0) -> void:
 	if not sound or not audible:
 		return
-	voices[-1].play_stream(_note(hz, d, type, delay, hz if end < 0 else end, g), 0, linear_to_db(g))
+	var to := hz if end < 0 else end
+	if OS.has_feature("threads"):
+		voices[-1].play_stream(_note(hz, d, type, delay, to, g), 0, linear_to_db(g))
+		return
+	var key := _note_key(hz, d, type, delay, to, g)
+	var ready: AudioStreamWAV = notes.get(key)
+	if ready:
+		voices[-1].play_stream(ready, 0, linear_to_db(g))
+		return
+	# Not made yet: bake_notes makes it next, from the next frame on.
+	if _baking.get("key") == key:
+		return
+	for o: Array in _asked:
+		if o[0] == key:
+			return
+	_asked.append([key, [type, hz, to, d, delay, g], now])
 
 
 func sample(title: String, volume := .15, pitch := 1.0, limit := .044, channel := "", pan := 0.0, delay := 0.0) -> void:
@@ -519,6 +602,7 @@ var beats := 0
 
 func step_sound(dt: float) -> void:
 	now += dt
+	bake_notes()
 	if hp == 1 and mode == "play" and now >= beat_at:
 		beat_at = now + .95
 		beats += 1

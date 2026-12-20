@@ -16,6 +16,8 @@ body { background: #101c19; color: #fff9ea; overflow: hidden; touch-action: none
 	transition: opacity .35s;
 }
 #load.gone { opacity: 0; pointer-events: none; }
+/* The title draws its own logo higher up: this one goes at once, so the two never show together while the screen fades. */
+#load.gone #logo { visibility: hidden; }
 #load.plain h1 { display: block; }
 #logo { display: block; width: 240px; height: auto; margin: 0 0 26px; }
 #logo.gone { display: none; }
@@ -55,7 +57,7 @@ body { background: #101c19; color: #fff9ea; overflow: hidden; touch-action: none
 </script>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":7679708,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":7682604,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

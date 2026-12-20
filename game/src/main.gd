@@ -290,9 +290,10 @@ func warm_step() -> void:
 			if index_for(room + 1) != field:
 				warm_field(index_for(room + 1))
 			return
-		# Then the tunes not started yet and the notes not made at launch, where nothing moves.
-		if not (mode in ["play", "rest", "dying"]) and _warm_quiet() and not _warm_tune():
-			warm_note()
+		# Then the tunes not started yet, where nothing moves. The notes not made at launch are made a slice a frame
+		# (sound.gd bake_notes).
+		if not (mode in ["play", "rest", "dying"]) and _warm_quiet():
+			_warm_tune()
 		return
 	var job: String = warm_job if warm_job else warm_list.pop_front()
 	if not warm_job and _warm_wait(job):
@@ -2078,7 +2079,8 @@ func _hud(route: Array[Seg]) -> void:
 	fever_banner()
 	if not first_look() or drag:
 		_flare()
-	if first_look() and not drag:
+	# Not behind the start boon cards: the line is about the fight, and the cards have their own.
+	if first_look() and not drag and mode != "pick":
 		pen.fade_rect(0, 687, W, 133, "#10262000", "#102620ee")
 		# A guided run says one thing at a time, in first_guide.
 		if not tut_run:
