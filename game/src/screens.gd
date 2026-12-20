@@ -827,9 +827,9 @@ func title_ui() -> void:
 	if online.signed_in:
 		_brand_button(40, 656, 340, 54, "google", "%s 님으로 계속" % online.user_name, enter_lobby)
 	elif not account or online.ready:
-		_brand_button(40, 590, 340, 54, "guest", "게스트로 시작", enter_lobby)
-		_brand_button(40, 656, 340, 54, "google", "Google로 로그인", online.sign_in_google if online.ready else _title_soon.bind("google"))
-		_brand_button(40, 722, 340, 54, "apple", "Apple로 로그인", _title_soon.bind("apple"))
+		# No Apple sign-in at launch: it needs an Apple developer account and only matters for an iOS build.
+		_brand_button(40, 623, 340, 54, "guest", "게스트로 시작", enter_lobby)
+		_brand_button(40, 689, 340, 54, "google", "Google로 로그인", online.sign_in_google if online.ready else _title_soon.bind("google"))
 	if title_panel:
 		buttons = []
 		pen.rect(0, 0, W, H, "#0a1415e6")
