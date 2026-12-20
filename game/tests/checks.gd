@@ -4488,6 +4488,26 @@ func _hitch() -> void:
 	g.room = 5
 	g.warm_step()
 	expect("the next rest lets it go again", not g.toy_sheets.has(big_key) and g.released_for == 6)
+	# Ordinary enemies: the twins come only on their own wave, so their sheet goes after it; every type a later wave
+	# can bring (any newcomer so far, see _special_spawn) stays, and the plain three always do.
+	var twin_wave := -1
+	for wave: int in g.INTRO:
+		if g.INTRO[wave] == 12:
+			twin_wave = wave
+	expect("the twins' wave reads their sheet", g.wave_types(twin_wave + 1).has(12) and not g.wave_types(twin_wave + 2).has(12))
+	expect("a later wave still reads every other newcomer", g.INTRO.keys().all(func(w: int) -> bool:
+		return g.INTRO[w] == 12 or g.wave_types(30).has(g.INTRO[w])))
+	var yoyo: String = g._type_sheets(12)[0]
+	var croc: String = g._type_sheets(g.INTRO[9])[0]
+	g.mob_sheet(yoyo)
+	g.mob_sheet(croc)
+	g.mob_sheet("teeth")
+	g.foes.clear()
+	g.corpses.clear()
+	g.release_for(twin_wave + 1)
+	expect("the rest before the twins' wave keeps their sheet", g.mob_sheets.has(yoyo))
+	g.release_for(twin_wave + 2)
+	expect("the rest after it lets it go, and keeps the others", not g.mob_sheets.has(yoyo) and not g.toons.has("foes/" + yoyo) and g.mob_sheets.has(croc) and g.mob_sheets.has("teeth"))
 	# Glyphs: one a frame, each once, the pick, chest, merchant, revive and pause titles too.
 	g.warm_queued = false
 	g.warm_list.clear()

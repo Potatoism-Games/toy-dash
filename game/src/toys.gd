@@ -416,14 +416,20 @@ func warm_big(n: int) -> void:
 
 
 ## The ordinary enemy types wave n can bring: the three plain ones, each wave's newcomer so far, and its partner.
+## The twins (12) come only as their own wave's newcomer (combat.gd _special_spawn leaves them out), so their sheet
+## is read for that wave and let go after it (art.gd release_for).
 func wave_types(n: int) -> Array:
 	var out := [1, 2, 3]
 	for wave: int in INTRO:
-		if wave <= n:
+		if wave <= n and not (INTRO[wave] in ONE_WAVE_TYPES and n > wave + 1):
 			out.append(INTRO[wave])
 	if partner(n) > 0:
 		out.append(partner(n))
 	return out
+
+
+## Enemy types that only ever walk in on the wave that brings them in (see wave_types).
+const ONE_WAVE_TYPES := [12]
 
 
 ## Queues the sheets of ordinary enemy type at the end of warm_list.

@@ -679,6 +679,14 @@ func release_for(n: int) -> bool:
 		if mob_sheets.has(id) and not keep.has(id):
 			mob_sheets.erase(id)
 			drop_toon("foes/" + id)
+	# An ordinary enemy no wave from n on can bring (the twins after their wave, a mini boss before its type is a
+	# newcomer). The plain three always stay.
+	for type: int in wave_types(n):
+		keep += _type_sheets(type)
+	for id: String in mob_sheets.keys():
+		if not keep.has(id) and not id in BIG_FOES:
+			mob_sheets.erase(id)
+			drop_toon("foes/" + id)
 	drop_menu()
 	if morph.is_empty():
 		for old: int in arenas.keys():
