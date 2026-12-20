@@ -4,11 +4,12 @@ extends RefCounted
 ## and the web and desktop builds never touch billing (shop buttons say so instead).
 ## A purchase counts only after its signature checks out against the app's Play licence key (a public key,
 ## safe to ship) and its package and product match. Each purchase is granted once, by its token, then
-## consumed (diamond packs) or acknowledged (one-time packs) so Play does not refund it after 3 days.
+## consumed (diamond packs and the pass) or acknowledged (one-time packs) so Play does not refund it after 3 days.
 
 const CONFIG := "res://android.json"
 const PLUGIN := "GodotGooglePlayBilling"
-## id, diamonds, coins, kind ("dia" can be bought again, "once" only once per account), and how many percent
+## id, diamonds, coins, kind ("dia" can be bought again, "once" only once per account, "pass" can be bought again and
+## adds PASS_DAYS days of daily diamonds, board.gd pass_add), and how many percent
 ## more diamonds per won than dia_s at PRICE_HINT (shown in the shop, so keep it true when prices change).
 ## Prices come from Play. PRICE_HINT is shown only until Play answers, and in checks.
 const PRODUCTS := [
@@ -17,9 +18,10 @@ const PRODUCTS := [
 	["dia_l", 700, 0, "dia", 17],
 	["dia_xl", 1500, 0, "dia", 20],
 	["starter", 300, 500, "once", 0],
+	["pass30", 300, 0, "pass", 0],
 	["noads", 0, 0, "once", 0]]
 const PRICE_HINT := {"dia_s": "₩1,200", "dia_m": "₩5,900", "dia_l": "₩12,000", "dia_xl": "₩25,000",
-	"starter": "₩3,300", "noads": "₩5,900"}
+	"starter": "₩3,300", "pass30": "₩5,900", "noads": "₩7,900"}
 ## Purchase tokens remembered (as short hashes) so one purchase never pays twice.
 const KEEP_PAID := 60
 ## Play's purchase states.
@@ -221,7 +223,7 @@ func _handle(p: Dictionary, fresh: bool) -> void:
 			grant(item, mark)
 			if fresh:
 				_say("고마워요! 다이아 +%d" % item[1] if item[1] else "고마워요!")
-		if item[3] == "dia":
+		if item[3] != "once":
 			_bill.call("consumePurchase", token)
 		elif not p.get("is_acknowledged", false):
 			_bill.call("acknowledgePurchase", token)
@@ -234,6 +236,8 @@ func grant(item: Array, mark: String) -> void:
 		game.paid = game.paid.slice(-KEEP_PAID)
 	game.dia += item[1]
 	game.bank += item[2]
+	if item[3] == "pass":
+		game.pass_add()
 	if item[3] == "once" and not game.bought.has(item[0]):
 		game.bought.append(item[0])
 	game.online.log_event("purchase", {"item": item[0]})

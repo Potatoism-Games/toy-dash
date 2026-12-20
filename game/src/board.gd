@@ -392,6 +392,36 @@ func daily_prize() -> int:
 	return DAILY_PRIZE + DAILY_STEP * mini(n - 1, DAILY_STEPS)
 
 
+## Diamonds for a rewarded ad from the lobby: AD_DIA each, AD_DIA_MAX a day, counted again from each new day
+## (day_now, the same day as attendance and the daily challenge). The no-ads pack pays them without an ad.
+const AD_DIA := 5
+const AD_DIA_MAX := 6
+var ad_dia_at := -9.0
+
+
+## Ad diamonds still to take today.
+func ad_dia_left() -> int:
+	if ad_dia_day != day_now.call():
+		return AD_DIA_MAX
+	return clampi(AD_DIA_MAX - ad_dia_n, 0, AD_DIA_MAX)
+
+
+## Pays one ad's diamonds. False when today's are all taken.
+func ad_dia_pay() -> bool:
+	if ad_dia_left() <= 0:
+		return false
+	var day: int = day_now.call()
+	ad_dia_n = ad_dia_n + 1 if ad_dia_day == day else 1
+	ad_dia_day = day
+	dia += AD_DIA
+	ad_dia_at = ui_time
+	save()
+	if not cue("ui_claim"):
+		sample("handleCoins", .16)
+		chime([523, 659, 784], .055, .03)
+	return true
+
+
 ## Today has no stamp yet.
 func stamp_due() -> bool:
 	return attend_day != day_now.call()
@@ -427,6 +457,48 @@ func stamp_board() -> Array:
 func stamp_week() -> int:
 	@warning_ignore("integer_division")
 	return stamp_board()[0] / STAMP_GIFTS.size() + 1
+
+
+## The 30-day pass (store.gd "pass30"): its diamonds at once when bought, then PASS_DAILY on the first visit of
+## each of PASS_DAYS days. Missed days are gone, like a calendar. Buying again while it runs adds PASS_DAYS more.
+## No server keeps time, so the device clock decides, but a day pays only after pass_day (the last day paid, or the day
+## before the pass began) and before pass_end:
+## turning the clock back pays nothing, and turning it forward pays one day early and then nothing until the clock
+## passes that day again. However the clock moves, one purchase pays at most PASS_DAYS days.
+## Attendance (stamp_due) only refuses a second stamp on the same day; the pass goes forward only.
+const PASS_DAILY := 30
+const PASS_DAYS := 30
+
+
+## A purchase: 30 more days, from today or from the end of the days still running. A pass that starts now begins
+## after yesterday, so a clock turned back from here finds no earlier day to pay.
+func pass_add() -> void:
+	var from := maxi(day_now.call(), pass_day + 1)
+	if pass_end <= from:
+		pass_day = from - 1
+		pass_end = from
+	pass_end += PASS_DAYS
+
+
+## Today's diamonds are waiting.
+func pass_due() -> bool:
+	var today: int = day_now.call()
+	return today > pass_day and today < pass_end
+
+
+## Days the pass still pays, today included while today is unpaid. 0 when it has run out.
+func pass_left() -> int:
+	return maxi(0, pass_end - maxi(day_now.call(), pass_day + 1))
+
+
+## Takes today's diamonds. True when it paid just now; once a day.
+func pass_take() -> bool:
+	if not pass_due():
+		return false
+	pass_day = day_now.call()
+	dia += PASS_DAILY
+	save()
+	return true
 
 
 ## The first clear of each boss wave (5, 10, 15 ...) pays diamonds once. Daily runs do not count.

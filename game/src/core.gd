@@ -111,7 +111,8 @@ const ROCK_HITS := 2
 ## A higher grade (capsule.gd POOL: 레어, 에픽, 전설) is also stronger, by a measured step: this share off the charge
 ## time and off the skill gauge. 레어 has none, so the duck and the rule logs keep their numbers.
 ## Hearts on top: the one lever the replay bot shows clearly (charge and gauge alone moved nothing, night-heroes2.md).
-const GRADE_HEARTS := [0, 1, 2]
+## 전설 had 2 and reached its first death about twice as late as 레어 (night-balance.md); the user cut it to 1.
+const GRADE_HEARTS := [0, 1, 1]
 const GRADE_QUICK := [0.0, .08, .15]
 const GRADE_SKILL := [0.0, .1, .2]
 ## The nesting doll: hearts, and for each heart lost a dash more and this much off the charge, up to DOLL_LAYERS.
@@ -774,6 +775,15 @@ var attend_day := 0
 ## Saves from before the board have none; their attend_day still says whether today was paid.
 var stamp_count := 0
 var stamp_seen := 0
+## The 30-day pass (board.gd pass_add): the local day it stops paying, and the last day its diamonds were taken (or the
+## day before it began).
+## Saved as "pass_end" and "pass_day" once bought; older saves have none and read 0, no pass.
+var pass_end := 0
+var pass_day := 0
+## Diamonds for ads from the lobby (board.gd ad_dia_pay): the day of the last one and how many were paid that day.
+## Saves from before have neither, which reads as none today.
+var ad_dia_day := 0
+var ad_dia_n := 0
 ## The first run (screens.gd tutor_*): 0 before the first run has ended, when the lobby menus are locked and the run
 ## is guided; 1 once it ended or the guide was skipped, until the lobby has shown the menus opening; 2 after that.
 ## A fresh install starts at 0. A save from before this, with any run in it, is 2.
@@ -1663,7 +1673,7 @@ func partner_kind(n: int) -> String:
 ## The first boss keeps its old life. Past it the life climbs steeply, and from wave 13 faster still, so a late boss
 ## wave is a fight and not a rest between swarms. 14, 24, 46, 76 and 136 on waves 5, 10, 15, 20 and 30.
 func boss_life() -> int:
-	return 14 + maxi(0, room - 5) * 2 + maxi(0, room - 12) * 4
+	return 14 + maxi(0, room - 5) * 2 + maxi(0, room - 12) * 4 + endless() * 10
 
 
 ## A mini boss grows with every wave after the first ones: 6 on wave 3, 9 on wave 8, 14 on 13 and 24 on 23.
@@ -1681,16 +1691,25 @@ func fury() -> float:
 	return maxf(.55, 1 - maxi(0, room - 8) * .02)
 
 
-## One crowned elite in this many enemies: 8 until wave 13, then more often, down to 4.
+## Past this wave the run keeps getting harder, so a maxed account still meets its end (35-50 for the bot).
+const ENDLESS_FROM := 30
+
+
+## Waves past ENDLESS_FROM, or 0.
+func endless() -> int:
+	return maxi(0, room - ENDLESS_FROM)
+
+
+## One crowned elite in this many enemies: 8 until wave 13, then more often, down to 4 (2 from wave 44).
 func elite_every() -> int:
 	@warning_ignore("integer_division")
-	return clampi(8 - maxi(0, room - 8) / 6, 4, 8)
+	return clampi(8 - maxi(0, room - 8) / 6, 2 if endless() > 6 else 4, 8)
 
 
 ## How many enemies may stand on the field at once.
 func crowd_cap() -> int:
 	@warning_ignore("integer_division")
-	return 8 + clampi((room - 8) / 4, 0, 6)
+	return 8 + clampi((room - 8) / 4, 0, 6) + mini(8, endless() / 2)
 
 
 ## A danger line on the first wave of each new band.
@@ -1989,6 +2008,8 @@ func load_save() -> void:
 	signin_paid = []
 	nudge = {"n": 0, "plays": 0, "day": 0}
 	var v: Variant = read_json(save_path)
+	# The language: the saved one, or on a first launch the device's (src/words.gd). Old saves have none.
+	Words.use(v.lang if v is Dictionary and v.get("lang") is String and Words.LANGS.has(v.lang) else Words.device())
 	if not v is Dictionary:
 		return
 	if v.get("stars") is Array:
@@ -2003,6 +2024,10 @@ func load_save() -> void:
 	attend_day = whole(v.get("attend"))
 	stamp_count = whole(v.get("stamps"))
 	stamp_seen = whole(v.get("stamp_seen"))
+	pass_end = whole(v.get("pass_end"))
+	pass_day = whole(v.get("pass_day"))
+	ad_dia_day = whole(v.get("ad_dia_day"))
+	ad_dia_n = whole(v.get("ad_dia_n"))
 	boss_paid = whole(v.get("boss_dia"))
 	talents = []
 	for t in TALENTS:
@@ -2265,6 +2290,7 @@ func save() -> void:
 	if not run_kit.has("daily"):
 		hero_best[hero] = maxi(hero_best[hero], 0 if first else room)
 	var data := {"bank": bank, "owned": owned, "hero": hero, "best": best, "high": high, "sound": sound, "music": music, "vibe": vibe, "shake": not calm_view}
+	data.lang = Words.wanted
 	if gear_aug >= 0:
 		data.aug = gear_aug
 	data.dia = dia
@@ -2287,8 +2313,13 @@ func save() -> void:
 		data.talents[TALENTS[i][0]] = talents[i]
 	data.treasure = treasure_data()
 	data.attend = attend_day
+	if pass_end:
+		data.pass_end = pass_end
+		data.pass_day = pass_day
 	data.stamps = stamp_count
 	data.stamp_seen = stamp_seen
+	data.ad_dia_day = ad_dia_day
+	data.ad_dia_n = ad_dia_n
 	data.tutor = tutor
 	if signin_paid.size():
 		data.signin = signin_paid

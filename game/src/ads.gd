@@ -1,8 +1,8 @@
 extends RefCounted
 ## Rewarded ads through the AdMob plugin, on the Android build only: one revive and one coin doubling per run,
 ## always the player's choice. No forced ads. The plugin's scripts are loaded by path, so this file parses
-## (and the web build runs) without them. Ad unit ids come from android.json; until real ones are set there,
-## Google's public test ids are used, which never pay out.
+## (and the web build runs) without them. The real unit id is in android.json and only release exports use it;
+## debug builds and builds without that file use Google's public test unit, which never pays out.
 ## Owning the "noads" pack gives the reward straight away without an ad.
 
 const CONFIG := "res://android.json"
@@ -31,7 +31,8 @@ func setup(owner: Node) -> void:
 	if not OS.has_feature("android") or not ResourceLoader.exists(API + "MobileAds.gd"):
 		return
 	var config: Variant = JSON.parse_string(FileAccess.get_file_as_string(CONFIG)) if FileAccess.file_exists(CONFIG) else null
-	if config is Dictionary and str(config.get("ad_rewarded", "")).begins_with("ca-app-pub-"):
+	# Debug builds (MuMu, phones on the desk) keep the test unit: Google flags real ads shown to developers.
+	if not OS.is_debug_build() and config is Dictionary and str(config.get("ad_rewarded", "")).begins_with("ca-app-pub-"):
 		_unit = str(config.ad_rewarded)
 	var done: Object = load(API + "listeners/OnInitializationCompleteListener.gd").new()
 	done.on_initialization_complete = func(_status: Variant) -> void:

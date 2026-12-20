@@ -8,6 +8,10 @@
 
 config_version=5
 
+[admob]
+
+general/android/app_id="ca-app-pub-4962756219237032~2011600872"
+
 [application]
 
 config/name="튕겨라 탐험대"

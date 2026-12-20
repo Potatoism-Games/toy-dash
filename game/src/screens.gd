@@ -288,6 +288,7 @@ func home_ui() -> void:
 	_profile_switch()
 	# Every menu is one tile in the two columns down the sides. A dot marks something new or waiting inside.
 	_stamp_switch()
+	_ad_dia_switch()
 	home_tab(4, "오늘의 도전", open_daily, _tab_icon.bind("calendar"), null, not daily_paid)
 	home_tab(5, "랭킹", open_board, _tab_icon.bind("rank"))
 	home_tab(7, "업적", open_feats, _tab_icon.bind("cup"), null, feats_ready() > 0)
@@ -301,7 +302,8 @@ func home_ui() -> void:
 ## The lobby's menu tiles stand in two columns down the screen's sides, beside the hero, four to a side:
 ## left 출석, 오늘의 도전, 랭킹, 업적; right 상점, 뽑기, 공방, 보물. Slot ids stay what callers pass:
 ## 0 공방, 1 상점, 2 뽑기, 3 보물, 4 오늘의 도전, 5 랭킹, 6 출석, 7 업적. Each slot is [column, row].
-const TAB_SLOTS := {6: [0, 0], 4: [0, 1], 5: [0, 2], 7: [0, 3], 1: [1, 0], 2: [1, 1], 0: [1, 2], 3: [1, 3]}
+## 8, the ad diamonds, stands alone over 출석, left of the logo and above the mission chips.
+const TAB_SLOTS := {8: [0, -2], 6: [0, 0], 4: [0, 1], 5: [0, 2], 7: [0, 3], 1: [1, 0], 2: [1, 1], 0: [1, 2], 3: [1, 3]}
 const TAB_COLS := [6.0, 350.0]
 const TAB_TOP := 312.0
 const TAB_W := 64.0
@@ -2238,7 +2240,7 @@ func _odds_panel() -> void:
 
 ## The picture for each pack in the diamond store.
 const STORE_ICON := {"dia_s": "dia_pack_s", "dia_m": "dia_pack_m", "dia_l": "dia_pack_l", "dia_xl": "dia_pack_l",
-	"starter": "gift", "noads": "ticket"}
+	"starter": "gift", "pass30": "calendar", "noads": "ticket"}
 
 
 ## Diamond packs. In the Android app a price opens Play's payment sheet; elsewhere the packs are only shown.
@@ -2253,11 +2255,11 @@ func _store_panel() -> void:
 	var sell := store.can_buy()
 	for i in store.PRODUCTS.size():
 		var p: Array = store.PRODUCTS[i]
-		var y := 166.0 + i * 74
+		var y := 160.0 + i * 64
 		var id: String = p[0]
 		var have: bool = p[3] == "once" and store.owned(id)
-		panel_box(36, y, 348, 64, 14, "#2b5a4b" if id == "starter" and not have else "#163029", "#ffffff22")
-		cap_icon(STORE_ICON[id], 70, y + 32, 46)
+		panel_box(36, y, 348, 56, 14, "#2b5a4b" if id == "starter" and not have else "#163029", "#ffffff22")
+		cap_icon(STORE_ICON[id], 70, y + 28, 42)
 		var title := "다이아 %d" % p[1]
 		var line := ""
 		if id == "starter":
@@ -2265,18 +2267,22 @@ func _store_panel() -> void:
 			line = "다이아 %d  코인 %d  한 번만" % [p[1], p[2]]
 		elif id == "noads":
 			title = "광고 없이 보상"
-			line = "부활, 코인 2배를 바로 받아요"
+			line = "부활, 코인 2배, 다이아를 바로 받아요"
+		elif id == "pass30":
+			title = "30일 패스"
+			var left := pass_left()
+			line = "%d일 남음  매일 다이아 %d" % [left, PASS_DAILY] if left else "바로 %d  매일 %d씩 %d일" % [p[1], PASS_DAILY, PASS_DAYS]
 		elif p[4]:
 			line = "%d%% 더 많이" % p[4]
-		fit(title, 100, y + (22 if line else 32), 19, 152, WHITE, "left")
+		fit(title, 100, y + (19 if line else 28), 19, 152, WHITE, "left")
 		if line:
-			fit(line, 100, y + 44, 13, 152, GOLD if p[4] else CREAM, "left")
+			fit(line, 100, y + 39, 13, 152, GOLD if p[4] else CREAM, "left")
 		if have:
-			pen.text("보유", 322, y + 32, 18, ICE)
+			pen.text("보유", 322, y + 28, 18, ICE)
 		elif store.busy == id:
-			pen.text("결제 중", 322, y + 32, 16, CREAM)
+			pen.text("결제 중", 322, y + 28, 16, CREAM)
 		else:
-			pill(260, y + 11, 116, 42, store.price(id), store.buy.bind(id) if sell else _store_off, sell)
+			pill(260, y + 8, 116, 40, store.price(id), store.buy.bind(id) if sell else _store_off, sell)
 	var tip := ""
 	if store.note and ui_time - store.note_at < 3:
 		tip = store.note
@@ -2284,7 +2290,7 @@ func _store_panel() -> void:
 		tip = "결제는 Android 앱에서 할 수 있어요"
 	elif not sell:
 		tip = "Play 스토어에 연결하고 있어요"
-	pen.text(tip, 210, 622, 16, GOLD)
+	pen.text(tip, 210, 626, 16, GOLD)
 	pen.text("결제 후 7일 안에 쓰지 않은 상품은 환불할 수 있어요", 210, 654, 13, "#b9cfc6")
 	pen.text("미성년자는 보호자 동의를 받고 구매해 주세요", 210, 676, 13, "#b9cfc6")
 	pill(110, 712, 200, 52, "닫기", _capsule_panel.bind(""), false)
@@ -3801,12 +3807,15 @@ func card_spot(i: int, n: int) -> Vector2:
 
 ## Splits a line at the space that leaves the two halves closest in width.
 func _two_lines(t: String, n: float) -> Array:
-	var words := t.split(" ")
+	# Split the words on screen (src/words.gd). Japanese and Chinese have no spaces: any two letters may part.
+	t = Words.say(t)
+	var words := t.split(" ") if not Words.unspaced() or " " in t else t.split("")
+	var glue := "" if Words.unspaced() and not " " in t else " "
 	var best := [t, ""]
 	var gap := INF
 	for i in range(1, words.size()):
-		var a := " ".join(words.slice(0, i))
-		var b := " ".join(words.slice(i))
+		var a := glue.join(words.slice(0, i))
+		var b := glue.join(words.slice(i))
 		var d := absf(pen.measure(a, n) - pen.measure(b, n))
 		if d < gap:
 			gap = d
@@ -4447,7 +4456,7 @@ var twist_heard := {"wave": 0, "at": -99.0}
 ## Its time runs only while it is drawn, so a hint hidden by aiming waits. Drawing only: no rule, clock or rnd.
 func hint_up(id: String, hold := HINT_TIME) -> bool:
 	# The lobby drawn under a popup starts and counts no hint.
-	if mode == "stamps" or mode == "nudge":
+	if mode == "stamps" or mode == "nudge" or mode == "pass":
 		return false
 	if hint_on.get("id") == id:
 		hint_on.shown += minf(maxf(0, ui_time - hint_on.last), .1)
@@ -4602,6 +4611,51 @@ func stamps_on_entry() -> void:
 ## 오늘의 도전 calendar, and a dot while today is unstamped. No dot before the first run: the hand is on 탐험 시작.
 func _stamp_switch() -> void:
 	home_tab(6, "출석", open_stamps, func() -> void: _stamp_seal(0, 0, 15, 9.0, 2, false), null, stamp_due() and tutor > 0)
+
+
+## The ad diamonds' tile: a diamond, and today's ads left. Not before the first run, and not on
+## the web build, which has no ads. Its rim lights while an ad can pay now.
+func ad_dia_shown() -> bool:
+	return tutor > 0 and not OS.has_feature("web")
+
+
+var ad_dia_asked := -9.0
+func _ad_dia_switch() -> void:
+	if not ad_dia_shown():
+		return
+	var left := ad_dia_left()
+	home_tab(8, "광고 %d/%d" % [left, AD_DIA_MAX], ad_dia_tap, func() -> void: dia_icon(0, 0, 10.5), GOLD if left > 0 and ads.can_show() else null)
+	# The paid diamond pops up off the tile's top with its +5.
+	var t := ui_time - ad_dia_at
+	if t < 1.0:
+		var x: float = TAB_COLS[0] + TAB_W / 2
+		var y: float = TAB_TOP + TAB_SLOTS[8][1] * (TAB_W + TAB_GAP) - 4 - 26 * smooth(clampf(t / .5, 0, 1))
+		pen.save()
+		pen.alpha = clampf((1.0 - t) / .3, 0, 1)
+		var s := lerpf(.6, 1, _back_out(clampf(t / .3, 0, 1)))
+		dia_icon(x - 12, y, 11 * s)
+		pen.text("+%d" % AD_DIA, x + 2, y + 1, 18, DIA_INK, "left")
+		pen.restore()
+
+
+## A tap on the ad diamonds: plays an ad (or, with the no-ads pack, pays at once). Says why when it cannot.
+func ad_dia_tap() -> void:
+	if ad_dia_left() <= 0:
+		say("내일 다시 받을 수 있어요")
+		return
+	if not ads.can_show():
+		say("광고 준비 중")
+		return
+	# A second tap while the ad opens does nothing.
+	if ui_time - ad_dia_asked < 1.0:
+		return
+	ad_dia_asked = ui_time
+	ads.show("dia", _ad_dia_paid)
+
+
+func _ad_dia_paid() -> void:
+	if ad_dia_pay():
+		haptic(25)
 
 
 func stamp_tap() -> void:
@@ -5180,7 +5234,8 @@ func _tut_home() -> void:
 
 
 ## What the lobby brings up by itself, one at a time and only over the plain lobby: the attendance board after the
-## menus open, the sign-in gift's note, then the sign-in nudge. Each waits a breath after the lobby comes back.
+## menus open, the 30-day pass's diamonds, the sign-in gift's note, then the sign-in nudge. Each waits a breath after
+## the lobby comes back.
 ## The board's own visit-time opening (stamps_on_entry from enter_lobby) comes first, before any of these.
 func _home_queue() -> void:
 	if ui_time < home_calm:
@@ -5191,6 +5246,9 @@ func _home_queue() -> void:
 	if tut_stamps > 0 and ui_time > tut_stamps:
 		tut_stamps = -1.0
 		stamps_on_entry()
+		return
+	if tutor >= 2 and pass_due():
+		open_pass()
 		return
 	if signin_at > signin_told:
 		if signin_shown < 0:
@@ -5275,5 +5333,47 @@ func nudge_ui() -> void:
 func nudge_login() -> void:
 	go_home()
 	online.sign_in_google()
+
+
+## The 30-day pass's diamonds for today, over the dimmed lobby on the first visit of the day. Opening it is taking
+## them: 받기, back or a tap outside all pay and close, so the popup comes once a day.
+func open_pass() -> void:
+	sample("bookFlip1", .15)
+	buttons = []
+	reveal = ui_time
+	mode = "pass"
+
+
+func pass_close() -> void:
+	if pass_take():
+		haptic(25)
+		sample("handleCoins", .16, 1.0, .044, "", 0.0, .08)
+	go_home()
+
+
+func pass_ui() -> void:
+	home_ui()
+	buttons = []
+	pen.rect(0, 0, W, H, "#07131acc")
+	var t := clampf((ui_time - reveal) / .25, 0, 1)
+	pen.save()
+	pen.translate(210, 430)
+	var s := _back_out(t) * .2 + .8
+	pen.scale(s, s)
+	pen.translate(-210, -430)
+	pen.alpha = clampf(t * 2, 0, 1)
+	panel_box(54, 270, 312, 320, 26, "#163a30", "#ffffff38", 2)
+	pen.text("30일 패스", 210, 318, 28, WHITE)
+	cap_icon("calendar", 210, 390, 76)
+	pen.box(76, 438, 268, 52, 14, "#3a2f12", GOLD, 2)
+	var gift := "다이아 +%d" % PASS_DAILY
+	var x0 := 210 - (pen.measure(gift, 22) + 40) / 2
+	dia_icon(x0 + 15, 464, 15)
+	fit(gift, x0 + 40, 465, 22, 200, GOLD, "left")
+	pen.text("남은 날 %d일" % pass_left(), 210, 514, 16, "#b9cfc6")
+	pen.restore()
+	if t >= 1:
+		pill(110, 532, 200, 44, "받기", pass_close, true)
+		button(0, 0, W, H, pass_close)
 
 

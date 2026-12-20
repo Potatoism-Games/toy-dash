@@ -1020,12 +1020,13 @@ static func rung(px: float) -> int:
 
 
 func measure(t: String, n: float) -> float:
-	return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, MEASURE).x * n / MEASURE
+	return font.get_string_size(Words.say(t), HORIZONTAL_ALIGNMENT_LEFT, -1, MEASURE).x * n / MEASURE
 
 
 func text(t: String, x: float, y: float, n: float, color: Variant = "#fff9ea", align := "center") -> void:
 	if t.is_empty() or n <= 0:
 		return
+	t = Words.say(t)
 	var px := n * _xf.get_scale().x * sharp
 	var face := font
 	var size := rung(px)
@@ -1036,6 +1037,8 @@ func text(t: String, x: float, y: float, n: float, color: Variant = "#fff9ea", a
 	var k := n / size
 	var wide := face.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * k
 	var left := x - wide / 2 if align == "center" else x - wide if align == "right" else x
+	if Words.watch:
+		Words.look(t, _xf * Vector2(left, y), _xf * Vector2(left + wide, y), n * _xf.get_scale().x)
 	save()
 	translate(left, y + n * MIDDLE)
 	if absf(k - 1) > .001:

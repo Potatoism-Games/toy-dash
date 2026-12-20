@@ -583,16 +583,14 @@ func chime(tones: Array, step := .068, vol := .055) -> void:
 		pluck(tones[j] * 2, .25, vol * .4, "sine", j * step)
 
 
-## A short buzz on phones that can. It follows the sound switch, so turning sound off stops it too.
+## A long buzz on phones that can, at full strength (a hurt, a sweep, a boss down). Like every tap it follows the 진동
+## switch only: 효과음 off keeps the phone buzzing.
 var buzzes := 0
 
 
 func buzz(ms: int) -> void:
-	if not sound or not vibe:
-		return
-	buzzes += 1
-	if audible:
-		Input.vibrate_handheld(ms)
+	if _tap(ms, 1.0):
+		buzzes += 1
 
 
 ## On the last heart a low double beat plays about once a second.
@@ -740,6 +738,17 @@ func strike(x: float, count: int, dead := false) -> void:
 	duck()
 
 
+## Hits in one dash climb a major pentatonic ladder (semitones) rather than even steps: every step sits in the key of
+## the tunes and the combo chime (G major), the key sound of a rhythm game and the rising peg note of Peggle.
+## Only recorded cues and samples follow it, whose pitch costs nothing; the made notes keep theirs (notes.gd).
+const HIT_LADDER := [0, 2, 4, 7, 9, 12]
+
+
+## The pitch of hit step (0 for the first) on the ladder, held at rung top.
+static func hit_rung(step: int, top: int) -> float:
+	return pow(2, HIT_LADDER[clampi(step, 0, mini(top, HIT_LADDER.size() - 1))] / 12.0)
+
+
 ## Each contact in one dash plays a little higher. power is the hit number.
 func bump_sound(kind: String, power: int, x: float) -> void:
 	var step := mini(power, 8) - 1
@@ -750,17 +759,17 @@ func bump_sound(kind: String, power: int, x: float) -> void:
 			sample("metal_01", .10, 1.12, .065, "clank", pan)
 			pluck(330, .12, .05, "triangle", 0, 165)
 	elif kind == "kill":
-		if cue("hit_kill", pan, 1 + step * .04):
+		if cue("hit_kill", pan, hit_rung(step, 3)):
 			duck()
 			return
-		sample("kill", .7, 1 + step * .04, .045, "bumpKill", pan)
+		sample("kill", .7, hit_rung(step, 3), .045, "bumpKill", pan)
 		# A body thump and a short snap under the sample.
 		pluck(168, .13, .13, "sine", 0, 46)
 		pluck(1500, .028, .022, "square", 0, 320)
-	elif cue("hit_wall" if kind == "wall" else "hit_enemy", pan, 1 + step * .07):
+	elif cue("hit_wall" if kind == "wall" else "hit_enemy", pan, hit_rung(step, 4)):
 		pass
 	else:
-		sample("bounce", .36 if kind == "wall" else .5, 1 + step * .07, .045, "bump", pan)
+		sample("bounce", .36 if kind == "wall" else .5, hit_rung(step, 4), .045, "bump", pan)
 		if kind == "enemy":
 			pluck(142, .085, .095, "sine", 0, 58)
 	if kind != "wall":
@@ -773,7 +782,7 @@ func bump_sound(kind: String, power: int, x: float) -> void:
 func boing_sound(kind: String, power: int, strength: float, x: float) -> void:
 	var pan := (x - 210) / 540
 	var step := mini(power, 8) - 1
-	var pitch := (1 + step * .06) * (1.1 - .15 * clampf(strength - .5, 0, 1))
+	var pitch := hit_rung(step, 4) * (1.1 - .15 * clampf(strength - .5, 0, 1))
 	var gain := clampf(.55 + .35 * strength, .5, 1.1)
 	if kind == "wall":
 		if not cue("fence_boing", pan, pitch, gain):
@@ -891,10 +900,56 @@ func resume_sound() -> void:
 	chime([392, 523], .065, .035)
 
 
-func haptic(ms: int) -> void:
+## Phone taps, as [ms, strength 0 to 1]. Many Android phones drop a pulse under about 20 ms, so none is shorter
+## (TAP_MIN). The strength needs Android 8 and a motor that can vary it; elsewhere every tap is full strength.
+## Every contact of a dash taps; a kill harder with each one in the dash; a bank off the rail is a longer, softer
+## knock, so it reads apart from a toy; a boss down or a fever start, long.
+const TAP_MIN := 20
+const TAP_GAP := 45
+const TAPS := {
+	"hit": [22, .45], "boss_hit": [30, .8], "wall": [28, .3], "shield": [30, .55],
+	"launch": [20, .3], "aim": [20, .35], "skill": [30, .6], "fever": [60, .9],
+}
+
+
+## A kill's tap: kos kills so far in the dash. 28, 32, 36, 40 ms at .65 to .95.
+static func kill_tap(kos: int) -> Array:
+	var k := clampi(kos, 1, 4)
+	return [24 + 4 * k, .55 + .1 * k]
+
+
+## Taps closer than TAP_GAP merge into the first, but a stronger one (a kill right after a plain hit, a boss down
+## under a fever chain) still gets through and takes over, so a fever chain stays rich without buzzing nonstop.
+var tap_power := 0.0
+var haptics := 0
+## What the last tap asked the phone for [ms, strength] (checks read it).
+var last_tap: Array = []
+
+
+func haptic(ms: int, strength := 1.0) -> void:
+	if _tap(ms, strength):
+		haptics += 1
+
+
+## One of TAPS by name.
+func tap(kind: String) -> void:
+	var t: Array = TAPS[kind]
+	haptic(t[0], t[1])
+
+
+## True when the tap went out (the switch is on and it was not merged).
+func _tap(ms: int, strength: float) -> bool:
+	if not vibe:
+		return false
+	ms = maxi(ms, TAP_MIN)
+	strength = clampf(strength, .05, 1.0)
+	var power := ms * strength
 	var at := Time.get_ticks_msec()
-	if at - buzz_at < 45:
-		return
+	if at - buzz_at < TAP_GAP and power <= tap_power:
+		return false
 	buzz_at = at
-	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(ms)
+	tap_power = power
+	last_tap = [ms, strength]
+	if audible:
+		Input.vibrate_handheld(ms, strength)
+	return true

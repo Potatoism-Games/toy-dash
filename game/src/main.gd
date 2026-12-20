@@ -15,6 +15,10 @@ func _ready() -> void:
 		if query is String and (query as String).contains("ui=toy"):
 			ui_skin = "toy"
 	load_art()
+	# A Japanese or Chinese face comes in a pack of its own on the web; English shows until it is here.
+	if OS.has_feature("web"):
+		Words.fetcher = func(pack: String) -> void:
+			_fetch_pack(pack, 0, func() -> void: Words.use(Words.wanted), func() -> void: pass)
 	load_save()
 	board_seed()
 	online.setup(self)
@@ -171,6 +175,7 @@ func _go_back() -> void:
 		# The popup asks a question; back answers it with 그만하기, as a closed popup would.
 		"revive": give_up()
 		"ready", "daily", "missions", "stamps", "nudge": go_home()
+		"pass": pass_close()
 		"home": quit_twice()
 
 
@@ -212,7 +217,7 @@ const FIGHT_MODES := ["play", "rest", "pick", "dying", "revive", "pause", "lost"
 ## Text the fight and its pick screens draw big. A new distance field glyph takes about 2 ms on a PC.
 ## On a phone the level up, chest, merchant, revive, boon and pause titles are big too (over 25 px at sharp 2.6).
 const BIG_GLYPHS := ["01234", "56789", "콤보", "웨이브", "보스중간", "연타킬", "강화선택", "유물하나", "고르기", "상자열", "떠돌이인",
-	"다시일어날까요?", "잠멈춤", "탐험종료", "번판보너스", "점", " ,"]
+	"다시일어날까요?", "잠멈춤", "탐험종료", "번판보너스", "점", " ,", "좋아멋져최고싹쓸이!", "원투쿠션"]
 
 
 ## The wave whose pick or pause screen has queued the next wave's pictures.
@@ -500,6 +505,7 @@ func paint() -> void:
 		"missions": missions_ui()
 		"stamps": stamps_ui()
 		"nudge": nudge_ui()
+		"pass": pass_ui()
 		"shop": shop_ui()
 		"capsule": capsule_ui()
 		"treasure": treasure_ui()
@@ -1890,8 +1896,17 @@ func _fight(guide: Array[Seg]) -> void:
 	act_art()
 	_draw_fx()
 	fever_art()
+	shout_art()
 	if dash and dash.contacts >= 2:
+		count_seen = {"n": dash.contacts, "x": p.x, "y": p.y}
+		count_hold = {}
 		_hit_count(dash.contacts)
+	else:
+		if count_seen.size():
+			count_hold = count_seen
+			count_hold.t = ui_time
+			count_seen = {}
+		_held_count()
 	pen.restore()
 	if feel_edge > 0 and not drag:
 		# Five or more knocked out in one dash: a warm light runs down both edges.
@@ -1905,16 +1920,39 @@ func _fight(guide: Array[Seg]) -> void:
 	_hud(route)
 
 
+## The count of the dash being drawn, {n, x, y}, and the one that lingers after it lands, {n, x, y, t}.
+var count_seen := {}
+var count_hold := {}
+const COUNT_HOLD := .55
+
+
+## After a dash of two hits or more lands, its count stays where it ended and stamps once more, bigger, then lifts
+## away: the judgement of a rhythm game holding after the last note. Not while aiming the next dash.
+func _held_count() -> void:
+	if count_hold.is_empty():
+		return
+	var age: float = ui_time - count_hold.t
+	if age >= COUNT_HOLD or drag:
+		count_hold = {}
+		return
+	var out := clampf((COUNT_HOLD - age) / .2, 0, 1)
+	var stamp := maxf(0, 1 - age / .2)
+	_hit_count(count_hold.n, Vector2(count_hold.x, count_hold.y - 16 * (1 - out)), 1 + .5 * stamp * stamp, out, true)
+
+
 ## From the second hit of a dash, a chunky outlined count beside the hero, off the dash line.
 ## It jumps on every new hit and warms up as the count climbs.
-func _hit_count(n: int) -> void:
-	var side := 1 if p.x < 210 else -1
-	var x := clampf(p.x + side * 56, 56, 364)
-	var y := clampf(p.y - 26, 130, 680)
-	var beat := maxf(0, 1 - (ui_time - hit_beat) / .16)
-	var s := (1 + .06 * mini(n - 2, 8)) * (1 + .55 * beat * beat)
+func _hit_count(n: int, spot_at := Vector2.INF, stamp := 1.0, fade := 1.0, held := false) -> void:
+	var hx: float = p.x if spot_at == Vector2.INF else spot_at.x
+	var hy: float = p.y if spot_at == Vector2.INF else spot_at.y
+	var side := 1 if hx < 210 else -1
+	var x := clampf(hx + side * 56, 56, 364)
+	var y := clampf(hy - 26, 130, 680)
+	var beat := 0.0 if held else maxf(0, 1 - (ui_time - hit_beat) / .16)
+	var s := (1 + .06 * mini(n - 2, 8)) * (1 + .55 * beat * beat) * stamp
 	var col: String = "#ff7f9c" if n >= 5 else "#ffb23d" if n >= 3 else GOLD
 	pen.save()
+	pen.alpha *= fade
 	pen.translate(x, y)
 	pen.scale(s, s)
 	pen.rotate(-.08 * side + .14 * beat * (1 if n % 2 else -1))

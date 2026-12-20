@@ -260,7 +260,7 @@ static func merge(mine: Dictionary, theirs: Dictionary, theirs_newer: bool, firs
 		return mine.duplicate(true)
 	var out: Dictionary = (theirs if theirs_newer else mine).duplicate(true)
 	var other: Dictionary = mine if theirs_newer else theirs
-	var peaks := ["best", "high", "attend", "boss_dia", "stamps", "tutor"]
+	var peaks := ["best", "high", "attend", "boss_dia", "stamps", "tutor", "pass_end", "pass_day"]
 	if first_link:
 		peaks.append_array(["bank", "dia"])
 	for k in peaks:
@@ -598,7 +598,7 @@ func open(kind: String) -> void:
 	var whole := VBoxContainer.new()
 	whole.add_theme_constant_override("separation", 0)
 	box.add_child(whole)
-	whole.add_child(_head({"settings": "설정", "delete": "계정 삭제", "rate": "평가하기"}.get(kind, "")))
+	whole.add_child(_head({"settings": "설정", "delete": "계정 삭제", "rate": "평가하기", "lang": "언어"}.get(kind, "")))
 	var body := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		# Settings keeps 10 above, so every state fits a 360 x 640 phone whole. Below, the privacy link's own tap
@@ -643,6 +643,8 @@ func open(kind: String) -> void:
 		body.add_child(column)
 		if kind == "delete":
 			_delete_panel(column)
+		elif kind == "lang":
+			_languages(column)
 		else:
 			_rate(column)
 	whole.add_child(body)
@@ -668,7 +670,7 @@ func showing() -> bool:
 func back() -> void:
 	if _delete == "busy":
 		return
-	if _panel == "delete" and _delete in ["", "ask"]:
+	if _panel == "delete" and _delete in ["", "ask"] or _panel == "lang":
 		open("settings")
 	else:
 		close()
@@ -746,8 +748,10 @@ func _settings(column: VBoxContainer) -> void:
 		close()
 		game.play_intro(func() -> void: pass)))
 	info.append(_row("play", "다시 보기", again))
-	if ready:
-		info.append(_action("star", "평가하기", open.bind("rate")))
+	# The language, in its own name after a globe. It shares 평가하기's line, so the panel is no taller.
+	var tongue := _action("globe", Words.NAMES[Words.wanted], open.bind("lang"))
+	tongue.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	info.append(_pair(_action("star", "평가하기", open.bind("rate")), tongue) if ready else tongue)
 	_group(column, "정보", info)
 	# The policy is an underlined link under the groups, not a full button.
 	var link := LinkButton.new()
@@ -769,6 +773,36 @@ func _settings(column: VBoxContainer) -> void:
 	foot.add_child(shield)
 	foot.add_child(link)
 	column.add_child(foot)
+
+
+## The languages as tiles, two a row, each in its own name; the one in use is mint. A tap switches and goes back.
+func _languages(column: VBoxContainer) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	for code in Words.LANGS:
+		var on := code == Words.wanted
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 57)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for state in ["normal", "hover", "pressed", "focus"]:
+			var face: StyleBoxFlat = game._panel(("#8fd8c2" if state == "pressed" else game.ICE) if on else ("#2a5a4e" if state == "pressed" else "#163a32"))
+			face.set_corner_radius_all(12)
+			b.add_theme_stylebox_override(state, face)
+		var name := _label(Words.NAMES[code], 18, "#10302a" if on else game.CREAM)
+		name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		name.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(name)
+		b.pressed.connect(func() -> void:
+			Words.use(code)
+			game.save()
+			open("settings"))
+		_boing(b)
+		grid.add_child(b)
+	column.add_child(grid)
 
 
 func _ask_delete() -> void:
@@ -1065,6 +1099,14 @@ func _draw_glyph(c: Control, id: String, ink: Color) -> void:
 			c.draw_rect(Rect2(5, 15, 4.5, 9), ink)
 			c.draw_rect(Rect2(11.75, 10, 4.5, 14), ink)
 			c.draw_rect(Rect2(18.5, 5, 4.5, 19), ink)
+		"globe":
+			c.draw_arc(Vector2(14, 14), 10, 0, TAU, 32, ink, 2.5)
+			c.draw_line(Vector2(4.5, 14), Vector2(23.5, 14), ink, 2)
+			var ring := PackedVector2Array()
+			for i in 25:
+				var a := TAU * i / 24.0
+				ring.append(Vector2(14 + cos(a) * 4.5, 14 + sin(a) * 10))
+			c.draw_polyline(ring, ink, 2)
 		"star":
 			var pts := PackedVector2Array()
 			for i in 10:

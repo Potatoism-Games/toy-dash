@@ -104,8 +104,8 @@ func load_art() -> void:
 	flat_look.shader = load("res://shaders/flat.gdshader")
 	var isle: FontFile = load("res://fonts/GongGothicBold.woff")
 	isle.fallbacks = [load("res://fonts/flash.woff")]
-	pen.font = isle
-	pen.big = Pen.msdf_of(isle)
+	# Words picks the language's own face to go with it (src/words.gd).
+	Words.dress(pen, isle)
 
 
 static func fade(color: String, a: float) -> Color:

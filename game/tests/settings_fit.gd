@@ -1,8 +1,11 @@
 extends Node
-## godot --headless --path . res://tests/settings_fit.tscn
+## godot --headless --path . res://tests/settings_fit.tscn [-- <language code>]
 ## The settings popup's height in each account state, against the 820-high screen of a 360 x 640 phone.
 
 func _ready() -> void:
+	var lang := OS.get_cmdline_user_args()
+	if lang.size():
+		Words.pinned = lang[0]
 	var g: Node2D = load("res://tests/replay.gd").new()
 	g.prepare({"seed": 3})
 	add_child(g)

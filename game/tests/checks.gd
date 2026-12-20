@@ -54,6 +54,8 @@ func clear() -> void:
 
 
 func _ready() -> void:
+	# The checks read Korean on screen, whatever the machine's language (src/words.gd).
+	Words.pinned = "ko"
 	_hitch()
 	clear()
 	var g := fresh()
@@ -248,6 +250,7 @@ func _ready() -> void:
 	g.sound = true
 	expect("two elites on one dash are counted", g.dash.crowned == 2)
 	expect("the run counts its elites", g.run_elites >= 2)
+	g.buzz_at = 0
 	g._land()
 	g.sound = loud
 	expect("a sweep gives the phone a short buzz", g.buzzes > buzz6)
@@ -310,12 +313,17 @@ func _ready() -> void:
 	expect("the daily card counts down to the next day", g.daily_left() == "새 도전까지 10시간 40분")
 	g.local_now = func() -> float: return 20001 * 86400.0 - 30
 	expect("down to the last minute", g.daily_left() == "새 도전까지 1분")
-	g.sound = true
+	# The phone follows 진동 only: 효과음 off keeps it buzzing.
+	g.sound = false
+	g.buzz_at = 0
 	var buzz0: int = g.buzzes
 	g.buzz(70)
-	g.sound = false
+	var quiet_buzz: bool = g.buzzes == buzz0 + 1
+	g.vibe = false
+	g.buzz_at = 0
 	g.buzz(70)
-	expect("phones buzz only while sound is on", g.buzzes == buzz0 + 1)
+	expect("phones buzz with 효과음 off, but not with 진동 off", quiet_buzz and g.buzzes == buzz0 + 1)
+	g.vibe = true
 	g.sound = true
 	var mday := 20000
 	while not g.missions_of(mday).has(1):
@@ -715,11 +723,13 @@ func _ready() -> void:
 	_signin_gift()
 	_screen_flow()
 	_qa_round()
+	_ad_dia()
 	_sound_cues()
 	_fever()
 	_coin_rate()
 	_impact()
 	_aim_cancel()
+	_words()
 	clear()
 	print("failed ", failed)
 	get_tree().quit(failed)
@@ -1498,6 +1508,10 @@ func _balance() -> void:
 	expect("enemies walk faster and attack sooner late on", w32[1] > w22[1] and w22[1] > w12[1] and w32[2] < w22[2] and w22[2] < w12[2])
 	expect("crowns come more often and the field holds more", w12[3] == 8 and w32[3] < w22[3] and w32[4] > w12[4])
 	expect("bosses and big ones get tougher", w32[5] > w22[5] and w22[5] > w12[5] and w32[6] > w12[6])
+	var w30: Array = at.call(30)
+	var w30_zero: bool = g.endless() == 0
+	var w44: Array = at.call(44)
+	expect("past wave 30 it keeps climbing: more crowns, a fuller field, tougher bosses", w30_zero and g.endless() == 14 and w44[3] < w30[3] and w44[4] > w30[4] and w44[5] > w30[5])
 	g.room = 16
 	expect("a new band says what got harder", g.band_line() != "" and g.BANDS.has(13) and g.BANDS.has(31))
 	g.room = 12
@@ -5044,7 +5058,7 @@ func _grades() -> void:
 	expect("grade names are 레어, 에픽, 전설 for heroes and treasures alike", Cap.GRADES == ["레어", "에픽", "전설"] and Tre.GRADES == Cap.GRADES)
 	expect("the bonus grows with the grade, none for 레어", Core.GRADE_QUICK[0] == 0.0 and Core.GRADE_SKILL[0] == 0.0
 		and Core.GRADE_QUICK[0] < Core.GRADE_QUICK[1] and Core.GRADE_QUICK[1] < Core.GRADE_QUICK[2]
-		and Core.GRADE_SKILL[0] < Core.GRADE_SKILL[1] and Core.GRADE_SKILL[1] < Core.GRADE_SKILL[2] and Core.GRADE_QUICK[2] <= .25 and Core.GRADE_SKILL[2] <= .3 and Core.GRADE_HEARTS == [0, 1, 2])
+		and Core.GRADE_SKILL[0] < Core.GRADE_SKILL[1] and Core.GRADE_SKILL[1] < Core.GRADE_SKILL[2] and Core.GRADE_QUICK[2] <= .25 and Core.GRADE_SKILL[2] <= .3 and Core.GRADE_HEARTS == [0, 1, 1])
 	var g := fresh()
 	var plain := true
 	var faster := true
@@ -5250,7 +5264,11 @@ func _stamps() -> void:
 	g.dia = 12345
 	expect("stamps: 5-digit coins and diamonds end before 설정", 74 + 26 + g.pen.measure("98765", 18) < row[1].x and 74 + 26 + g.pen.measure("12345", 18) < row[1].x)
 	# Two columns of four 64px tiles down the sides, clear of the hero's tap, the title, the chapter line and 탐험 시작.
-	var tiles: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 64 and b.h == 64)
+	# The ad diamonds' tile stands alone over them, left of the logo and above the mission chips (y 256).
+	var tiles: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 64 and b.h == 64 and b.y >= 300)
+	var ad: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 64 and b.h == 64 and b.y < 300)
+	expect("stamps: the ad diamonds' tile sits over 출석, clear of the logo and the mission chips",
+		ad.size() == 1 and ad[0].x == 6 and ad[0].x + ad[0].w <= 210 - 196 / 2.0 and ad[0].y >= 80 and ad[0].y + ad[0].h <= 256)
 	var hero_tap: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 250 and b.h == 250)
 	var start: Array = g.buttons.filter(func(b: Core.Hit) -> bool: return b.w == 320 and b.h == 52)
 	var clear_of := tiles.size() == 8 and hero_tap.size() == 1 and start.size() == 1
@@ -5419,10 +5437,60 @@ func _store() -> void:
 	expect("diamonds, granted purchases and owned packs survive a restart", g.dia == 630 and g.paid.size() == 2 and g.bought == ["starter"])
 	var merged: Dictionary = g.online.merge({"paid": ["a"], "bought": ["noads"]}, {"paid": ["b"], "bought": ["starter"]}, true, false)
 	expect("a cloud merge keeps purchases from both sides", merged.paid.has("a") and merged.paid.has("b") and merged.bought.has("noads") and merged.bought.has("starter"))
+	# The 30-day pass: consumed like a diamond pack so it can be bought again, 300 at once, then 30 a day.
+	g.store.set_key(pub)
+	var bill2 := FakeBill.new()
+	g.store.attach(bill2)
+	bill2.connected.emit()
+	bill2.on_purchase_updated.emit({"response_code": 0, "purchases": [buy.call("pass30", "t6")]})
+	expect("the pass is paid once, consumed, never owned, and runs 30 days", g.dia == 930 and bill2.count("consume") == 1
+		and not g.bought.has("pass30") and g.pass_left() == 30 and g.pass_due())
+	bill2.query_purchases_response.emit({"response_code": 0, "purchases": [buy.call("pass30", "t6")]})
+	expect("the same pass seen again adds no days", g.dia == 930 and g.pass_left() == 30)
+	var pday := [21000]
+	g.day_now = func() -> int: return pday[0]
+	g.pass_end = 0
+	g.pass_day = 0
+	g.dia = 0
+	g.store.grant(g.store.product("pass30"), "p1")
+	var bought_now: bool = g.dia == 300 and g.pass_left() == 30 and g.pass_due()
+	var took: bool = g.pass_take() and not g.pass_take() and g.dia == 330 and g.pass_left() == 29
+	pday[0] = 20990
+	var back: bool = not g.pass_due() and not g.pass_take() and g.dia == 330
+	pday[0] = 21005
+	var missed: bool = g.pass_take() and g.pass_left() == 24
+	g.store.grant(g.store.product("pass30"), "p2")
+	var stacked: bool = g.pass_left() == 54 and g.dia == 660
+	expect("the pass: 30 a day once, a clock turned back pays nothing, missed days are gone, a second one adds 30 days",
+		bought_now and took and back and missed and stacked)
+	# However the clock jumps, one purchase pays at most 30 days.
+	g.pass_end = 0
+	g.pass_day = 0
+	pday[0] = 21000
+	g.pass_add()
+	var days := 0
+	for k in 400:
+		pday[0] = 20980 + (k * 37) % 90
+		if g.pass_take():
+			days += 1
+	for d in range(21000, 21100):
+		pday[0] = d
+		if g.pass_take():
+			days += 1
+	expect("a clock moved back and forth still pays at most 30 days for one pass", days <= 30 and days > 0 and g.pass_left() == 0)
+	var kept_end: int = g.pass_end
+	var kept_day: int = g.pass_day
+	drop(g)
+	g = fresh()
+	expect("the pass's end and last paid day survive a restart", g.pass_end == kept_end and g.pass_day == kept_day)
+	var joined: Dictionary = g.online.merge({"pass_end": 21060, "pass_day": 21003}, {"pass_end": 21030, "pass_day": 21005}, false, false)
+	expect("a cloud merge keeps the later end and the later paid day", joined.pass_end == 21060 and joined.pass_day == 21005)
+	expect("the shop says the pass's price and the new no-ads price", g.store.price("pass30") == "₩5,900" and g.store.price("noads") == "₩7,900")
 	drop(g)
 	put(SAVE, "{\"paid\":[\"x\",3,null],\"bought\":\"noads\"}")
 	g = fresh()
 	expect("broken purchase fields read as safe values", g.paid == ["x"] and g.bought == [])
+	expect("a save from before the pass has none", g.pass_end == 0 and g.pass_day == 0 and not g.pass_due() and g.pass_left() == 0)
 	# Rewarded ads: a free revive, and doubled coins once.
 	g.start()
 	g.bank = 0
@@ -6403,6 +6471,117 @@ func _impact() -> void:
 		drop(g)
 	expect("impact: with the shake off the fight draws the same random numbers (%d, %d)" % draws, draws[0] == draws[1] and draws[0] > 0)
 
+	# Round 3 hit feel: judgement words, a pentatonic hit ladder, the held hit count and kill taps.
+	g = _at(2)
+	expect("impact: a dash's kills earn 좋아, 멋져, 최고 and 싹쓸이, a bank kill 원 쿠션 or 투 쿠션",
+		g.shout_for(1, 0) == "" and g.shout_for(2, 0) == "좋아!" and g.shout_for(3, 2) == "멋져!" and g.shout_for(4, 0) == "최고!"
+		and g.shout_for(9, 0) == "싹쓸이!" and g.shout_for(1, 1) == "원 쿠션!" and g.shout_for(1, 4) == "투 쿠션!")
+	var face3: Font = load("res://fonts/GongGothicBold.woff")
+	var words := "".join(g.SHOUT_KOS + g.SHOUT_BANK).replace(" ", "")
+	var warm := "".join(g.BIG_GLYPHS)
+	expect("impact: the font has every letter of the words, and each is warmed as a big glyph",
+		Array(words.split("")).all(func(c: String) -> bool: return face3.has_char(c.unicode_at(0)) and warm.contains(c)))
+	var key := true
+	for k in g.HIT_LADDER:
+		key = key and [0, 2, 4, 7, 9, 12].has(k)
+	expect("impact: hit pitches climb a major pentatonic ladder and hold at the top",
+		key and g.hit_rung(0, 4) == 1.0 and g.hit_rung(1, 4) > 1.0 and g.hit_rung(4, 4) > g.hit_rung(3, 4) and g.hit_rung(7, 4) == g.hit_rung(4, 4)
+		and is_equal_approx(g.hit_rung(5, 9), 2.0))
+	drop(g)
+	# A long pull from low down through a column of weak toys (the sweep capture): two knocked out in one dash.
+	g = _at(2)
+	g.p = Core.Pt.new(210, 690)
+	for y in [560, 470, 380]:
+		_foe(g, 210, y, 1)
+	g.touch_down(1, Core.Pt.new(210, 690))
+	g.touch_move(1, Core.Pt.new(210, 750))
+	g.touch_move(1, Core.Pt.new(210, 810))
+	g.touch_up(1, Core.Pt.new(210, 810))
+	var words_seen := {}
+	var held := false
+	var ended := -1
+	var taps0: int = g.haptics
+	var most_tap := 0.0
+	for i in 120:
+		g.buzz_at = -1000
+		g.frame(.016)
+		g.paint()
+		if g.last_tap.size():
+			most_tap = maxf(most_tap, g.last_tap[0] * g.last_tap[1])
+		if g.shout.size():
+			words_seen[g.shout.t] = true
+		if g.dash == null and ended < 0:
+			ended = i
+		held = held or g.count_hold.size() > 0 and g.count_hold.n >= 2
+	expect("impact: a dash that knocks out two toys shows 좋아 (%s)" % ", ".join(words_seen.keys()), words_seen.has("좋아!"))
+	expect("impact: its hit count holds after landing, then is gone with the word", held and ended >= 0 and g.count_hold.is_empty() and g.shout.is_empty())
+	expect("haptic: the launch and every contact of that dash tap the phone (%d taps, strongest %.1f)" % [g.haptics - taps0, most_tap],
+		g.haptics - taps0 >= 3 and most_tap >= g.kill_tap(2)[0] * g.kill_tap(2)[1] - .001)
+	g.shout_kill(null, 210, 400, 5, 0)
+	g.count_hold = {"n": 3, "x": 210.0, "y": 500.0, "t": g.ui_time}
+	g.touch_down(1, Core.Pt.new(210, 600))
+	g.touch_move(1, Core.Pt.new(210, 650))
+	g.paint()
+	expect("impact: aiming the next dash clears the held count", g.count_hold.is_empty())
+	g.touch_up(1, Core.Pt.new(210, 600))
+	drop(g)
+	g = _at(2)
+	var r3: int = g.rolls
+	var t3 := _foe(g, 210, 400, 4)
+	for i in 40:
+		g.shout_kill(t3, 210, 420, 2 + i % 4, i % 3)
+		g.count_hold = {"n": 4, "x": 210.0, "y": 500.0, "t": g.ui_time}
+		g.step_bumps(.016)
+		g.ui_time += .016
+		g.shake = 0
+		g.zoom = 0
+		g.punch_x = 0
+		g.punch_y = 0
+		g.paint()
+	expect("impact: the words and the held count draw none of the fight's random numbers (%d)" % (g.rolls - r3), g.rolls == r3)
+	g.reset_bumps()
+	expect("impact: a new run starts with no word up", g.shout.is_empty())
+	g.vibe = false
+	var h0: int = g.haptics
+	g.haptic(40)
+	var off: bool = g.haptics == h0
+	g.vibe = true
+	g.buzz_at = 0
+	g.haptic(10)
+	g.haptic(10)
+	var merged: bool = g.haptics == h0 + 1
+	g.haptic(34)
+	expect("impact: hit taps follow the 진동 switch, close taps merge, a kill still gets through", off and merged and g.haptics == h0 + 2)
+	var shortest := 99
+	for k in g.TAPS:
+		shortest = mini(shortest, g.TAPS[k][0])
+	for n in 6:
+		shortest = mini(shortest, g.kill_tap(n)[0])
+	expect("haptic: no tap is shorter than %d ms, which many phones drop (shortest %d)" % [g.TAP_MIN, shortest], shortest >= g.TAP_MIN)
+	var hit_p: float = g.TAPS.hit[0] * g.TAPS.hit[1]
+	var kills_up := true
+	for n in range(1, 4):
+		kills_up = kills_up and g.kill_tap(n + 1)[0] * g.kill_tap(n + 1)[1] > g.kill_tap(n)[0] * g.kill_tap(n)[1]
+	expect("haptic: a kill taps harder than a hit, and harder with each kill in the dash", kills_up and g.kill_tap(1)[0] * g.kill_tap(1)[1] > hit_p
+		and g.kill_tap(9) == g.kill_tap(4))
+	expect("haptic: a wall bank is a longer, softer knock than a toy; a fever start is long",
+		g.TAPS.wall[0] > g.TAPS.hit[0] and g.TAPS.wall[1] < g.TAPS.hit[1] and g.TAPS.fever[0] >= 60)
+	g.sound = false
+	g.buzz_at = 0
+	var h1: int = g.haptics
+	g.tap("hit")
+	var quiet_tap: bool = g.haptics == h1 + 1
+	g.sound = true
+	g.tap("wall")
+	var merged_weak: bool = g.haptics == h1 + 1
+	g.tap("fever")
+	expect("haptic: 효과음 off still taps; inside the gap a weaker tap merges and a stronger one takes over",
+		quiet_tap and merged_weak and g.haptics == h1 + 2 and g.last_tap == [g.TAPS.fever[0], g.TAPS.fever[1]])
+	g.buzz_at = 0
+	g.haptic(5)
+	expect("haptic: a short ask is played at %d ms" % g.TAP_MIN, g.last_tap[0] == g.TAP_MIN)
+	drop(g)
+
 
 ## Controls: a pull that comes back to where the finger came down gives the aim up, and says so; a pull that starts on
 ## the skill button aims instead of firing the skill; the pause tap area reaches the corner.
@@ -6556,6 +6735,59 @@ func _screen_flow() -> void:
 
 ## The full play-through findings: the first dash's guide for new players only, a rank only with rivals, an old best
 ## on the board, notes and hints held through a fever.
+## Ad diamonds from the lobby: +5 an ad, six a day, counted again on a new day, paid at once with the no-ads
+## pack, kept in the save, and a short line instead of a dead tile when no ad is loaded.
+func _ad_dia() -> void:
+	clear()
+	var g := fresh()
+	expect("ad dia: no tile before the first run", g.tutor == 0 and not g.ad_dia_shown())
+	g.tutor = 2
+	g.go_home()
+	g.frame(.016)
+	var at := _tile(g, 8)
+	expect("ad dia: a new day has 6 of 6 and the tile is up", g.ad_dia_shown() and g.ad_dia_left() == 6 and g.AD_DIA == 5 and g.AD_DIA_MAX == 6)
+	_tap(g, at.x, at.y)
+	expect("ad dia: with no ad loaded a tap pays nothing and says so", g.dia == 0 and g.ad_dia_left() == 6 and g.say_note.get("t") == "광고 준비 중")
+	g.ads.fake = true
+	_tap(g, at.x, at.y)
+	_tap(g, at.x, at.y)
+	expect("ad dia: an ad pays 5, and a second tap while it opens pays nothing", g.dia == 5 and g.ad_dia_left() == 5 and g.ad_dia_at > 0)
+	for n in 6:
+		g.ad_dia_asked = -9.0
+		_tap(g, at.x, at.y)
+	expect("ad dia: six a day, 30 diamonds, then none", g.dia == 30 and g.ad_dia_left() == 0 and g.ad_dia_n == 6 and not g.ad_dia_pay() and g.dia == 30)
+	expect("ad dia: a tap with none left says when", g.say_note.get("t") == "내일 다시 받을 수 있어요")
+	drop(g)
+	g = fresh()
+	expect("ad dia: the save keeps today's count", g.dia == 30 and g.ad_dia_n == 6 and g.ad_dia_day == test_day() and g.ad_dia_left() == 0)
+	var day := test_day() + 1
+	g.day_now = func() -> int: return day
+	g.ads.fake = true
+	expect("ad dia: the next day counts from 6 again", g.ad_dia_left() == 6 and g.ad_dia_pay() and g.ad_dia_n == 1 and g.ad_dia_day == day and g.dia == 35)
+	g.ads.fake = false
+	g.bought = ["noads"]
+	g.tutor = 2
+	g.go_home()
+	g.frame(.016)
+	g.ad_dia_asked = -9.0
+	_tap(g, at.x, at.y)
+	expect("ad dia: the no-ads pack pays at once, without an ad", g.dia == 40 and g.ad_dia_left() == 4)
+	g.ad_dia_n = 6
+	g.ad_dia_asked = -9.0
+	_tap(g, at.x, at.y)
+	expect("ad dia: the no-ads pack still has the six a day", g.dia == 40 and g.ad_dia_left() == 0)
+	drop(g)
+	put(SAVE, "{\"dia\":7,\"tutor\":2}")
+	g = fresh()
+	expect("ad dia: a save from before has the whole day", g.dia == 7 and g.ad_dia_left() == 6 and g.ad_dia_n == 0)
+	drop(g)
+	put(SAVE, "{\"ad_dia_day\":\"x\",\"ad_dia_n\":-3}")
+	g = fresh()
+	expect("ad dia: broken counts read as none", g.ad_dia_day == 0 and g.ad_dia_n == 0 and g.ad_dia_left() == 6)
+	drop(g)
+	clear()
+
+
 func _qa_round() -> void:
 	clear()
 	var g := fresh()
@@ -6608,3 +6840,68 @@ func _qa_round() -> void:
 	g.show_held_note()
 	expect("qa: a note waits for the fever to end, a warning shows at once", waited and warned and g.msg.get("t") == "오늘의 임무 완료  +20 코인" and g.held_notes.is_empty())
 	drop(g)
+
+
+## Languages (src/words.gd, lang/*.json): every table has every key, the save keeps the choice, and the matcher
+## turns built lines (numbers, names) into whole translations. Korean passes through untouched.
+func _words() -> void:
+	var keys: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://lang/keys.json"))
+	var slot := RegEx.create_from_string("\\{\\d\\}")
+	var hangul := RegEx.create_from_string("[가-힣]")
+	for code in Words.LANGS.slice(1):
+		var table: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://lang/%s.json" % code))
+		var lost: Array = []
+		for k: String in keys:
+			var t: Variant = table.get(k) if table is Dictionary else null
+			var want := slot.search_all(k).map(func(m: RegExMatch) -> String: return m.get_string())
+			var have := slot.search_all(t).map(func(m: RegExMatch) -> String: return m.get_string()) if t is String else []
+			want.sort()
+			have.sort()
+			if not t is String or (t as String).strip_edges().is_empty() or want != have or hangul.search(t):
+				lost.append(k)
+		expect("words: %s has every key with its slots (%d missing or off: %s)" % [code, lost.size(), ", ".join(lost.slice(0, 3))], lost.is_empty())
+		Words.use(code)
+		# A line with slots is drawn with numbers in them, so it is asked that way too.
+		var left: Array = keys.keys().filter(func(k: String) -> bool:
+			return not Words.knows(slot.sub(k, "3", true) if slot.search(k) else k))
+		expect("words: %s leaves no Korean in any key (%s)" % [code, ", ".join(left.slice(0, 3))], left.is_empty())
+	Words.use("en")
+	expect("words: a number line finds its shape", Words.say("웨이브 12").contains("12") and not hangul.search(Words.say("웨이브 12")))
+	expect("words: a foe's move finds both names", not hangul.search(Words.say("태엽 왕의 돌진")))
+	expect("words: parts between double spaces", not hangul.search(Words.say("오늘의 도전 성공  +30 코인")))
+	expect("words: text without Korean is left alone", Words.say("Lv 5  1,234") == "Lv 5  1,234")
+	Words.use("ko")
+	expect("words: Korean is untouched", Words.say("웨이브 12") == "웨이브 12" and TranslationServer.get_locale().begins_with("ko"))
+	var places := {"ko_KR": "ko", "ja_JP": "ja", "zh_TW": "zh_Hant", "zh_Hant_HK": "zh_Hant", "zh_CN": "zh_Hans", "zh": "zh_Hans",
+		"es_MX": "es", "es_ES": "es", "pt_BR": "pt_BR", "pt_PT": "pt_BR", "id_ID": "id", "in_ID": "id", "en_US": "en", "fr_FR": "en", "": "en"}
+	var wrong: Array = places.keys().filter(func(p: String) -> bool: return Words.for_locale(p) != places[p])
+	expect("words: devices map to languages, others to English (%s)" % ", ".join(wrong), wrong.is_empty())
+	# The save: an old one has no language and follows the device; a choice is kept; a broken value is ignored.
+	clear()
+	put(SAVE, JSON.stringify({"bank": 7}))
+	Words.pinned = "ja"
+	var g := fresh()
+	expect("words: an old save follows the device", Words.wanted == "ja" and g.bank == 7)
+	Words.use("es")
+	g.save()
+	drop(g)
+	Words.pinned = "ko"
+	g = fresh()
+	var kept: Variant = Core.read_json(SAVE)
+	expect("words: the choice is kept in the save as a readable code", Words.wanted == "es" and kept is Dictionary and kept.get("lang") == "es")
+	drop(g)
+	put(SAVE, JSON.stringify({"bank": 7, "lang": "xx"}))
+	g = fresh()
+	expect("words: an unknown language falls back to the device", Words.wanted == "ko")
+	# The settings: the language row sits beside 평가하기, and the picker shows every language.
+	g.online.ready = true
+	g.online.open("settings")
+	var names: Array = g.name_box.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text)
+	expect("words: settings show the language in its own name", names.has("한국어"))
+	g.online.open("lang")
+	var labels: Array = g.name_box.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	expect("words: the picker lists all %d languages" % Words.LANGS.size(), Words.NAMES.values().all(func(n: String) -> bool: return labels.has(n)))
+	g.online.close()
+	drop(g)
+	clear()
+	Words.use("ko")

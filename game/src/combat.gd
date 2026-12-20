@@ -224,7 +224,7 @@ func next_wave() -> void:
 	spawn_timer = .62
 	rebuild()
 	ghost = null
-	spawn_left = 0 if boss else mini(36, 5 + 2 * room)
+	spawn_left = 0 if boss else mini(36, 5 + 2 * room) + mini(20, endless() * 2)
 	if run_kit.get("daily", {}).get("rule") == "crowd":
 		spawn_left = spawn_left * 3 / 2
 	if not boss and twisted("giant"):
@@ -364,7 +364,7 @@ func _special_spawn() -> int:
 	for wave in INTRO:
 		if wave <= room and INTRO[wave] != 12 and not active.has(INTRO[wave]):
 			allowed.append(INTRO[wave])
-	if allowed.is_empty() or active.size() >= (1 if room < 4 else 2 if room < 8 else 3 if room < 16 else 4 if room < 24 else 5):
+	if allowed.is_empty() or active.size() >= (1 if room < 4 else 2 if room < 8 else 3 if room < 16 else 4 if room < 24 else 5 + mini(4, endless() / 3)):
 		return 0
 	if active.is_empty() or rnd.call() < .4 + minf(.3, maxi(0, room - 10) * .015):
 		return allowed[int(rnd.call() * allowed.size())]
@@ -912,7 +912,7 @@ func start_fever() -> void:
 		charge_pulse = .16
 		if charges == slots():
 			refill = 0
-	haptic(30)
+	tap("fever")
 	# The fever tune takes over while this is on (sound.gd tune_for), once its file is read.
 	fever_tune = true
 	if not cue("fever_start"): chime([523, 659, 784, 1046, 1318, 1568], .045, .05)
@@ -3484,7 +3484,12 @@ func _contact(seg: Seg) -> void:
 	act("cut", e.x, e.y, {"a": atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x), "n": dash.contacts, "dead": dead})
 	zoom = maxf(zoom, (.026 if dead else .014) + .003 * mini(5, dash.contacts))
 	kick((seg.b.x - seg.a.x) / seg.d, (seg.b.y - seg.a.y) / seg.d, 9 if dead else 5)
-	haptic(18 if dead else 10)
+	# Every contact taps the phone (sound.gd TAPS): a kill harder with each one in the dash, a boss's body hard.
+	if dead:
+		var t := kill_tap(dash.kos)
+		haptic(t[0], t[1])
+	else:
+		tap("boss_hit" if e.type == 4 or e.mini or e.r >= 30 else "hit")
 	dash.ric = true
 
 
@@ -3515,7 +3520,7 @@ func _bounce(seg: Seg) -> void:
 	else:
 		bump(p.x - seg.nx * 18, p.y - seg.ny * 18, seg.nx, seg.ny, dash.contacts + 1, "shield" if seg.kind == "shield" else "wall")
 		kick(-seg.nx, -seg.ny, 3)
-		haptic(7)
+		tap("shield" if seg.kind == "shield" else "wall")
 	if seg.wall:
 		tre_bounce()
 	if levels[3] and seg.wall:
@@ -3822,7 +3827,7 @@ func use_skill() -> void:
 	skill_uses += 1
 	life_skills += 1
 	skill_lit = ui_time
-	haptic(30)
+	tap("skill")
 	if not cue("skill_button"): pluck(660, .12, .05, "triangle", 0, 990)
 	match hero:
 		0:
@@ -3888,7 +3893,7 @@ func _salvo() -> void:
 func _skill_thud(n: float) -> void:
 	feel_zoom = maxf(feel_zoom, .012 * n)
 	feel_y = clampf(feel_y + 4 * n, -16, 16)
-	haptic(int(20 * n))
+	haptic(int(20 * n), .8)
 
 
 func _bomb(kind: String, x: float, y: float, t: float, r: float, n: int) -> void:
@@ -4339,7 +4344,9 @@ func touch_move(id: int, at: Pt) -> void:
 		pluck(440 + step * 120, .07, .03 if step == 4 else .018, "triangle", 0, 520 + step * 130)
 		if step == 4:
 			pluck(1320, .12, .014, "sine")
-		haptic(14 if step == 4 else 5)
+		# Only the full pull taps: the smaller steps were 5 ms, under what most phones play.
+		if step == 4:
+			tap("aim")
 	drag.step = step
 	var ms: float = now_ms.call()
 	drag.trace.append([at, ms])
@@ -4464,7 +4471,7 @@ func touch_up(id: int, at: Pt) -> void:
 	var s := route[0]
 	launch((s.b.x - s.a.x) / s.d, (s.b.y - s.a.y) / s.d)
 	kick(-(s.b.x - s.a.x) / s.d, -(s.b.y - s.a.y) / s.d, 3)
-	haptic(12)
+	tap("launch")
 
 
 func touch_cancel(id: int) -> void:

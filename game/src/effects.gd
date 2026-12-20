@@ -379,9 +379,11 @@ func _shove(dx: float, dy: float, n: float) -> void:
 func _blow(x: float, y: float, nx: float, ny: float, n: int, dead: bool) -> void:
 	var e: Foe = null
 	var a := atan2(-ny, -nx)
+	var banks := 0
 	if dash and dash.history.size() and dash.history[-1].foe:
 		var s: Seg = dash.history[-1]
 		e = s.foe
+		banks = s.banks
 		if s.d > 0:
 			a = atan2(s.b.y - s.a.y, s.b.x - s.a.x)
 	var boss := e != null and (e.type == 4 or e.mini or e.r >= 30)
@@ -401,6 +403,8 @@ func _blow(x: float, y: float, nx: float, ny: float, n: int, dead: bool) -> void
 		"life": .56 if boss or dead else .4})
 	blow_sound(n, dead, boss, kos, x)
 	_smack(e, x, y, a, n, dead, boss)
+	if dead:
+		shout_kill(e, x, y, kos, banks)
 
 
 ## Drawn toy effects only, no shapes from code: a spark thrown along the blow from the third hit, a confetti pop
@@ -1531,8 +1535,9 @@ func fever_banner() -> void:
 	pen.translate(210, 330)
 	pen.scale(s, s)
 	pen.rotate(-.05)
-	var t := "피버 타임!"
-	var big := 44.0
+	# Drawn letter by letter, so the words are looked up whole first (src/words.gd); a longer one is drawn smaller.
+	var t := Words.say("피버 타임!")
+	var big := minf(44.0, 44.0 * 360.0 / maxf(1.0, pen.measure(t, 44.0)))
 	var x := -pen.measure(t, big) / 2
 	for i in t.length():
 		var c := t[i]
@@ -1705,6 +1710,7 @@ func step_springs(dt: float) -> void:
 	for o in dents:
 		o.age += dt
 	dents = dents.filter(func(o: Dictionary) -> bool: return o.age < DENT_LIFE)
+	step_shout(dt)
 	quake = maxf(0, quake * exp(-dt * 16) - dt * 2)
 	var life := {}
 	for e in foes:
@@ -1723,6 +1729,7 @@ func reset_springs() -> void:
 	flexes.clear()
 	quake = 0
 	seen_h = {}
+	shout = {}
 
 
 ## Shakes the view by up to a pixels, never past SHAKE_CAP.
@@ -1938,3 +1945,68 @@ func dents_art() -> void:
 		pen.text(t, 2, 0, size, "#4a2418")
 		pen.text(t, 0, 0, size, "#ffb23d" if o.big else CREAM)
 		pen.restore()
+
+
+# Judgement words: a short word on a dash's second kill and up, or on a kill after a wall bank, like the PERFECT
+# of a rhythm game or a cushion shot in billiards. It snaps in fast and leaves fast; one at a time. Drawing only.
+
+## Kills in one dash: 2, 3, 4, 5 and up.
+const SHOUT_KOS := ["좋아!", "멋져!", "최고!", "싹쓸이!"]
+## A first kill after one wall bank, after two or more.
+const SHOUT_BANK := ["원 쿠션!", "투 쿠션!"]
+const SHOUT_LIFE := .62
+## {t word, x, y, big, age, side}, or empty.
+var shout := {}
+
+
+## The word a kill earns, or "": kos kills so far in the dash, banks walls struck before this blow.
+static func shout_for(kos: int, banks: int) -> String:
+	if kos >= 2:
+		return SHOUT_KOS[mini(kos, 5) - 2]
+	if banks >= 1:
+		return SHOUT_BANK[mini(banks, 2) - 1]
+	return ""
+
+
+func shout_kill(e: Foe, x: float, y: float, kos: int, banks: int) -> void:
+	var t := shout_for(kos, banks)
+	if t.is_empty():
+		return
+	var ex: float = e.x if e else x
+	var ey: float = e.y if e else y
+	var er: float = e.r if e else 19.0
+	# Above the toy and to the side away from the hero, so the hit count (hero side) and the word do not meet.
+	var side := 1.0 if ex >= p.x else -1.0
+	shout = {"t": t, "x": clampf(ex + side * 18, 70, W - 70), "y": clampf(ey - er - 30, 132, 690), "big": kos >= 4 or banks >= 2,
+		"age": 0.0, "side": side}
+
+
+func step_shout(dt: float) -> void:
+	if shout.size():
+		shout.age += dt
+		if shout.age >= SHOUT_LIFE:
+			shout = {}
+
+
+func shout_art() -> void:
+	if shout.is_empty():
+		return
+	var age: float = shout.age
+	# In within .08 s, a little past full, then settled; out over the last .16 s, drifting up.
+	var u := minf(1, age / .08)
+	var k := u * (1 + .3 * exp(-age * 14) * cos(age * 26))
+	var out := clampf((SHOUT_LIFE - age) / .16, 0, 1)
+	var size := 30.0 if shout.big else 25.0
+	var fill: String = "#ff8fa8" if shout.big else "#ffd15c"
+	pen.save()
+	pen.alpha = (.3 if drag else 1.0) * out
+	pen.translate(shout.x, shout.y - 14 * (1 - out) - 6 * u)
+	pen.scale(k, k)
+	pen.rotate(-.1 * shout.side)
+	var t: String = shout.t
+	# The sticker look of the hit count, with four outline passes instead of eight.
+	pen.text(t, 0, 3.5, size, "#4a2418")
+	for o in [Vector2(-2.4, 0), Vector2(2.4, 0), Vector2(0, -2.4), Vector2(0, 2.4)]:
+		pen.text(t, o.x, o.y, size, "#4a2418")
+	pen.text(t, 0, 0, size, fill)
+	pen.restore()

@@ -16,6 +16,7 @@ extends Node
 ##   noskill    never use the hero skill (the bot taps it when full otherwise)
 ##   tre=i.lv   wear treasure i (src/treasure.gd LIST) at level lv (default 1) in the first slot
 ##   nofever    a combo of 20 starts no fever, to measure what the fever adds
+##   stop       end the run at the first death (for long endless runs)
 ##   work=a.b.c workshop levels in TALENTS order (heart.charge.xp.coin.reroll.reach.dash), e.g. work=2.4.2.2.1.1.1
 ## One JSON line per run.
 
@@ -130,6 +131,8 @@ func _one(hero: int, lv: int, s: int, top: int, opt: Dictionary) -> Dictionary:
 	var fever_secs := []
 	var first_score := 0
 	while frames < FRAME_CAP and g.room <= top:
+		if opt.has("stop") and first:
+			break
 		if force_twist >= 0 and g.room > 5:
 			@warning_ignore("integer_division")
 			var ch: int = (g.room - 1) / 5 + 1

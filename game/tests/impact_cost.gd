@@ -2,6 +2,7 @@ extends Node
 ## godot [--headless] --path . res://tests/impact_cost.tscn
 ## A busy wave played by the auto aim for 900 frames: frame() time a frame (update + paint), how many effect
 ## pieces are alive, and in a window the draw calls the renderer reports. Prints one RESULT line.
+## With -- fever the whole wave runs in a fever (dashes pierce, combo held), the busiest the field gets.
 
 func _ready() -> void:
 	var view := SubViewport.new()
@@ -21,6 +22,7 @@ func _ready() -> void:
 		g.enemy(1 + k % 3, 70 + (k % 6) * 56, 220 + (k / 6) * 120, .4)
 		g.foes[-1].h = 1 + k % 2
 		g.foes[-1].full = 1 + k % 2
+	var hot := OS.get_cmdline_user_args().has("fever")
 	var windowed := DisplayServer.get_name() != "headless"
 	var times: Array[int] = []
 	var calls: Array[int] = []
@@ -35,6 +37,8 @@ func _ready() -> void:
 				g.foes[-1].full = 1 + k % 2
 		g.hp = 99
 		g.charges = g.slots()
+		if hot and g.mode == "play":
+			g.fever = g.FEVER_TIME
 		var t0 := Time.get_ticks_usec()
 		g.play(1, true, null, null)
 		if n >= 30:
@@ -63,7 +67,7 @@ func _ready() -> void:
 	var isum := 0
 	for c in items:
 		isum += c
-	var line := "RESULT frame median %d us, avg %d us, p95 %d us, most live fx %d, longest dash %d hits, kills %d, canvas items avg %d p95 %d max %d" % [sorted[sorted.size() / 2], sum / times.size(), sorted[int(sorted.size() * .95)], most, hits, g.life_kills, isum / items.size(), its[int(its.size() * .95)], its[-1]]
+	var line := "RESULT frame median %d us, avg %d us, p95 %d us, worst %d us, most live fx %d, longest dash %d hits, kills %d, canvas items avg %d p95 %d max %d" % [sorted[sorted.size() / 2], sum / times.size(), sorted[int(sorted.size() * .95)], sorted[-1], most, hits, g.life_kills, isum / items.size(), its[int(its.size() * .95)], its[-1]]
 	if windowed:
 		var cs := calls.duplicate()
 		cs.sort()
