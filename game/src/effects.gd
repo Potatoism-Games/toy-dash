@@ -2000,10 +2000,12 @@ func shout_art() -> void:
 	var fill: String = "#ff8fa8" if shout.big else "#ffd15c"
 	pen.save()
 	pen.alpha = (.3 if drag else 1.0) * out
-	pen.translate(shout.x, shout.y - 14 * (1 - out) - 6 * u)
+	var t: String = shout.t
+	# A word wider than the Korean (other languages) is kept whole on screen: the 70 px margin fits Korean only.
+	var half := pen.measure(t, size) * .5 + 8
+	pen.translate(clampf(shout.x, minf(half, W * .5), maxf(W - half, W * .5)), shout.y - 14 * (1 - out) - 6 * u)
 	pen.scale(k, k)
 	pen.rotate(-.1 * shout.side)
-	var t: String = shout.t
 	# The sticker look of the hit count, with four outline passes instead of eight.
 	pen.text(t, 0, 3.5, size, "#4a2418")
 	for o in [Vector2(-2.4, 0), Vector2(2.4, 0), Vector2(0, -2.4), Vector2(0, 2.4)]:

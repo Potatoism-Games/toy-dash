@@ -6866,6 +6866,8 @@ func _words() -> void:
 			return not Words.knows(slot.sub(k, "3", true) if slot.search(k) else k))
 		expect("words: %s leaves no Korean in any key (%s)" % [code, ", ".join(left.slice(0, 3))], left.is_empty())
 	Words.use("en")
+	var unwarmed: Array = Words.BIG_KEYS.filter(func(k: String) -> bool: return not keys.has(k))
+	expect("words: the big-text warm-up lines are all keys (%s)" % ", ".join(unwarmed), unwarmed.is_empty() and Words.big_glyphs().contains("!"))
 	expect("words: a number line finds its shape", Words.say("웨이브 12").contains("12") and not hangul.search(Words.say("웨이브 12")))
 	expect("words: a foe's move finds both names", not hangul.search(Words.say("태엽 왕의 돌진")))
 	expect("words: parts between double spaces", not hangul.search(Words.say("오늘의 도전 성공  +30 코인")))

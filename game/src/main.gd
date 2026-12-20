@@ -275,7 +275,7 @@ func warm_step() -> void:
 		warm_list += ["rail:" + rail, "props/rail_%s#ink" % rail, "props/rail_" + rail]
 		# What the fight writes big (combo, hit count, wave banner, pick titles) comes from distance fields made here.
 		# One glyph a frame: a new one costs about 2 ms on a PC and several times that on a phone.
-		for part: String in BIG_GLYPHS:
+		for part: String in BIG_GLYPHS + [Words.big_glyphs()]:
 			for letter in part:
 				if not warm_list.has("glyphs:" + letter):
 					warm_list.append("glyphs:" + letter)

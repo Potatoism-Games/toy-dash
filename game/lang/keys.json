@@ -52,7 +52,7 @@
  "코인 2배": {
   "where": [
    "board.gd:14",
-   "screens.gd:3541"
+   "screens.gd:3547"
   ],
   "note": "",
   "em": 3.9
@@ -130,8 +130,8 @@
  "웨이브 {0} 도달": {
   "where": [
    "board.gd:26",
-   "screens.gd:494",
-   "screens.gd:710"
+   "screens.gd:496",
+   "screens.gd:712"
   ],
   "note": "",
   "em": 6.9
@@ -139,7 +139,7 @@
  "{0} 콤보": {
   "where": [
    "board.gd:28",
-   "main.gd:1750"
+   "main.gd:1752"
   ],
   "note": "",
   "em": 3.7
@@ -259,7 +259,7 @@
  "전투": {
   "where": [
    "board.gd:47",
-   "screens.gd:3566"
+   "screens.gd:3572"
   ],
   "note": "",
   "em": 1.9
@@ -308,42 +308,42 @@
  },
  "방금 기록에 이름을 적었어요": {
   "where": [
-   "board.gd:618"
+   "board.gd:690"
   ],
   "note": "",
   "em": 12.2
  },
  "이제 이 이름으로 기록해요": {
   "where": [
-   "board.gd:618"
+   "board.gd:690"
   ],
   "note": "",
   "em": 11.3
  },
  "보스 물리치기": {
   "where": [
-   "board.gd:644"
+   "board.gd:716"
   ],
   "note": "",
   "em": 6.0
  },
  "보스 무피해": {
   "where": [
-   "board.gd:646"
+   "board.gd:718"
   ],
   "note": "",
   "em": 5.0
  },
  "한 번에 {0}마리 맞히기": {
   "where": [
-   "board.gd:647"
+   "board.gd:719"
   ],
   "note": "",
   "em": 10.0
  },
  "{0}초 안에 돌파": {
   "where": [
-   "board.gd:647"
+   "board.gd:719"
   ],
   "note": "",
   "em": 6.9
@@ -471,7 +471,7 @@
  "체력 +{0}": {
   "where": [
    "combat.gd:1080",
-   "main.gd:1638"
+   "main.gd:1640"
   ],
   "note": "",
   "em": 4.4
@@ -479,7 +479,7 @@
  "경험치 모두 흡수": {
   "where": [
    "combat.gd:1087",
-   "main.gd:1638"
+   "main.gd:1640"
   ],
   "note": "",
   "em": 7.2
@@ -495,7 +495,7 @@
   "where": [
    "combat.gd:1237",
    "combat.gd:1248",
-   "core.gd:801"
+   "core.gd:811"
   ],
   "note": "",
   "em": 7.5
@@ -518,9 +518,9 @@
  "코인 +{0}%": {
   "where": [
    "combat.gd:1246",
-   "core.gd:800",
-   "screens.gd:1139",
-   "screens.gd:1155"
+   "core.gd:810",
+   "screens.gd:1141",
+   "screens.gd:1157"
   ],
   "note": "",
   "em": 5.3
@@ -528,7 +528,7 @@
  "경험치 +{0}%": {
   "where": [
    "combat.gd:1247",
-   "core.gd:799",
+   "core.gd:809",
    "treasure.gd:162",
    "form"
   ],
@@ -609,7 +609,7 @@
  "강화 두 번": {
   "where": [
    "combat.gd:1324",
-   "screens.gd:4053"
+   "screens.gd:4059"
   ],
   "note": "",
   "em": 4.3
@@ -624,7 +624,7 @@
  "강화 상자": {
   "where": [
    "combat.gd:1334",
-   "screens.gd:4050"
+   "screens.gd:4056"
   ],
   "note": "",
   "em": 4.1
@@ -674,7 +674,7 @@
  "아슬아슬": {
   "where": [
    "combat.gd:1528",
-   "main.gd:2098"
+   "main.gd:2132"
   ],
   "note": "",
   "em": 3.8
@@ -682,7 +682,7 @@
  "물웅덩이": {
   "where": [
    "combat.gd:1560",
-   "core.gd:307"
+   "core.gd:308"
   ],
   "note": "",
   "em": 3.8
@@ -698,7 +698,7 @@
   "where": [
    "combat.gd:1590",
    "combat.gd:1646",
-   "screens.gd:4102"
+   "screens.gd:4108"
   ],
   "note": "",
   "em": 3.8
@@ -720,7 +720,7 @@
  "연속 처치": {
   "where": [
    "combat.gd:1840",
-   "main.gd:1751"
+   "main.gd:1753"
   ],
   "note": "",
   "em": 4.1
@@ -749,7 +749,7 @@
  "완벽한 돌진": {
   "where": [
    "combat.gd:1843",
-   "main.gd:2098"
+   "main.gd:2132"
   ],
   "note": "",
   "em": 5.0
@@ -824,9 +824,9 @@
  "빈틈!": {
   "where": [
    "combat.gd:2195",
-   "main.gd:1591",
-   "main.gd:2052",
-   "main.gd:2054"
+   "main.gd:1593",
+   "main.gd:2086",
+   "main.gd:2088"
   ],
   "note": "",
   "em": 2.2
@@ -852,9 +852,9 @@
    "combat.gd:2205",
    "combat.gd:2209",
    "combat.gd:2904",
-   "core.gd:307",
-   "core.gd:803",
-   "screens.gd:3566"
+   "core.gd:308",
+   "core.gd:813",
+   "screens.gd:3572"
   ],
   "note": "",
   "em": 1.9
@@ -1046,14 +1046,14 @@
  },
  "왕관 {0}개 쓸어 담기  +{1} 코인": {
   "where": [
-   "combat.gd:3579"
+   "combat.gd:3584"
   ],
   "note": "",
   "em": 14.0
  },
  "생명 수확": {
   "where": [
-   "combat.gd:3598",
+   "combat.gd:3603",
    "core.gd:35"
   ],
   "note": "",
@@ -1061,23 +1061,23 @@
  },
  "의 뚜껑": {
   "where": [
-   "combat.gd:3730"
+   "combat.gd:3735"
   ],
   "note": "",
   "em": 3.1
  },
  "의 탄환": {
   "where": [
-   "combat.gd:3730"
+   "combat.gd:3735"
   ],
   "note": "",
   "em": 3.1
  },
  "다음 돌진에": {
   "where": [
-   "combat.gd:3830",
-   "combat.gd:3839",
-   "combat.gd:3855"
+   "combat.gd:3835",
+   "combat.gd:3844",
+   "combat.gd:3860"
   ],
   "note": "",
   "em": 5.0
@@ -1142,8 +1142,8 @@
  "하트": {
   "where": [
    "core.gd:24",
-   "core.gd:797",
-   "screens.gd:3648"
+   "core.gd:807",
+   "screens.gd:3654"
   ],
   "note": "",
   "em": 1.9
@@ -1242,8 +1242,8 @@
  "불길": {
   "where": [
    "core.gd:34",
-   "screens.gd:3644",
-   "screens.gd:3671"
+   "screens.gd:3650",
+   "screens.gd:3677"
   ],
   "note": "",
   "em": 1.9
@@ -1502,1513 +1502,1555 @@
  },
  "물보라": {
   "where": [
-   "core.gd:143"
+   "core.gd:144"
   ],
   "note": "",
   "em": 2.9
  },
  "벽에 튕길 때마다 물보라 2 피해": {
   "where": [
-   "core.gd:143"
+   "core.gd:144"
   ],
   "note": "",
   "em": 13.6
  },
  "모아 쿵": {
   "where": [
-   "core.gd:144"
+   "core.gd:145"
   ],
   "note": "",
   "em": 3.1
  },
  "곁의 적을 당겨 쿵! 2 피해": {
   "where": [
-   "core.gd:144"
+   "core.gd:145"
   ],
   "note": "",
   "em": 11.0
  },
  "폭격 비행": {
   "where": [
-   "core.gd:145"
+   "core.gd:146"
   ],
   "note": "",
   "em": 4.1
  },
  "돌진 +1, 다음 돌진 길에 폭탄 2 피해": {
   "where": [
-   "core.gd:145"
+   "core.gd:146"
   ],
   "note": "",
   "em": 15.5
  },
  "번개 사슬": {
   "where": [
-   "core.gd:146"
+   "core.gd:147"
   ],
   "note": "",
   "em": 4.1
  },
  "번개가 적 6명을 타고 2 피해": {
   "where": [
-   "core.gd:146"
+   "core.gd:147"
   ],
   "note": "",
   "em": 12.4
  },
  "대지 쿵": {
   "where": [
-   "core.gd:147"
+   "core.gd:148"
   ],
   "note": "",
   "em": 3.1
  },
  "넓게 쿵! 곁의 적 2 피해, 밀쳐요": {
   "where": [
-   "core.gd:147"
+   "core.gd:148"
   ],
   "note": "",
   "em": 13.5
  },
  "물줄기": {
   "where": [
-   "core.gd:148"
+   "core.gd:149"
   ],
   "note": "",
   "em": 2.9
  },
  "물줄기로 한 줄 2 피해, 탄환도 지워요": {
   "where": [
-   "core.gd:148"
+   "core.gd:149"
   ],
   "note": "",
   "em": 16.0
  },
  "일제 사격": {
   "where": [
-   "core.gd:149"
+   "core.gd:150"
   ],
   "note": "",
   "em": 4.1
  },
  "유도탄 12발, 적 6명에게 2발": {
   "where": [
-   "core.gd:149"
+   "core.gd:150"
   ],
   "note": "",
   "em": 12.7
  },
  "와르르": {
   "where": [
-   "core.gd:150"
+   "core.gd:151"
   ],
   "note": "",
   "em": 2.9
  },
  "곁의 적에게 블록 2 피해, 큰 블록 더미": {
   "where": [
-   "core.gd:150"
+   "core.gd:151"
   ],
   "note": "",
   "em": 16.3
  },
  "눈보라": {
   "where": [
-   "core.gd:151"
+   "core.gd:152"
   ],
   "note": "",
   "em": 2.9
  },
  "곁의 적 2 피해, 2.5초 얼려요": {
   "where": [
-   "core.gd:151"
+   "core.gd:152"
   ],
   "note": "",
   "em": 12.9
  },
  "깡충깡충": {
   "where": [
-   "core.gd:152"
+   "core.gd:153"
   ],
   "note": "",
   "em": 3.8
  },
  "다음 돌진에 맞힌 적마다 돌진 +1": {
   "where": [
-   "core.gd:152"
+   "core.gd:153"
   ],
   "note": "",
   "em": 13.8
  },
  "등껍질": {
   "where": [
-   "core.gd:153"
+   "core.gd:154"
   ],
   "note": "",
   "em": 2.9
  },
  "5초 동안 탄환을 막고 끝나면 곁의 적 2 피해": {
   "where": [
-   "core.gd:153"
+   "core.gd:154"
   ],
   "note": "",
   "em": 19.0
  },
  "원투 펀치": {
   "where": [
-   "core.gd:154"
+   "core.gd:155"
   ],
   "note": "",
   "em": 4.1
  },
  "앞쪽 부채꼴 3 피해, 멀리 날려요": {
   "where": [
-   "core.gd:154"
+   "core.gd:155"
   ],
   "note": "",
   "em": 13.8
  },
  "먹물 대포": {
   "where": [
-   "core.gd:155"
+   "core.gd:156"
   ],
   "note": "",
   "em": 4.1
  },
  "먹물 8방향, 맞은 적 2 피해": {
   "where": [
-   "core.gd:155"
+   "core.gd:156"
   ],
   "note": "",
   "em": 11.8
  },
  "회전목마": {
   "where": [
-   "core.gd:156"
+   "core.gd:157"
   ],
   "note": "",
   "em": 3.8
  },
  "6초 동안 목마 3마리가 돌며 1 피해": {
   "where": [
-   "core.gd:156"
+   "core.gd:157"
   ],
   "note": "",
   "em": 15.0
  },
  "인형 셋": {
   "where": [
-   "core.gd:157"
+   "core.gd:158"
   ],
   "note": "",
   "em": 3.1
  },
  "가장 튼튼한 적 3명에게 3 피해": {
   "where": [
-   "core.gd:157"
+   "core.gd:158"
   ],
   "note": "",
   "em": 13.4
  },
  "카드 킹": {
   "where": [
-   "core.gd:235"
+   "core.gd:236"
   ],
   "note": "",
   "em": 3.1
  },
  "딱딱이": {
   "where": [
-   "core.gd:236"
+   "core.gd:237"
   ],
   "note": "",
   "em": 2.9
  },
  "카드 병정": {
   "where": [
-   "core.gd:236"
+   "core.gd:237"
   ],
   "note": "",
   "em": 4.1
  },
  "북치는 원숭이": {
   "where": [
-   "core.gd:236"
+   "core.gd:237"
   ],
   "note": "",
   "em": 6.0
  },
  "장난감 상자": {
   "where": [
-   "core.gd:236",
-   "screens.gd:4195"
+   "core.gd:237",
+   "screens.gd:4201"
   ],
   "note": "",
   "em": 5.0
  },
  "꼬마 기차": {
   "where": [
-   "core.gd:239"
+   "core.gd:240"
   ],
   "note": "",
   "em": 4.1
  },
  "집게 로봇": {
   "where": [
-   "core.gd:240"
+   "core.gd:241"
   ],
   "note": "",
   "em": 4.1
  },
  "스프링 개구리": {
   "where": [
-   "core.gd:241"
+   "core.gd:242"
   ],
   "note": "",
   "em": 6.0
  },
  "고무 악어": {
   "where": [
-   "core.gd:242"
+   "core.gd:243"
   ],
   "note": "",
   "em": 4.1
  },
  "깜짝 상자": {
   "where": [
-   "core.gd:243"
+   "core.gd:244"
   ],
   "note": "",
   "em": 4.1
  },
  "오르골": {
   "where": [
-   "core.gd:244"
+   "core.gd:245"
   ],
   "note": "",
   "em": 2.9
  },
  "풍선 복어": {
   "where": [
-   "core.gd:245"
+   "core.gd:246"
   ],
   "note": "",
   "em": 4.1
  },
  "요요": {
   "where": [
-   "core.gd:246"
+   "core.gd:247"
   ],
   "note": "",
   "em": 1.9
  },
  "팽이": {
   "where": [
-   "core.gd:247"
+   "core.gd:248"
   ],
   "note": "",
   "em": 1.9
  },
  "깡통": {
   "where": [
-   "core.gd:248"
+   "core.gd:249"
   ],
   "note": "",
   "em": 1.9
  },
  "줄을 긋고 나서 달려와요": {
   "where": [
-   "core.gd:251"
+   "core.gd:252"
   ],
   "note": "",
   "em": 10.3
  },
  "앞은 막혀요. 등을 노려요": {
   "where": [
-   "core.gd:251"
+   "core.gd:252"
   ],
   "note": "",
   "em": 10.6
  },
  "표시한 곳에 뛰어내려요. 적도 다쳐요": {
   "where": [
-   "core.gd:251"
+   "core.gd:252"
   ],
   "note": "",
   "em": 15.7
  },
  "물웅덩이에 서 있으면 다쳐요": {
   "where": [
-   "core.gd:252"
+   "core.gd:253"
   ],
   "note": "",
   "em": 12.2
  },
  "다섯 발을 연달아 쏴요": {
   "where": [
-   "core.gd:252"
+   "core.gd:253"
   ],
   "note": "",
   "em": 9.4
  },
  "곁의 적을 지켜요. 먼저 깨요": {
   "where": [
-   "core.gd:252"
+   "core.gd:253"
   ],
   "note": "",
   "em": 11.9
  },
  "터지면 곁의 적도 다쳐요": {
   "where": [
-   "core.gd:253"
+   "core.gd:254"
   ],
   "note": "",
   "em": 10.3
  },
  "둘을 한 번에 맞혀야 해요": {
   "where": [
-   "core.gd:253"
+   "core.gd:254"
   ],
   "note": "",
   "em": 10.6
  },
  "한 번 튕겨 멈춘 뒤에 맞아요": {
   "where": [
-   "core.gd:253"
+   "core.gd:254"
   ],
   "note": "",
   "em": 11.8
  },
  "뚜껑이 갔다가 돌아와요": {
   "where": [
-   "core.gd:254",
-   "screens.gd:4179"
+   "core.gd:255",
+   "screens.gd:4185"
   ],
   "note": "",
   "em": 10.1
  },
  "팽이 대왕": {
   "where": [
-   "core.gd:298"
+   "core.gd:299"
   ],
   "note": "",
   "em": 4.1
  },
  "북 대장": {
   "where": [
-   "core.gd:299"
+   "core.gd:300"
   ],
   "note": "",
   "em": 3.1
  },
  "오르골 여왕": {
   "where": [
-   "core.gd:300"
+   "core.gd:301"
   ],
   "note": "",
   "em": 5.0
  },
  "악어 대장": {
   "where": [
-   "core.gd:301"
+   "core.gd:302"
   ],
   "note": "",
   "em": 4.1
  },
  "큰 집게 로봇": {
   "where": [
-   "core.gd:302"
+   "core.gd:303"
   ],
   "note": "",
   "em": 5.3
  },
  "큰 깡통": {
   "where": [
-   "core.gd:303"
+   "core.gd:304"
   ],
   "note": "",
   "em": 3.1
  },
  "큰 풍선 복어": {
   "where": [
-   "core.gd:304"
+   "core.gd:305"
   ],
   "note": "",
   "em": 5.3
  },
  "회전": {
   "where": [
-   "core.gd:306"
+   "core.gd:307"
   ],
   "note": "",
   "em": 1.9
  },
  "튕기기": {
   "where": [
-   "core.gd:306"
+   "core.gd:307"
   ],
   "note": "",
   "em": 2.9
  },
  "북소리": {
   "where": [
-   "core.gd:306"
+   "core.gd:307"
   ],
   "note": "",
   "em": 2.9
  },
  "충격파": {
   "where": [
-   "core.gd:306"
+   "core.gd:307"
   ],
   "note": "",
   "em": 2.9
  },
  "행진": {
   "where": [
-   "core.gd:306"
+   "core.gd:307"
   ],
   "note": "",
   "em": 1.9
  },
  "소용돌이": {
   "where": [
-   "core.gd:307"
+   "core.gd:308"
   ],
   "note": "",
   "em": 3.8
  },
  "자장가": {
   "where": [
-   "core.gd:307"
+   "core.gd:308"
   ],
   "note": "",
   "em": 2.9
  },
  "집게": {
   "where": [
-   "core.gd:308"
+   "core.gd:309"
   ],
   "note": "",
   "em": 1.9
  },
  "옆걸음": {
   "where": [
-   "core.gd:308"
+   "core.gd:309"
   ],
   "note": "",
   "em": 2.9
  },
  "뚜껑": {
   "where": [
-   "core.gd:308"
+   "core.gd:309"
   ],
   "note": "",
   "em": 1.9
  },
  "구르기": {
   "where": [
-   "core.gd:308"
+   "core.gd:309"
   ],
   "note": "",
   "em": 2.9
  },
  "가시": {
   "where": [
-   "core.gd:308"
+   "core.gd:309"
   ],
   "note": "",
   "em": 1.9
  },
  "들이받기": {
   "where": [
-   "core.gd:308"
+   "core.gd:309"
   ],
   "note": "",
   "em": 3.8
  },
  "낮게": {
   "where": [
-   "core.gd:722"
+   "core.gd:723"
   ],
   "note": "",
   "em": 1.9
  },
  "보통": {
   "where": [
-   "core.gd:722"
+   "core.gd:723"
   ],
   "note": "",
   "em": 1.9
  },
  "높게": {
   "where": [
-   "core.gd:722"
+   "core.gd:723"
   ],
   "note": "",
   "em": 1.9
  },
  "최대 하트 +{0}": {
   "where": [
-   "core.gd:797"
+   "core.gd:807"
   ],
   "note": "",
   "em": 6.6
  },
  "충전": {
   "where": [
-   "core.gd:798"
+   "core.gd:808"
   ],
   "note": "",
   "em": 1.9
  },
  "충전 시간 -{0}%": {
   "where": [
-   "core.gd:798"
+   "core.gd:808"
   ],
   "note": "",
   "em": 7.4
  },
  "경험치": {
   "where": [
-   "core.gd:799"
+   "core.gd:809"
   ],
   "note": "",
   "em": 2.9
  },
  "코인": {
   "where": [
-   "core.gd:800",
-   "screens.gd:3648"
+   "core.gd:810",
+   "screens.gd:3654"
   ],
   "note": "",
   "em": 1.9
  },
  "다시 뽑기": {
   "where": [
-   "core.gd:801",
-   "screens.gd:691"
+   "core.gd:811",
+   "screens.gd:693"
   ],
   "note": "",
   "em": 4.1
  },
  "자석": {
   "where": [
-   "core.gd:802"
+   "core.gd:812"
   ],
   "note": "",
   "em": 1.9
  },
  "줍는 범위 +{0}%": {
   "where": [
-   "core.gd:802"
+   "core.gd:812"
   ],
   "note": "",
   "em": 7.5
  },
  "돌진 +{0}회": {
   "where": [
-   "core.gd:803"
+   "core.gd:813"
   ],
   "note": "",
   "em": 5.4
  },
  "처치": {
   "where": [
-   "core.gd:852",
-   "screens.gd:3566"
+   "core.gd:862",
+   "screens.gd:3572"
   ],
   "note": "",
   "em": 1.9
  },
  "적 120마리 쓰러뜨리기": {
   "where": [
-   "core.gd:852"
+   "core.gd:862"
   ],
   "note": "",
   "em": 10.1
  },
  "엘리트": {
   "where": [
-   "core.gd:852"
+   "core.gd:862"
   ],
   "note": "",
   "em": 2.9
  },
  "왕관 쓴 엘리트 3마리": {
   "where": [
-   "core.gd:852"
+   "core.gd:862"
   ],
   "note": "",
   "em": 9.2
  },
  "콤보": {
   "where": [
-   "core.gd:853",
-   "screens.gd:3674"
+   "core.gd:863",
+   "screens.gd:3680"
   ],
   "note": "",
   "em": 1.9
  },
  "한 번에 8콤보": {
   "where": [
-   "core.gd:853"
+   "core.gd:863"
   ],
   "note": "",
   "em": 6.1
  },
  "웨이브": {
   "where": [
-   "core.gd:853"
+   "core.gd:863"
   ],
   "note": "",
   "em": 2.9
  },
  "웨이브 10까지 가기": {
   "where": [
-   "core.gd:853"
+   "core.gd:863"
   ],
   "note": "",
   "em": 8.4
  },
  "회피": {
   "where": [
-   "core.gd:854"
+   "core.gd:864"
   ],
   "note": "",
   "em": 1.9
  },
  "아슬아슬 피하기 3번": {
   "where": [
-   "core.gd:854"
+   "core.gd:864"
   ],
   "note": "",
   "em": 8.9
  },
  "상자": {
   "where": [
-   "core.gd:854"
+   "core.gd:864"
   ],
   "note": "",
   "em": 1.9
  },
  "보물 상자 2번 열기": {
   "where": [
-   "core.gd:854"
+   "core.gd:864"
   ],
   "note": "",
   "em": 8.3
  },
  "보스": {
   "where": [
-   "core.gd:854",
-   "main.gd:2045",
-   "screens.gd:4137"
+   "core.gd:864",
+   "main.gd:2079",
+   "screens.gd:4143"
   ],
   "note": "",
   "em": 1.9
  },
  "보스 쓰러뜨리기": {
   "where": [
-   "core.gd:854"
+   "core.gd:864"
   ],
   "note": "",
   "em": 6.9
  },
  "벽에 튕기면 타격 +1 피해 더": {
   "where": [
-   "core.gd:894"
+   "core.gd:904"
   ],
   "note": "",
   "em": 11.9
  },
  "벽에 튕기면 타격 +2 피해 더": {
   "where": [
-   "core.gd:894"
+   "core.gd:904"
   ],
   "note": "",
   "em": 12.3
  },
  "적 27명마다 하트": {
   "where": [
-   "core.gd:895"
+   "core.gd:905"
   ],
   "note": "",
   "em": 7.7
  },
  "적 24명마다 하트": {
   "where": [
-   "core.gd:895"
+   "core.gd:905"
   ],
   "note": "",
   "em": 7.8
  },
  "3번 맞히면 돌진 +1": {
   "where": [
-   "core.gd:896"
+   "core.gd:906"
   ],
   "note": "",
   "em": 8.4
  },
  "3번, 6번 맞히면 돌진 +1": {
   "where": [
-   "core.gd:896"
+   "core.gd:906"
   ],
   "note": "",
   "em": 10.7
  },
  "번개 범위 +15%": {
   "where": [
-   "core.gd:897"
+   "core.gd:907"
   ],
   "note": "",
   "em": 7.1
  },
  "번개가 적 4명에게": {
   "where": [
-   "core.gd:897"
+   "core.gd:907"
   ],
   "note": "",
   "em": 8.0
  },
  "쿵 범위 +15%": {
   "where": [
-   "core.gd:898"
+   "core.gd:908"
   ],
   "note": "",
   "em": 6.2
  },
  "쿵 범위 +30%": {
   "where": [
-   "core.gd:898"
+   "core.gd:908"
   ],
   "note": "",
   "em": 6.5
  },
  "충격파 범위 +15%": {
   "where": [
-   "core.gd:899"
+   "core.gd:909"
   ],
   "note": "",
   "em": 8.1
  },
  "충격파 피해 +1": {
   "where": [
-   "core.gd:899"
+   "core.gd:909"
   ],
   "note": "",
   "em": 6.4
  },
  "유도탄 2발": {
   "where": [
-   "core.gd:900"
+   "core.gd:910"
   ],
   "note": "",
   "em": 4.9
  },
  "유도탄 3발": {
   "where": [
-   "core.gd:900"
+   "core.gd:910"
   ],
   "note": "",
   "em": 4.9
  },
  "블록 4개": {
   "where": [
-   "core.gd:901"
+   "core.gd:911"
   ],
   "note": "",
   "em": 3.9
  },
  "블록이 8초 남아요": {
   "where": [
-   "core.gd:901"
+   "core.gd:911"
   ],
   "note": "",
   "em": 8.0
  },
  "얼림 +0.3초": {
   "where": [
-   "core.gd:902"
+   "core.gd:912"
   ],
   "note": "",
   "em": 5.7
  },
  "얼림 +0.6초": {
   "where": [
-   "core.gd:902"
+   "core.gd:912"
   ],
   "note": "",
   "em": 5.7
  },
  "발차기 범위 +15%": {
   "where": [
-   "core.gd:903"
+   "core.gd:913"
   ],
   "note": "",
   "em": 8.1
  },
  "발차기 2명": {
   "where": [
-   "core.gd:903"
+   "core.gd:913"
   ],
   "note": "",
   "em": 4.9
  },
  "막으면 곁의 적 1 피해": {
   "where": [
-   "core.gd:904"
+   "core.gd:914"
   ],
   "note": "",
   "em": 9.1
  },
  "웨이브마다 2번 막아요": {
   "where": [
-   "core.gd:904"
+   "core.gd:914"
   ],
   "note": "",
   "em": 9.9
  },
  "날리기 +20%": {
   "where": [
-   "core.gd:905"
+   "core.gd:915"
   ],
   "note": "",
   "em": 6.3
  },
  "벽에 꽝 2 피해": {
   "where": [
-   "core.gd:905"
+   "core.gd:915"
   ],
   "note": "",
   "em": 6.4
  },
  "먹물 범위 +15%": {
   "where": [
-   "core.gd:906"
+   "core.gd:916"
   ],
   "note": "",
   "em": 7.1
  },
  "먹물 피해 +1": {
   "where": [
-   "core.gd:906"
+   "core.gd:916"
   ],
   "note": "",
   "em": 5.4
  },
  "충전 0.05초 빨라요": {
   "where": [
-   "core.gd:907"
+   "core.gd:917"
   ],
   "note": "",
   "em": 8.9
  },
  "충전 0.1초 빨라요": {
   "where": [
-   "core.gd:907"
+   "core.gd:917"
   ],
   "note": "",
   "em": 7.7
  },
  "인형마다 충전 18% 빨라요": {
   "where": [
-   "core.gd:908"
+   "core.gd:918"
   ],
   "note": "",
   "em": 11.5
  },
  "인형마다 충전 21% 빨라요": {
   "where": [
-   "core.gd:908"
+   "core.gd:918"
   ],
   "note": "",
   "em": 11.5
  },
  "금관 엘리트": {
   "where": [
-   "core.gd:940"
+   "core.gd:950"
   ],
   "note": "",
   "em": 5.0
  },
  "체력 두 배, 코인 더": {
   "where": [
-   "core.gd:940"
+   "core.gd:950"
   ],
   "note": "",
   "em": 8.0
  },
  "파란 왕관": {
   "where": [
-   "core.gd:940"
+   "core.gd:950"
   ],
   "note": "",
   "em": 4.1
  },
  "빨리 걸어요": {
   "where": [
-   "core.gd:940"
+   "core.gd:950"
   ],
   "note": "",
   "em": 5.0
  },
  "보라 왕관": {
   "where": [
-   "core.gd:940"
+   "core.gd:950"
   ],
   "note": "",
   "em": 4.1
  },
  "껍질이 첫 타격을 막아요": {
   "where": [
-   "core.gd:940"
+   "core.gd:950"
   ],
   "note": "",
   "em": 10.3
  },
  "초록 왕관": {
   "where": [
-   "core.gd:941"
+   "core.gd:951"
   ],
   "note": "",
   "em": 4.1
  },
  "쓰러지면 둘로 나뉘어요": {
   "where": [
-   "core.gd:941"
+   "core.gd:951"
   ],
   "note": "",
   "em": 10.1
  },
  "주황 왕관": {
   "where": [
-   "core.gd:941"
+   "core.gd:951"
   ],
   "note": "",
   "em": 4.1
  },
  "쓰러진 자리에 불씨가 남아요": {
   "where": [
-   "core.gd:941"
+   "core.gd:951"
   ],
   "note": "",
   "em": 12.2
  },
  "좋은 물건 있어요!": {
   "where": [
-   "core.gd:1157"
+   "core.gd:1167"
   ],
   "note": "",
   "em": 7.5
  },
  "보스를 이겼다고요? 대단해요!": {
   "where": [
-   "core.gd:1157"
+   "core.gd:1167"
   ],
   "note": "",
   "em": 13.0
  },
  "코인은 챙겼죠?": {
   "where": [
-   "core.gd:1157"
+   "core.gd:1167"
   ],
   "note": "",
   "em": 6.7
  },
  "오늘은 특별히 반짝여요": {
   "where": [
-   "core.gd:1157"
+   "core.gd:1167"
   ],
   "note": "",
   "em": 10.1
  },
  "또 만났네요!": {
   "where": [
-   "core.gd:1157"
+   "core.gd:1167"
   ],
   "note": "",
   "em": 5.3
  },
  "적 체력이 올라요": {
   "where": [
-   "core.gd:1697"
+   "core.gd:1716"
   ],
   "note": "",
   "em": 7.2
  },
  "적이 더 빠르고 자주 쏴요": {
   "where": [
-   "core.gd:1697"
+   "core.gd:1716"
   ],
   "note": "",
   "em": 10.6
  },
  "왕관이 더 자주 나와요": {
   "where": [
-   "core.gd:1697"
+   "core.gd:1716"
   ],
   "note": "",
   "em": 9.4
  },
  "큰 적이 섞여 나와요": {
   "where": [
-   "core.gd:1697"
+   "core.gd:1716"
   ],
   "note": "",
   "em": 8.4
  },
  "모두 더 강해져요": {
   "where": [
-   "core.gd:1697"
+   "core.gd:1716"
   ],
   "note": "",
   "em": 7.2
  },
  "태엽 왕": {
   "where": [
-   "core.gd:1719",
-   "screens.gd:4193"
+   "core.gd:1738",
+   "screens.gd:4199"
   ],
   "note": "",
   "em": 3.1
  },
  "초신성": {
   "where": [
-   "core.gd:1785"
+   "core.gd:1804"
   ],
   "note": "",
   "em": 2.9
  },
  "유성우": {
   "where": [
-   "core.gd:1785"
+   "core.gd:1804"
   ],
   "note": "",
   "em": 2.9
  },
  "불꽃 질풍": {
   "where": [
-   "core.gd:1785"
+   "core.gd:1804"
   ],
   "note": "",
   "em": 4.1
  },
  "번개 폭풍": {
   "where": [
-   "core.gd:1785"
+   "core.gd:1804"
   ],
   "note": "",
   "em": 4.1
  },
  "연발 폭죽": {
   "where": [
-   "core.gd:1785"
+   "core.gd:1804"
   ],
   "note": "",
   "em": 4.1
  },
  "폭주 엔진": {
   "where": [
-   "core.gd:1785"
+   "core.gd:1804"
   ],
   "note": "",
   "em": 4.1
  },
  "착지 폭발이 1.4배 넓고 피해 +2": {
   "where": [
-   "core.gd:1787"
+   "core.gd:1806"
   ],
   "note": "",
   "em": 13.8
  },
  "벽에 튕길 때 유도탄이 두 배": {
   "where": [
-   "core.gd:1787"
+   "core.gd:1806"
   ],
   "note": "",
   "em": 11.8
  },
  "불길이 두 배 오래 타고 피해 2": {
   "where": [
-   "core.gd:1787"
+   "core.gd:1806"
   ],
   "note": "",
   "em": 12.9
  },
  "모든 타격에서 번개가 튀어요": {
   "where": [
-   "core.gd:1788"
+   "core.gd:1807"
   ],
   "note": "",
   "em": 12.2
  },
  "폭죽에 쓰러진 적도 다시 터져요": {
   "where": [
-   "core.gd:1788"
+   "core.gd:1807"
   ],
   "note": "",
   "em": 13.4
  },
  "콤보 3마다 유도탄, 한 발 더": {
   "where": [
-   "core.gd:1788"
+   "core.gd:1807"
   ],
   "note": "",
   "em": 11.9
  },
  "반사 일격": {
   "where": [
-   "core.gd:1819"
+   "core.gd:1838"
   ],
   "note": "",
   "em": 4.1
  },
  "벽 반사 뒤 첫 타격 피해 2배": {
   "where": [
-   "core.gd:1819"
+   "core.gd:1838"
   ],
   "note": "",
   "em": 11.9
  },
  "바로 친 타격 피해 -1": {
   "where": [
-   "core.gd:1819"
+   "core.gd:1838"
   ],
   "note": "",
   "em": 8.7
  },
  "큰 심장": {
   "where": [
-   "core.gd:1820"
+   "core.gd:1839"
   ],
   "note": "",
   "em": 3.1
  },
  "최대 하트 +1칸, 1칸 회복": {
   "where": [
-   "core.gd:1820",
-   "screens.gd:4049"
+   "core.gd:1839",
+   "screens.gd:4055"
   ],
   "note": "",
   "em": 10.5
  },
  "충전 시간 +25%": {
   "where": [
-   "core.gd:1820"
+   "core.gd:1839"
   ],
   "note": "",
   "em": 7.5
  },
  "위기 수확": {
   "where": [
-   "core.gd:1821"
+   "core.gd:1840"
   ],
   "note": "",
   "em": 4.1
  },
  "하트가 빠져 있으면 경험치 2배": {
   "where": [
-   "core.gd:1821"
+   "core.gd:1840"
   ],
   "note": "",
   "em": 13.3
  },
  "박자 돌진": {
   "where": [
-   "core.gd:1822"
+   "core.gd:1841"
   ],
   "note": "",
   "em": 4.1
  },
  "4번째 돌진마다 1칸 돌려받아요": {
   "where": [
-   "core.gd:1822"
+   "core.gd:1841"
   ],
   "note": "",
   "em": 13.4
  },
  "돌진 -1회, 최소 2회": {
   "where": [
-   "core.gd:1822"
+   "core.gd:1841"
   ],
   "note": "",
   "em": 8.6
  },
  "별 자석": {
   "where": [
-   "core.gd:1823"
+   "core.gd:1842"
   ],
   "note": "",
   "em": 3.1
  },
  "완벽한 돌진 뒤 경험치 모두 흡수": {
   "where": [
-   "core.gd:1823"
+   "core.gd:1842"
   ],
   "note": "",
   "em": 13.7
  },
  "줍는 범위 절반": {
   "where": [
-   "core.gd:1823"
+   "core.gd:1842"
   ],
   "note": "",
   "em": 6.2
  },
  "탄환 사냥": {
   "where": [
-   "core.gd:1824"
+   "core.gd:1843"
   ],
   "note": "",
   "em": 4.1
  },
  "돌진으로 지나친 탄환마다 +1 코인": {
   "where": [
-   "core.gd:1824"
+   "core.gd:1843"
   ],
   "note": "",
   "em": 14.5
  },
  "출발 방패": {
   "where": [
-   "core.gd:1825"
+   "core.gd:1844"
   ],
   "note": "",
   "em": 4.1
  },
  "웨이브가 시작되면 3초 무적": {
   "where": [
-   "core.gd:1825"
+   "core.gd:1844"
   ],
   "note": "",
   "em": 12.1
  },
  "유리 몸": {
   "where": [
-   "core.gd:1826"
+   "core.gd:1845"
   ],
   "note": "",
   "em": 3.1
  },
  "돌진 피해 +1": {
   "where": [
-   "core.gd:1826"
+   "core.gd:1845"
   ],
   "note": "",
   "em": 5.4
  },
  "최대 하트 -1칸": {
   "where": [
-   "core.gd:1826"
+   "core.gd:1845"
   ],
   "note": "",
   "em": 6.3
  },
  "회피 충전": {
   "where": [
-   "core.gd:1827"
+   "core.gd:1846"
   ],
   "note": "",
   "em": 4.1
  },
  "아슬아슬 피하면 돌진 1칸 충전": {
   "where": [
-   "core.gd:1827"
+   "core.gd:1846"
   ],
   "note": "",
   "em": 12.9
  },
  "가득한 힘": {
   "where": [
-   "core.gd:1828"
+   "core.gd:1847"
   ],
   "note": "",
   "em": 4.1
  },
  "하트가 가득하면 돌진 피해 +1": {
   "where": [
-   "core.gd:1828"
+   "core.gd:1847"
   ],
   "note": "",
   "em": 12.6
  },
  "무사 회복": {
   "where": [
-   "core.gd:1829"
+   "core.gd:1848"
   ],
   "note": "",
   "em": 4.1
  },
  "무사 통과하면 하트 1칸 회복": {
   "where": [
-   "core.gd:1829"
+   "core.gd:1848"
   ],
   "note": "",
   "em": 11.9
  },
  "보스 하트 없음": {
   "where": [
-   "core.gd:1829"
+   "core.gd:1848"
   ],
   "note": "",
   "em": 6.2
  },
  "왕관 사냥": {
   "where": [
-   "core.gd:1830"
+   "core.gd:1849"
   ],
   "note": "",
   "em": 4.1
  },
  "왕관 적이 자주 나오고 처치 +5 코인": {
   "where": [
-   "core.gd:1830"
+   "core.gd:1849"
   ],
   "note": "",
   "em": 15.4
  },
  "황금 비": {
   "where": [
-   "core.gd:1862"
+   "core.gd:1881"
   ],
   "note": "",
   "em": 3.1
  },
  "코인 2배, 적이 빨라요": {
   "where": [
-   "core.gd:1862"
+   "core.gd:1881"
   ],
   "note": "",
   "em": 9.5
  },
  "거인의 날": {
   "where": [
-   "core.gd:1863"
+   "core.gd:1882"
   ],
   "note": "",
   "em": 4.1
  },
  "큰 적이 적게 나와요, 체력 2배": {
   "where": [
-   "core.gd:1863"
+   "core.gd:1882"
   ],
   "note": "",
   "em": 12.9
  },
  "짧은 충전": {
   "where": [
-   "core.gd:1864"
+   "core.gd:1883"
   ],
   "note": "",
   "em": 4.1
  },
  "충전이 빨라요, 돌진 -1회": {
   "where": [
-   "core.gd:1864"
+   "core.gd:1883"
   ],
   "note": "",
   "em": 10.6
  },
  "폭죽 잔치": {
   "where": [
-   "core.gd:1865"
+   "core.gd:1884"
   ],
   "note": "",
   "em": 4.1
  },
  "쓰러진 적이 터져요, 적이 많아요": {
   "where": [
-   "core.gd:1865"
+   "core.gd:1884"
   ],
   "note": "",
   "em": 13.7
  },
  "안개": {
   "where": [
-   "core.gd:1866"
+   "core.gd:1885"
   ],
   "note": "",
   "em": 1.9
  },
  "공격 예고가 짧아요, 돌진 피해 +1": {
   "where": [
-   "core.gd:1866"
+   "core.gd:1885"
   ],
   "note": "",
   "em": 14.1
  },
  "별 소나기": {
   "where": [
-   "core.gd:1867"
+   "core.gd:1886"
   ],
   "note": "",
   "em": 4.1
  },
  "경험치 1.5배, 적이 자주 쏴요": {
   "where": [
-   "core.gd:1867"
+   "core.gd:1886"
   ],
   "note": "",
   "em": 12.4
  },
  "왕관 행진": {
   "where": [
-   "core.gd:1868"
+   "core.gd:1887"
   ],
   "note": "",
   "em": 4.1
  },
  "왕관 적이 많아요, 처치 +3 코인": {
   "where": [
-   "core.gd:1868"
+   "core.gd:1887"
   ],
   "note": "",
   "em": 13.6
  },
  "벽 튕기기": {
   "where": [
-   "core.gd:1869"
+   "core.gd:1888"
   ],
   "note": "",
   "em": 4.1
  },
  "튕길수록 피해 +1, 충전 시간 +15%": {
   "where": [
-   "core.gd:1869"
+   "core.gd:1888"
   ],
   "note": "",
   "em": 15.0
  },
  "피버 타임!": {
   "where": [
-   "effects.gd:1535"
+   "effects.gd:1539"
   ],
   "note": "",
   "em": 4.4
  },
  "무적": {
   "where": [
-   "effects.gd:1549",
-   "screens.gd:3640"
+   "effects.gd:1553",
+   "screens.gd:3646"
   ],
   "note": "",
   "em": 1.9
  },
  "점수 2배": {
   "where": [
-   "effects.gd:1549",
-   "effects.gd:1597"
+   "effects.gd:1553",
+   "effects.gd:1601"
   ],
   "note": "",
   "em": 3.9
  },
  "피버 타임": {
   "where": [
-   "effects.gd:1596"
+   "effects.gd:1600"
   ],
   "note": "",
   "em": 4.1
+ },
+ "좋아!": {
+  "where": [
+   "effects.gd:1954"
+  ],
+  "note": "",
+  "em": 2.2
+ },
+ "멋져!": {
+  "where": [
+   "effects.gd:1954"
+  ],
+  "note": "",
+  "em": 2.2
+ },
+ "최고!": {
+  "where": [
+   "effects.gd:1954"
+  ],
+  "note": "",
+  "em": 2.2
+ },
+ "싹쓸이!": {
+  "where": [
+   "effects.gd:1954"
+  ],
+  "note": "",
+  "em": 3.2
+ },
+ "원 쿠션!": {
+  "where": [
+   "effects.gd:1956"
+  ],
+  "note": "",
+  "em": 3.4
+ },
+ "투 쿠션!": {
+  "where": [
+   "effects.gd:1956"
+  ],
+  "note": "",
+  "em": 3.4
  },
  "장난감 숲": {
   "where": [
@@ -3160,113 +3202,113 @@
  "건너뛰기": {
   "where": [
    "intro.gd:147",
-   "screens.gd:5067"
+   "screens.gd:5118"
   ],
   "note": "",
   "em": 3.8
  },
  "놓으면 취소": {
   "where": [
-   "main.gd:701",
-   "main.gd:703"
+   "main.gd:703",
+   "main.gd:705"
   ],
   "note": "",
   "em": 5.0
  },
  "충전 중": {
   "where": [
-   "main.gd:867"
+   "main.gd:869"
   ],
   "note": "",
   "em": 3.1
  },
  "함께": {
   "where": [
-   "main.gd:1536"
+   "main.gd:1538"
   ],
   "note": "",
   "em": 1.9
  },
  "반사": {
   "where": [
-   "main.gd:1538",
-   "screens.gd:3670"
+   "main.gd:1540",
+   "screens.gd:3676"
   ],
   "note": "",
   "em": 1.9
  },
  "체력 가득": {
   "where": [
-   "main.gd:1638"
+   "main.gd:1640"
   ],
   "note": "",
   "em": 4.1
  },
  "수집할 경험치 없음": {
   "where": [
-   "main.gd:1638"
+   "main.gd:1640"
   ],
   "note": "",
   "em": 8.2
  },
  "{0} 콤보 끝   +{1}": {
   "where": [
-   "main.gd:1737"
+   "main.gd:1739"
   ],
   "note": "",
   "em": 8.0
  },
  "{0} 연타   +{1}": {
   "where": [
-   "main.gd:1740"
+   "main.gd:1742"
   ],
   "note": "",
   "em": 6.8
  },
  "한 번에 {0}킬": {
   "where": [
-   "main.gd:1751"
+   "main.gd:1753"
   ],
   "note": "",
   "em": 5.9
  },
  "연타": {
   "where": [
-   "main.gd:1925"
+   "main.gd:1959"
   ],
   "note": "",
   "em": 1.9
  },
  "웨이브 {0}": {
   "where": [
-   "main.gd:1975",
-   "screens.gd:3100",
-   "screens.gd:4147"
+   "main.gd:2009",
+   "screens.gd:3106",
+   "screens.gd:4153"
   ],
   "note": "",
   "em": 4.7
  },
  "최대": {
   "where": [
-   "main.gd:2036",
-   "screens.gd:1071",
-   "screens.gd:3670"
+   "main.gd:2070",
+   "screens.gd:1073",
+   "screens.gd:3676"
   ],
   "note": "",
   "em": 1.9
  },
  "다음": {
   "where": [
-   "main.gd:2052",
-   "screens.gd:1068",
-   "screens.gd:4293"
+   "main.gd:2086",
+   "screens.gd:1070",
+   "screens.gd:4299"
   ],
   "note": "",
   "em": 1.9
  },
  "누르고 있으면 시간이 멈춰요": {
   "where": [
-   "main.gd:2091"
+   "main.gd:2125"
   ],
   "note": "",
   "em": 12.2
@@ -3296,7 +3338,7 @@
   "where": [
    "online.gd:601",
    "screens.gd:151",
-   "screens.gd:3363"
+   "screens.gd:3369"
   ],
   "note": "",
   "em": 1.9
@@ -3408,7 +3450,7 @@
  "Google 계정": {
   "where": [
    "online.gd:729",
-   "screens.gd:940"
+   "screens.gd:942"
   ],
   "note": "",
   "em": 6.1
@@ -3430,7 +3472,7 @@
  "게스트": {
   "where": [
    "online.gd:732",
-   "screens.gd:940"
+   "screens.gd:942"
   ],
   "note": "",
   "em": 2.9
@@ -3504,14 +3546,14 @@
    "online.gd:825",
    "online.gd:828",
    "online.gd:1143",
-   "screens.gd:834",
-   "screens.gd:1312",
-   "screens.gd:2235",
-   "screens.gd:2290",
-   "screens.gd:2884",
-   "screens.gd:2908",
-   "screens.gd:2943",
-   "screens.gd:3599"
+   "screens.gd:836",
+   "screens.gd:1314",
+   "screens.gd:2237",
+   "screens.gd:2296",
+   "screens.gd:2890",
+   "screens.gd:2914",
+   "screens.gd:2949",
+   "screens.gd:3605"
   ],
   "note": "",
   "em": 1.9
@@ -3561,8 +3603,8 @@
  "취소": {
   "where": [
    "online.gd:835",
-   "screens.gd:1541",
-   "screens.gd:3046"
+   "screens.gd:1543",
+   "screens.gd:3052"
   ],
   "note": "",
   "em": 1.9
@@ -3633,7 +3675,7 @@
  "나중에": {
   "where": [
    "online.gd:1181",
-   "screens.gd:5275"
+   "screens.gd:5330"
   ],
   "note": "",
   "em": 2.9
@@ -3851,8 +3893,8 @@
  "랭킹": {
   "where": [
    "screens.gd:151",
-   "screens.gd:292",
-   "screens.gd:3216"
+   "screens.gd:293",
+   "screens.gd:3222"
   ],
   "note": "",
   "em": 1.9
@@ -3867,8 +3909,8 @@
  "공방": {
   "where": [
    "screens.gd:151",
-   "screens.gd:1084",
-   "screens.gd:1095"
+   "screens.gd:1086",
+   "screens.gd:1097"
   ],
   "note": "",
   "em": 1.9
@@ -3890,2500 +3932,2552 @@
  "탐험 시작": {
   "where": [
    "screens.gd:286",
-   "screens.gd:3258"
+   "screens.gd:3264"
   ],
   "note": "",
   "em": 4.1
  },
  "오늘의 도전": {
   "where": [
-   "screens.gd:291",
-   "screens.gd:474",
-   "screens.gd:3221",
-   "screens.gd:3226",
-   "screens.gd:3256"
+   "screens.gd:292",
+   "screens.gd:476",
+   "screens.gd:3227",
+   "screens.gd:3232",
+   "screens.gd:3262"
   ],
   "note": "",
   "em": 5.0
  },
  "업적": {
   "where": [
-   "screens.gd:293",
-   "screens.gd:950",
-   "screens.gd:4791"
+   "screens.gd:294",
+   "screens.gd:952",
+   "screens.gd:4842"
   ],
   "note": "",
   "em": 1.9
  },
  "상점": {
   "where": [
-   "screens.gd:294"
+   "screens.gd:295"
   ],
   "note": "",
   "em": 1.9
  },
  "오늘의 임무": {
   "where": [
-   "screens.gd:373",
-   "screens.gd:3440"
+   "screens.gd:375",
+   "screens.gd:3446"
   ],
   "note": "",
   "em": 5.0
  },
  "모두 끝내면 +{0} 코인": {
   "where": [
-   "screens.gd:374"
+   "screens.gd:376"
   ],
   "note": "",
   "em": 9.7
  },
  "완료": {
   "where": [
-   "screens.gd:388",
-   "screens.gd:4856"
+   "screens.gd:390",
+   "screens.gd:4907"
   ],
   "note": "",
   "em": 1.9
  },
  "+{0} 코인": {
   "where": [
-   "screens.gd:388",
-   "screens.gd:1324",
-   "screens.gd:2421",
-   "screens.gd:2626",
-   "screens.gd:2872"
+   "screens.gd:390",
+   "screens.gd:1326",
+   "screens.gd:2427",
+   "screens.gd:2632",
+   "screens.gd:2878"
   ],
   "note": "",
   "em": 4.4
  },
  "새 도전까지": {
   "where": [
-   "screens.gd:389",
-   "screens.gd:4679"
+   "screens.gd:391",
+   "screens.gd:4730"
   ],
   "note": "",
   "em": 5.0
  },
  "새 임무까지": {
   "where": [
-   "screens.gd:389"
+   "screens.gd:391"
   ],
   "note": "",
   "em": 5.0
  },
  "오늘의 임무 모두 완료": {
   "where": [
-   "screens.gd:425",
-   "screens.gd:3435"
+   "screens.gd:427",
+   "screens.gd:3441"
   ],
   "note": "",
   "em": 9.4
  },
  "{0} 완료": {
   "where": [
-   "screens.gd:432",
-   "screens.gd:3439"
+   "screens.gd:434",
+   "screens.gd:3445"
   ],
   "note": "",
   "em": 3.7
  },
  "{0}월 {1}일": {
   "where": [
-   "screens.gd:475"
+   "screens.gd:477"
   ],
   "note": "",
   "em": 5.3
  },
  "웨이브 {0}부터 시작": {
   "where": [
-   "screens.gd:482"
+   "screens.gd:484"
   ],
   "note": "",
   "em": 8.8
  },
  "연속 성공 {0}일": {
   "where": [
-   "screens.gd:496"
+   "screens.gd:498"
   ],
   "note": "",
   "em": 6.9
  },
  "하루 한 번 보상": {
   "where": [
-   "screens.gd:496"
+   "screens.gd:498"
   ],
   "note": "",
   "em": 6.5
  },
  "받음": {
   "where": [
-   "screens.gd:497",
-   "screens.gd:2936"
+   "screens.gd:499",
+   "screens.gd:2942"
   ],
   "note": "",
   "em": 1.9
  },
  "{0} 코인": {
   "where": [
-   "screens.gd:497",
-   "screens.gd:692",
-   "screens.gd:712",
-   "screens.gd:745",
-   "screens.gd:1074",
-   "screens.gd:1503",
-   "screens.gd:1540",
-   "screens.gd:1617",
-   "screens.gd:2207",
-   "screens.gd:4077"
+   "screens.gd:499",
+   "screens.gd:694",
+   "screens.gd:714",
+   "screens.gd:747",
+   "screens.gd:1076",
+   "screens.gd:1505",
+   "screens.gd:1542",
+   "screens.gd:1619",
+   "screens.gd:2209",
+   "screens.gd:4083"
   ],
   "note": "",
   "em": 3.7
  },
  "이어 가면 +{0} 코인": {
   "where": [
-   "screens.gd:499"
+   "screens.gd:501"
   ],
   "note": "",
   "em": 8.8
  },
  "오늘 최고 {0}점": {
   "where": [
-   "screens.gd:501",
-   "screens.gd:3519"
+   "screens.gd:503",
+   "screens.gd:3525"
   ],
   "note": "",
   "em": 6.9
  },
  "도전 시작": {
   "where": [
-   "screens.gd:504"
+   "screens.gd:506"
   ],
   "note": "",
   "em": 4.1
  },
  "웨이브 {0}에 도달하면 열려요. 지금 최고 {1}": {
   "where": [
-   "screens.gd:540"
+   "screens.gd:542"
   ],
   "note": "",
   "em": 19.3
  },
  "{0}까지 {1} 코인 부족해요": {
   "where": [
-   "screens.gd:544"
+   "screens.gd:546"
   ],
   "note": "",
   "em": 11.5
  },
  "증강 뽑기까지 {0} 코인 부족해요": {
   "where": [
-   "screens.gd:557"
+   "screens.gd:559"
   ],
   "note": "",
   "em": 14.1
  },
  "전투 준비 중": {
   "where": [
-   "screens.gd:625"
+   "screens.gd:627"
   ],
   "note": "",
   "em": 5.3
  },
  "불러오지 못했어요": {
   "where": [
-   "screens.gd:625"
+   "screens.gd:627"
   ],
   "note": "",
   "em": 7.9
  },
  "새로고침해 주세요": {
   "where": [
-   "screens.gd:633"
+   "screens.gd:635"
   ],
   "note": "",
   "em": 7.9
  },
  "조금만 기다려 주세요": {
   "where": [
-   "screens.gd:633"
+   "screens.gd:635"
   ],
   "note": "",
   "em": 9.1
  },
  "뽑는 중": {
   "where": [
-   "screens.gd:688"
+   "screens.gd:690"
   ],
   "note": "",
   "em": 3.1
  },
  "증강 뽑기": {
   "where": [
-   "screens.gd:688"
+   "screens.gd:690"
   ],
   "note": "",
   "em": 4.1
  },
  "어떤 증강이 나올까요": {
   "where": [
-   "screens.gd:690"
+   "screens.gd:692"
   ],
   "note": "",
   "em": 9.1
  },
  "뽑기": {
   "where": [
-   "screens.gd:691",
-   "screens.gd:1480",
-   "screens.gd:2148"
+   "screens.gd:693",
+   "screens.gd:1482",
+   "screens.gd:2150"
   ],
   "note": "",
   "em": 1.9
  },
  "선택": {
   "where": [
-   "screens.gd:712",
-   "screens.gd:1503",
-   "screens.gd:1617"
+   "screens.gd:714",
+   "screens.gd:1505",
+   "screens.gd:1619"
   ],
   "note": "",
   "em": 1.9
  },
  "바꾸기": {
   "where": [
-   "screens.gd:725",
-   "screens.gd:948",
-   "screens.gd:3231"
+   "screens.gd:727",
+   "screens.gd:950",
+   "screens.gd:3237"
   ],
   "note": "",
   "em": 2.9
  },
  "출발 준비": {
   "where": [
-   "screens.gd:731"
+   "screens.gd:733"
   ],
   "note": "",
   "em": 4.1
  },
  "시작까지 {0} 코인 부족해요": {
   "where": [
-   "screens.gd:741"
+   "screens.gd:743"
   ],
   "note": "",
   "em": 11.9
  },
  "출발": {
   "where": [
-   "screens.gd:745"
+   "screens.gd:747"
   ],
   "note": "",
   "em": 1.9
  },
  "터치해서 시작": {
   "where": [
-   "screens.gd:816"
+   "screens.gd:818"
   ],
   "note": "",
   "em": 6.0
  },
  "{0} 님으로 계속": {
   "where": [
-   "screens.gd:820"
+   "screens.gd:822"
   ],
   "note": "",
   "em": 6.9
  },
  "게스트로 시작": {
   "where": [
-   "screens.gd:822"
+   "screens.gd:824"
   ],
   "note": "",
   "em": 6.0
  },
  "Google로 로그인": {
   "where": [
-   "screens.gd:823",
-   "screens.gd:830"
+   "screens.gd:825",
+   "screens.gd:832"
   ],
   "note": "",
   "em": 8.0
  },
  "Apple로 로그인": {
   "where": [
-   "screens.gd:824",
-   "screens.gd:830"
+   "screens.gd:826",
+   "screens.gd:832"
   ],
   "note": "",
   "em": 7.3
  },
  "준비 중이에요": {
   "where": [
-   "screens.gd:832"
+   "screens.gd:834"
   ],
   "note": "",
   "em": 6.0
  },
  "지금은 게스트로 시작해요": {
   "where": [
-   "screens.gd:833"
+   "screens.gd:835"
   ],
   "note": "",
   "em": 11.0
  },
  "내 정보": {
   "where": [
-   "screens.gd:937"
+   "screens.gd:939"
   ],
   "note": "",
   "em": 3.1
  },
  "이름 바꾸기": {
   "where": [
-   "screens.gd:941"
+   "screens.gd:943"
   ],
   "note": "",
   "em": 5.0
  },
  "이 친구 최고 웨이브 {0}": {
   "where": [
-   "screens.gd:947"
+   "screens.gd:949"
   ],
   "note": "",
   "em": 10.3
  },
  "최고 웨이브": {
   "where": [
-   "screens.gd:949"
+   "screens.gd:951"
   ],
   "note": "",
   "em": 5.0
  },
  "최고 점수": {
   "where": [
-   "screens.gd:949"
+   "screens.gd:951"
   ],
   "note": "",
   "em": 4.1
  },
  "플레이": {
   "where": [
-   "screens.gd:949"
+   "screens.gd:951"
   ],
   "note": "",
   "em": 2.9
  },
  "{0}판": {
   "where": [
-   "screens.gd:949"
+   "screens.gd:951"
   ],
   "note": "",
   "em": 2.5
  },
  "친구": {
   "where": [
-   "screens.gd:950"
+   "screens.gd:952"
   ],
   "note": "",
   "em": 1.9
  },
  "쓰러뜨린 적": {
   "where": [
-   "screens.gd:950"
+   "screens.gd:952"
   ],
   "note": "",
   "em": 5.0
  },
  "업적 보기": {
   "where": [
-   "screens.gd:960"
+   "screens.gd:962"
   ],
   "note": "",
   "em": 4.1
  },
  "{0} 코인 부족해요": {
   "where": [
-   "screens.gd:1008"
+   "screens.gd:1010"
   ],
   "note": "",
   "em": 7.8
  },
  "{0} {1}단계": {
   "where": [
-   "screens.gd:1017"
+   "screens.gd:1019"
   ],
   "note": "",
   "em": 5.3
  },
  "{0}   다음 {1}": {
   "where": [
-   "screens.gd:1068"
+   "screens.gd:1070"
   ],
   "note": "",
   "em": 6.1
  },
  "코인으로 공방에서 강해져요!": {
   "where": [
-   "screens.gd:1099"
+   "screens.gd:1101"
   ],
   "note": "",
   "em": 12.3
  },
  "다이아 +{0}": {
   "where": [
-   "screens.gd:1139",
-   "screens.gd:3487"
+   "screens.gd:1141",
+   "screens.gd:3493",
+   "screens.gd:5369"
   ],
   "note": "",
   "em": 5.4
  },
  "모든 보상을 받았어요": {
   "where": [
-   "screens.gd:1144"
+   "screens.gd:1146"
   ],
   "note": "",
   "em": 9.1
  },
  "다음 Lv {0}   {1}": {
   "where": [
-   "screens.gd:1144"
+   "screens.gd:1146"
   ],
   "note": "",
   "em": 7.7
  },
  "{0} 하트 +{1}  충전 {2}%  스킬 {3}% 빨라요": {
   "where": [
-   "screens.gd:1164"
+   "screens.gd:1166"
   ],
   "note": "",
   "em": 19.8
  },
  "조각 +{0}": {
   "where": [
-   "screens.gd:1180",
-   "screens.gd:1324",
-   "screens.gd:2496"
+   "screens.gd:1182",
+   "screens.gd:1326",
+   "screens.gd:2502"
   ],
   "note": "",
   "em": 4.4
  },
  "최고 Lv": {
   "where": [
-   "screens.gd:1195",
-   "screens.gd:1259"
+   "screens.gd:1197",
+   "screens.gd:1261"
   ],
   "note": "",
   "em": 3.5
  },
  "Lv 업": {
   "where": [
-   "screens.gd:1207"
+   "screens.gd:1209"
   ],
   "note": "",
   "em": 2.6
  },
  "조각이 {0}개 모자라요": {
   "where": [
-   "screens.gd:1229"
+   "screens.gd:1231"
   ],
   "note": "",
   "em": 9.7
  },
  "{0} 코인 남았어요": {
   "where": [
-   "screens.gd:1229"
+   "screens.gd:1231"
   ],
   "note": "",
   "em": 7.8
  },
  "{0} Lv {1} 달성   {2}": {
   "where": [
-   "screens.gd:1233"
+   "screens.gd:1235"
   ],
   "note": "",
   "em": 9.6
  },
  "자세히": {
   "where": [
-   "screens.gd:1252"
+   "screens.gd:1254"
   ],
   "note": "",
   "em": 2.9
  },
  "조각을 모아 영웅 Lv 업. Lv 5와 10엔 스킬 강화": {
   "where": [
-   "screens.gd:1266"
+   "screens.gd:1268"
   ],
   "note": "",
   "em": 20.7
  },
  "{0} 영웅": {
   "where": [
-   "screens.gd:1292",
-   "screens.gd:2407"
+   "screens.gd:1294",
+   "screens.gd:2413"
   ],
   "note": "",
   "em": 3.7
  },
  "돌진 {0}회     충전 {1}초": {
   "where": [
-   "screens.gd:1303"
+   "screens.gd:1305"
   ],
   "note": "",
   "em": 10.7
  },
  "최고 웨이브 {0}": {
   "where": [
-   "screens.gd:1305"
+   "screens.gd:1307"
   ],
   "note": "",
   "em": 6.9
  },
  "Lv {0} 조각이 모였어요   상점에서 Lv 업": {
   "where": [
-   "screens.gd:1342"
+   "screens.gd:1344"
   ],
   "note": "",
   "em": 17.8
  },
  "{0} 구매까지 {1} 코인 남았어요": {
   "where": [
-   "screens.gd:1378"
+   "screens.gd:1380"
   ],
   "note": "",
   "em": 13.7
  },
  "선택 완료": {
   "where": [
-   "screens.gd:1398"
+   "screens.gd:1400"
   ],
   "note": "",
   "em": 4.1
  },
  "탐험대 상점": {
   "where": [
-   "screens.gd:1470"
+   "screens.gd:1472"
   ],
   "note": "",
   "em": 5.0
  },
  "캐릭터": {
   "where": [
-   "screens.gd:1473"
+   "screens.gd:1475"
   ],
   "note": "",
   "em": 2.9
  },
  "꼬리": {
   "where": [
-   "screens.gd:1474"
+   "screens.gd:1476"
   ],
   "note": "",
   "em": 1.9
  },
  "선택 중": {
   "where": [
-   "screens.gd:1503",
-   "screens.gd:1617"
+   "screens.gd:1505",
+   "screens.gd:1619"
   ],
   "note": "",
   "em": 3.1
  },
  "{0} 캡슐": {
   "where": [
-   "screens.gd:1509"
+   "screens.gd:1511"
   ],
   "note": "",
   "em": 3.7
  },
  "구매 후 잔액": {
   "where": [
-   "screens.gd:1539"
+   "screens.gd:1541"
   ],
   "note": "",
   "em": 5.3
  },
  "{0} 코인으로 구매": {
   "where": [
-   "screens.gd:1542"
+   "screens.gd:1544"
   ],
   "note": "",
   "em": 7.8
  },
  "꼬리 선택 완료": {
   "where": [
-   "screens.gd:1577"
+   "screens.gd:1579"
   ],
   "note": "",
   "em": 6.2
  },
  "{0} 꼬리까지 {1} 코인 남았어요": {
   "where": [
-   "screens.gd:1582"
+   "screens.gd:1584"
   ],
   "note": "",
   "em": 13.7
  },
  "한 번 더 누르면 {0} 코인으로 구매해요": {
   "where": [
-   "screens.gd:1587"
+   "screens.gd:1589"
   ],
   "note": "",
   "em": 16.5
  },
  "꼬리 구매 완료": {
   "where": [
-   "screens.gd:1596"
+   "screens.gd:1598"
   ],
   "note": "",
   "em": 6.2
  },
  "구매": {
   "where": [
-   "screens.gd:1617"
+   "screens.gd:1619"
   ],
   "note": "",
   "em": 1.9
  },
  "돌진 꼬리 모양만 바뀌어요": {
   "where": [
-   "screens.gd:1628"
+   "screens.gd:1630"
   ],
   "note": "",
   "em": 11.3
  },
  "다이아가 {0}개 모자라요": {
   "where": [
-   "screens.gd:1711",
-   "screens.gd:2638"
+   "screens.gd:1713",
+   "screens.gd:2644"
   ],
   "note": "",
   "em": 10.7
  },
  "캡슐 뽑기": {
   "where": [
-   "screens.gd:2169"
+   "screens.gd:2171"
   ],
   "note": "",
   "em": 4.1
  },
  "확률 정보": {
   "where": [
-   "screens.gd:2175",
-   "screens.gd:2197"
+   "screens.gd:2177",
+   "screens.gd:2199"
   ],
   "note": "",
   "em": 4.1
  },
  "1번 뽑기": {
   "where": [
-   "screens.gd:2178",
-   "screens.gd:2845",
-   "screens.gd:2847"
+   "screens.gd:2180",
+   "screens.gd:2851",
+   "screens.gd:2853"
   ],
   "note": "",
   "em": 3.5
  },
  "10번 뽑기": {
   "where": [
-   "screens.gd:2179",
-   "screens.gd:2846",
-   "screens.gd:2848"
+   "screens.gd:2181",
+   "screens.gd:2852",
+   "screens.gd:2854"
   ],
   "note": "",
   "em": 4.3
  },
  "다이아 충전": {
   "where": [
-   "screens.gd:2182",
-   "screens.gd:2250"
+   "screens.gd:2184",
+   "screens.gd:2252"
   ],
   "note": "",
   "em": 5.0
  },
  "한 번 뽑을 때마다 같은 확률이에요": {
   "where": [
-   "screens.gd:2198",
-   "screens.gd:2895"
+   "screens.gd:2200",
+   "screens.gd:2901"
   ],
   "note": "",
   "em": 14.7
  },
  "영웅": {
   "where": [
-   "screens.gd:2199"
+   "screens.gd:2201"
   ],
   "note": "",
   "em": 1.9
  },
  "등급": {
   "where": [
-   "screens.gd:2200"
+   "screens.gd:2202"
   ],
   "note": "",
   "em": 1.9
  },
  "조각": {
   "where": [
-   "screens.gd:2201",
-   "screens.gd:3647"
+   "screens.gd:2203",
+   "screens.gd:3653"
   ],
   "note": "",
   "em": 1.9
  },
  "확률": {
   "where": [
-   "screens.gd:2202"
+   "screens.gd:2204"
   ],
   "note": "",
   "em": 1.9
  },
  "{0}번 안에 에픽 이상이 없으면 {1}번째는 에픽 이상 확정": {
   "where": [
-   "screens.gd:2220"
+   "screens.gd:2222"
   ],
   "note": "",
   "em": 24.3
  },
  "그때 에픽 영웅 각 {0}%, 전설 영웅 각 {1}%": {
   "where": [
-   "screens.gd:2221"
+   "screens.gd:2223"
   ],
   "note": "",
   "em": 18.8
  },
  "{0}번 안에 전설이 없으면 {1}번째는 전설 확정": {
   "where": [
-   "screens.gd:2222"
+   "screens.gd:2224"
   ],
   "note": "",
   "em": 20.0
  },
  "그때 전설 영웅 각 {0}%": {
   "where": [
-   "screens.gd:2223"
+   "screens.gd:2225"
   ],
   "note": "",
   "em": 10.2
  },
  "처음 나온 영웅은 바로 함께해요. 다시 나오면 조각": {
   "where": [
-   "screens.gd:2224"
+   "screens.gd:2226"
   ],
   "note": "",
   "em": 21.2
  },
  "Lv {0} 영웅은 조각 1개당 {1} 코인": {
   "where": [
-   "screens.gd:2225"
+   "screens.gd:2227"
   ],
   "note": "",
   "em": 15.1
  },
  "에픽 확정까지 {0}번": {
   "where": [
-   "screens.gd:2227"
+   "screens.gd:2229"
   ],
   "note": "",
   "em": 8.8
  },
  "전설 확정까지 {0}번": {
   "where": [
-   "screens.gd:2228",
-   "screens.gd:2844"
+   "screens.gd:2230",
+   "screens.gd:2850"
   ],
   "note": "",
   "em": 8.8
  },
  "다이아 {0}": {
   "where": [
-   "screens.gd:2261"
+   "screens.gd:2263"
   ],
   "note": "",
   "em": 4.7
  },
  "첫 구매 꾸러미": {
   "where": [
-   "screens.gd:2264"
+   "screens.gd:2266"
   ],
   "note": "",
   "em": 6.2
  },
  "다이아 {0}  코인 {1}  한 번만": {
   "where": [
-   "screens.gd:2265"
+   "screens.gd:2267"
   ],
   "note": "",
   "em": 12.6
  },
  "광고 없이 보상": {
   "where": [
-   "screens.gd:2267"
+   "screens.gd:2269"
   ],
   "note": "",
   "em": 6.2
  },
- "부활, 코인 2배를 바로 받아요": {
+ "부활, 코인 2배, 다이아를 바로 받아요": {
   "where": [
-   "screens.gd:2268"
+   "screens.gd:2270"
   ],
   "note": "",
-  "em": 12.6
+  "em": 16.0
+ },
+ "30일 패스": {
+  "where": [
+   "screens.gd:2272",
+   "screens.gd:5366"
+  ],
+  "note": "",
+  "em": 4.7
+ },
+ "{0}일 남음  매일 다이아 {1}": {
+  "where": [
+   "screens.gd:2274"
+  ],
+  "note": "",
+  "em": 12.1
+ },
+ "바로 {0}  매일 {1}씩 {2}일": {
+  "where": [
+   "screens.gd:2274"
+  ],
+  "note": "",
+  "em": 11.8
  },
  "{0}% 더 많이": {
   "where": [
-   "screens.gd:2270"
+   "screens.gd:2276"
   ],
   "note": "",
   "em": 5.9
  },
  "보유": {
   "where": [
-   "screens.gd:2275"
+   "screens.gd:2281"
   ],
   "note": "",
   "em": 1.9
  },
  "결제 중": {
   "where": [
-   "screens.gd:2277"
+   "screens.gd:2283"
   ],
   "note": "",
   "em": 3.1
  },
  "결제는 Android 앱에서 할 수 있어요": {
   "where": [
-   "screens.gd:2284",
-   "screens.gd:2296"
+   "screens.gd:2290",
+   "screens.gd:2302"
   ],
   "note": "",
   "em": 16.3
  },
  "Play 스토어에 연결하고 있어요": {
   "where": [
-   "screens.gd:2286",
-   "screens.gd:2296"
+   "screens.gd:2292",
+   "screens.gd:2302"
   ],
   "note": "",
   "em": 13.8
  },
  "결제 후 7일 안에 쓰지 않은 상품은 환불할 수 있어요": {
   "where": [
-   "screens.gd:2288"
+   "screens.gd:2294"
   ],
   "note": "",
   "em": 22.1
  },
  "미성년자는 보호자 동의를 받고 구매해 주세요": {
   "where": [
-   "screens.gd:2289"
+   "screens.gd:2295"
   ],
   "note": "",
   "em": 19.4
  },
  "화면을 누르면 넘어가요": {
   "where": [
-   "screens.gd:2312"
+   "screens.gd:2318"
   ],
   "note": "",
   "em": 10.1
  },
  "새 친구!": {
   "where": [
-   "screens.gd:2411"
+   "screens.gd:2417"
   ],
   "note": "",
   "em": 3.4
  },
  "최고 Lv이라 코인으로  +{0} 코인": {
   "where": [
-   "screens.gd:2411"
+   "screens.gd:2417"
   ],
   "note": "",
   "em": 14.4
  },
  "확인": {
   "where": [
-   "screens.gd:2425",
-   "screens.gd:2500"
+   "screens.gd:2431",
+   "screens.gd:2506"
   ],
   "note": "",
   "em": 1.9
  },
  "새로": {
   "where": [
-   "screens.gd:2483"
+   "screens.gd:2489"
   ],
   "note": "",
   "em": 1.9
  },
  "새 친구 {0}": {
   "where": [
-   "screens.gd:2494"
+   "screens.gd:2500"
   ],
   "note": "",
   "em": 5.0
  },
  "코인 +{0}": {
   "where": [
-   "screens.gd:2498"
+   "screens.gd:2504"
   ],
   "note": "",
   "em": 4.4
  },
  "획득": {
   "where": [
-   "screens.gd:2626"
+   "screens.gd:2632"
   ],
   "note": "",
   "em": 1.9
  },
  "코인이 {0} 모자라요": {
   "where": [
-   "screens.gd:2638"
+   "screens.gd:2644"
   ],
   "note": "",
   "em": 8.8
  },
  "{0}  해제": {
   "where": [
-   "screens.gd:2669"
+   "screens.gd:2675"
   ],
   "note": "",
   "em": 4.0
  },
  "칸이 가득해요. 하나를 빼요": {
   "where": [
-   "screens.gd:2671"
+   "screens.gd:2677"
   ],
   "note": "",
   "em": 11.6
  },
  "{0}  장착": {
   "where": [
-   "screens.gd:2677"
+   "screens.gd:2683"
   ],
   "note": "",
   "em": 4.0
  },
  "보물": {
   "where": [
-   "screens.gd:2697",
-   "screens.gd:2790",
-   "screens.gd:2949",
-   "screens.gd:3159"
+   "screens.gd:2703",
+   "screens.gd:2796",
+   "screens.gd:2955",
+   "screens.gd:3165"
   ],
   "note": "",
   "em": 1.9
  },
  "빈 칸": {
   "where": [
-   "screens.gd:2713"
+   "screens.gd:2719"
   ],
   "note": "",
   "em": 2.2
  },
  "장착": {
   "where": [
-   "screens.gd:2746",
-   "screens.gd:2783"
+   "screens.gd:2752",
+   "screens.gd:2789"
   ],
   "note": "",
   "em": 1.9
  },
  "보물을 눌러 보세요": {
   "where": [
-   "screens.gd:2755"
+   "screens.gd:2761"
   ],
   "note": "",
   "em": 8.2
  },
  "최고 레벨": {
   "where": [
-   "screens.gd:2775"
+   "screens.gd:2781"
   ],
   "note": "",
   "em": 4.1
  },
  "다음 Lv.{0}  {1}개 더": {
   "where": [
-   "screens.gd:2777"
+   "screens.gd:2783"
   ],
   "note": "",
   "em": 9.7
  },
  "뽑기나 별 보상에서 나와요": {
   "where": [
-   "screens.gd:2779"
+   "screens.gd:2785"
   ],
   "note": "",
   "em": 11.3
  },
  "해제": {
   "where": [
-   "screens.gd:2783"
+   "screens.gd:2789"
   ],
   "note": "",
   "em": 1.9
  },
  "보물 뽑기": {
   "where": [
-   "screens.gd:2800",
-   "screens.gd:2841"
+   "screens.gd:2806",
+   "screens.gd:2847"
   ],
   "note": "",
   "em": 4.1
  },
  "별 보상": {
   "where": [
-   "screens.gd:2801",
-   "screens.gd:2919"
+   "screens.gd:2807",
+   "screens.gd:2925"
   ],
   "note": "",
   "em": 3.1
  },
  "같은 보물이 또 나오면 레벨이 올라요": {
   "where": [
-   "screens.gd:2856"
+   "screens.gd:2862"
   ],
   "note": "",
   "em": 15.6
  },
  "최고 레벨 뒤에는 코인으로 바뀌어요": {
   "where": [
-   "screens.gd:2857"
+   "screens.gd:2863"
   ],
   "note": "",
   "em": 15.3
  },
  "새 보물": {
   "where": [
-   "screens.gd:2872"
+   "screens.gd:2878"
   ],
   "note": "",
   "em": 3.1
  },
  "Lv.{0} +1개": {
   "where": [
-   "screens.gd:2872"
+   "screens.gd:2878"
   ],
   "note": "",
   "em": 5.5
  },
  "확률 보기": {
   "where": [
-   "screens.gd:2883"
+   "screens.gd:2889"
   ],
   "note": "",
   "em": 4.1
  },
  "보물 확률": {
   "where": [
-   "screens.gd:2894"
+   "screens.gd:2900"
   ],
   "note": "",
   "em": 4.1
  },
  "{0}번 안에 전설이 없으면": {
   "where": [
-   "screens.gd:2904"
+   "screens.gd:2910"
   ],
   "note": "",
   "em": 10.9
  },
  "{0}번째는 전설 확정, 전설 넷 각 {1}%": {
   "where": [
-   "screens.gd:2905"
+   "screens.gd:2911"
   ],
   "note": "",
   "em": 16.4
  },
  "최고 레벨 보물이 또 나오면 코인": {
   "where": [
-   "screens.gd:2906"
+   "screens.gd:2912"
   ],
   "note": "",
   "em": 13.7
  },
  "{0} {1}   {2} {3}   {4} {5} 코인": {
   "where": [
-   "screens.gd:2907"
+   "screens.gd:2913"
   ],
   "note": "",
   "em": 14.0
  },
  "모은 별 {0}개": {
   "where": [
-   "screens.gd:2921"
+   "screens.gd:2927"
   ],
   "note": "",
   "em": 5.9
  },
  "받기": {
   "where": [
-   "screens.gd:2934",
-   "screens.gd:4860"
+   "screens.gd:2940",
+   "screens.gd:4911",
+   "screens.gd:5376"
   ],
   "note": "",
   "em": 1.9
  },
  "별 {0}개 더": {
   "where": [
-   "screens.gd:2936"
+   "screens.gd:2942"
   ],
   "note": "",
   "em": 5.0
  },
  "별 {0}개  {1}번째 칸": {
   "where": [
-   "screens.gd:2939"
+   "screens.gd:2945"
   ],
   "note": "",
   "em": 9.0
  },
  "랭킹에 올릴 이름": {
   "where": [
-   "screens.gd:3009"
+   "screens.gd:3015"
   ],
   "note": "",
   "em": 7.2
  },
  "최대 {0}글자": {
   "where": [
-   "screens.gd:3017"
+   "screens.gd:3023"
   ],
   "note": "",
   "em": 5.6
  },
  "쓸 수 없는 이름이에요": {
   "where": [
-   "screens.gd:3039"
+   "screens.gd:3045"
   ],
   "note": "",
   "em": 9.4
  },
  "저장": {
   "where": [
-   "screens.gd:3046"
+   "screens.gd:3052"
   ],
   "note": "",
   "em": 1.9
  },
  "{0}점  웨이브 {1}": {
   "where": [
-   "screens.gd:3157"
+   "screens.gd:3163"
   ],
   "note": "",
   "em": 7.7
  },
  "착용한 보물 없음": {
   "where": [
-   "screens.gd:3161"
+   "screens.gd:3167"
   ],
   "note": "",
   "em": 7.2
  },
  "연결이 안 돼서 이 기기 기록을 보여줘요": {
   "where": [
-   "screens.gd:3198"
+   "screens.gd:3204"
   ],
   "note": "",
   "em": 16.9
  },
  "Google 로그인하면 내 기록도 올라가요": {
   "where": [
-   "screens.gd:3201"
+   "screens.gd:3207"
   ],
   "note": "",
   "em": 17.4
  },
  "전체": {
   "where": [
-   "screens.gd:3219"
+   "screens.gd:3225"
   ],
   "note": "",
   "em": 1.9
  },
  "이번 주": {
   "where": [
-   "screens.gd:3220"
+   "screens.gd:3226"
   ],
   "note": "",
   "em": 3.1
  },
  "전체 기록": {
   "where": [
-   "screens.gd:3225"
+   "screens.gd:3231"
   ],
   "note": "",
   "em": 4.1
  },
  "내 이름": {
   "where": [
-   "screens.gd:3229"
+   "screens.gd:3235"
   ],
   "note": "",
   "em": 3.1
  },
  "불러오는 중이에요": {
   "where": [
-   "screens.gd:3250"
+   "screens.gd:3256"
   ],
   "note": "",
   "em": 7.9
  },
  "아직 기록이 없어요": {
   "where": [
-   "screens.gd:3253"
+   "screens.gd:3259"
   ],
   "note": "",
   "em": 8.2
  },
  "탐험 종료": {
   "where": [
-   "screens.gd:3293"
+   "screens.gd:3299"
   ],
   "note": "",
   "em": 4.1
  },
  "웨이브 {0}     {1}": {
   "where": [
-   "screens.gd:3294",
-   "screens.gd:3313"
+   "screens.gd:3300",
+   "screens.gd:3319"
   ],
   "note": "",
   "em": 7.6
  },
  "잠시 멈춤": {
   "where": [
-   "screens.gd:3311"
+   "screens.gd:3317"
   ],
   "note": "",
   "em": 4.1
  },
  "초록 결정을 모으면 돌진이 강해져요": {
   "where": [
-   "screens.gd:3358"
+   "screens.gd:3364"
   ],
   "note": "",
   "em": 15.3
  },
  "이번 판  +{0} 코인": {
   "where": [
-   "screens.gd:3361"
+   "screens.gd:3367"
   ],
   "note": "",
   "em": 8.1
  },
  "이어하기": {
   "where": [
-   "screens.gd:3362"
+   "screens.gd:3368"
   ],
   "note": "",
   "em": 3.8
  },
  "나가기": {
   "where": [
-   "screens.gd:3364"
+   "screens.gd:3370"
   ],
   "note": "",
   "em": 2.9
  },
  "궁합 {0}개   점수 +{1}%": {
   "where": [
-   "screens.gd:3427"
+   "screens.gd:3433"
   ],
   "note": "",
   "em": 10.8
  },
  "궁합 {0}   점수 +{1}%": {
   "where": [
-   "screens.gd:3428"
+   "screens.gd:3434"
   ],
   "note": "",
   "em": 9.9
  },
  "처치 {0}": {
   "where": [
-   "screens.gd:3445"
+   "screens.gd:3451"
   ],
   "note": "",
   "em": 3.7
  },
  "최고 {0}콤보": {
   "where": [
-   "screens.gd:3445"
+   "screens.gd:3451"
   ],
   "note": "",
   "em": 5.6
  },
  "회피 {0}": {
   "where": [
-   "screens.gd:3447",
-   "screens.gd:3479"
+   "screens.gd:3453",
+   "screens.gd:3485"
   ],
   "note": "",
   "em": 3.7
  },
  "무사 통과 {0}": {
   "where": [
-   "screens.gd:3449",
-   "screens.gd:3481"
+   "screens.gd:3455",
+   "screens.gd:3487"
   ],
   "note": "",
   "em": 5.9
  },
  "왕관 {0}": {
   "where": [
-   "screens.gd:3477"
+   "screens.gd:3483"
   ],
   "note": "",
   "em": 3.7
  },
  "한 콤보 +{0}": {
   "where": [
-   "screens.gd:3483"
+   "screens.gd:3489"
   ],
   "note": "",
   "em": 5.6
  },
  "상인 {0}번": {
   "where": [
-   "screens.gd:3485"
+   "screens.gd:3491"
   ],
   "note": "",
   "em": 4.7
  },
  "최고 기록!": {
   "where": [
-   "screens.gd:3512"
+   "screens.gd:3518"
   ],
   "note": "",
   "em": 4.4
  },
  "{0} 점": {
   "where": [
-   "screens.gd:3516"
+   "screens.gd:3522"
   ],
   "note": "",
   "em": 2.8
  },
  "최고 {0}점     최고 웨이브 {1}": {
   "where": [
-   "screens.gd:3519"
+   "screens.gd:3525"
   ],
   "note": "",
   "em": 12.9
  },
  "{0}위{1}": {
   "where": [
-   "screens.gd:3521"
+   "screens.gd:3527"
   ],
   "note": "",
   "em": 4.1
  },
  "신기록": {
   "where": [
-   "screens.gd:3521"
+   "screens.gd:3527"
   ],
   "note": "",
   "em": 2.9
  },
  "오늘의 도전  {0}": {
   "where": [
-   "screens.gd:3533"
+   "screens.gd:3539"
   ],
   "note": "",
   "em": 7.1
  },
  "성공": {
   "where": [
-   "screens.gd:3533"
+   "screens.gd:3539"
   ],
   "note": "",
   "em": 1.9
  },
  "웨이브 {0}까지": {
   "where": [
-   "screens.gd:3533"
+   "screens.gd:3539"
   ],
   "note": "",
   "em": 6.6
  },
  "기록 보기": {
   "where": [
-   "screens.gd:3538"
+   "screens.gd:3544"
   ],
   "note": "",
   "em": 4.1
  },
  "한 번 더": {
   "where": [
-   "screens.gd:3540",
-   "screens.gd:3543"
+   "screens.gd:3546",
+   "screens.gd:3549"
   ],
   "note": "",
   "em": 3.4
  },
  "광고 보고 2배": {
   "where": [
-   "screens.gd:3541"
+   "screens.gd:3547"
   ],
   "note": "",
   "em": 6.1
  },
  "이번 판 기록": {
   "where": [
-   "screens.gd:3565"
+   "screens.gd:3571"
   ],
   "note": "",
   "em": 5.3
  },
  "최고 콤보": {
   "where": [
-   "screens.gd:3566"
+   "screens.gd:3572"
   ],
   "note": "",
   "em": 4.1
  },
  "{0}초": {
   "where": [
-   "screens.gd:3566",
-   "screens.gd:3640",
-   "screens.gd:3644",
-   "screens.gd:3671"
+   "screens.gd:3572",
+   "screens.gd:3646",
+   "screens.gd:3650",
+   "screens.gd:3677"
   ],
   "note": "",
   "em": 2.5
  },
  "획득 코인": {
   "where": [
-   "screens.gd:3566"
+   "screens.gd:3572"
   ],
   "note": "",
   "em": 4.1
  },
  "{0}에 쓰러졌어요": {
   "where": [
-   "screens.gd:3578",
-   "screens.gd:4099"
+   "screens.gd:3584",
+   "screens.gd:4105"
   ],
   "note": "",
   "em": 7.5
  },
  "오늘의 임무 {0}개 완료  +{1} 코인": {
   "where": [
-   "screens.gd:3581"
+   "screens.gd:3587"
   ],
   "note": "",
   "em": 14.9
  },
  "{0}위 {1}까지 {2}점": {
   "where": [
-   "screens.gd:3594"
+   "screens.gd:3600"
   ],
   "note": "",
   "em": 9.0
  },
  "지금 1위": {
   "where": [
-   "screens.gd:3596"
+   "screens.gd:3602"
   ],
   "note": "",
   "em": 3.5
  },
  "진화": {
   "where": [
-   "screens.gd:3607",
-   "screens.gd:3701"
+   "screens.gd:3613",
+   "screens.gd:3707"
   ],
   "note": "",
   "em": 1.9
  },
  "유물": {
   "where": [
-   "screens.gd:3607",
-   "screens.gd:4018"
+   "screens.gd:3613",
+   "screens.gd:4024"
   ],
   "note": "",
   "em": 1.9
  },
  "진화 {0}": {
   "where": [
-   "screens.gd:3614"
+   "screens.gd:3620"
   ],
   "note": "",
   "em": 3.7
  },
  "범위": {
   "where": [
-   "screens.gd:3632",
-   "screens.gd:3633",
-   "screens.gd:3636",
-   "screens.gd:3637",
-   "screens.gd:3646",
-   "screens.gd:3669"
+   "screens.gd:3638",
+   "screens.gd:3639",
+   "screens.gd:3642",
+   "screens.gd:3643",
+   "screens.gd:3652",
+   "screens.gd:3675"
   ],
   "note": "",
   "em": 1.9
  },
  "피해": {
   "where": [
-   "screens.gd:3632",
-   "screens.gd:3633",
-   "screens.gd:3636",
-   "screens.gd:3637",
+   "screens.gd:3638",
+   "screens.gd:3639",
+   "screens.gd:3642",
    "screens.gd:3643",
-   "screens.gd:3644",
-   "screens.gd:3645",
-   "screens.gd:3646",
-   "screens.gd:3647",
+   "screens.gd:3649",
    "screens.gd:3650",
-   "screens.gd:3669",
-   "screens.gd:3671",
-   "screens.gd:3672",
-   "screens.gd:3673"
+   "screens.gd:3651",
+   "screens.gd:3652",
+   "screens.gd:3653",
+   "screens.gd:3656",
+   "screens.gd:3675",
+   "screens.gd:3677",
+   "screens.gd:3678",
+   "screens.gd:3679"
   ],
   "note": "",
   "em": 1.9
  },
  "공격 폭": {
   "where": [
-   "screens.gd:3634"
+   "screens.gd:3640"
   ],
   "note": "",
   "em": 3.1
  },
  "유도탄": {
   "where": [
-   "screens.gd:3635",
-   "screens.gd:3643",
-   "screens.gd:3650",
-   "screens.gd:3674"
+   "screens.gd:3641",
+   "screens.gd:3649",
+   "screens.gd:3656",
+   "screens.gd:3680"
   ],
   "note": "",
   "em": 2.9
  },
  "{0}발": {
   "where": [
-   "screens.gd:3635",
-   "screens.gd:3643",
-   "screens.gd:3650",
-   "screens.gd:3670",
-   "screens.gd:3674"
+   "screens.gd:3641",
+   "screens.gd:3649",
+   "screens.gd:3656",
+   "screens.gd:3676",
+   "screens.gd:3680"
   ],
   "note": "",
   "em": 2.5
  },
  "돌진당 최대": {
   "where": [
-   "screens.gd:3635"
+   "screens.gd:3641"
   ],
   "note": "",
   "em": 5.0
  },
  "분신 피해": {
   "where": [
-   "screens.gd:3638"
+   "screens.gd:3644"
   ],
   "note": "",
   "em": 4.1
  },
  "반사탄 피해": {
   "where": [
-   "screens.gd:3639"
+   "screens.gd:3645"
   ],
   "note": "",
   "em": 5.0
  },
  "충돌 피해": {
   "where": [
-   "screens.gd:3641"
+   "screens.gd:3647"
   ],
   "note": "",
   "em": 4.1
  },
  "등 뒤 피해": {
   "where": [
-   "screens.gd:3642"
+   "screens.gd:3648"
   ],
   "note": "",
   "em": 4.3
  },
  "불길 폭": {
   "where": [
-   "screens.gd:3644",
-   "screens.gd:3671"
+   "screens.gd:3650",
+   "screens.gd:3677"
   ],
   "note": "",
   "em": 3.1
  },
  "번개": {
   "where": [
-   "screens.gd:3645",
-   "screens.gd:3672"
+   "screens.gd:3651",
+   "screens.gd:3678"
   ],
   "note": "",
   "em": 1.9
  },
  "{0}번": {
   "where": [
-   "screens.gd:3645",
-   "screens.gd:3672",
-   "screens.gd:3673"
+   "screens.gd:3651",
+   "screens.gd:3678",
+   "screens.gd:3679"
   ],
   "note": "",
   "em": 2.5
  },
  "거리": {
   "where": [
-   "screens.gd:3645",
-   "screens.gd:3672"
+   "screens.gd:3651",
+   "screens.gd:3678"
   ],
   "note": "",
   "em": 1.9
  },
  "{0}개": {
   "where": [
-   "screens.gd:3647"
+   "screens.gd:3653"
   ],
   "note": "",
   "em": 2.5
  },
  "점수": {
   "where": [
-   "screens.gd:3648"
+   "screens.gd:3654"
   ],
   "note": "",
   "em": 1.9
  },
  "방패 피해": {
   "where": [
-   "screens.gd:3649"
+   "screens.gd:3655"
   ],
   "note": "",
   "em": 4.1
  },
  "처치 수": {
   "where": [
-   "screens.gd:3651"
+   "screens.gd:3657"
   ],
   "note": "",
   "em": 3.1
  },
  "{0}명": {
   "where": [
-   "screens.gd:3651"
+   "screens.gd:3657"
   ],
   "note": "",
   "em": 2.5
  },
  "회복": {
   "where": [
-   "screens.gd:3651"
+   "screens.gd:3657"
   ],
   "note": "",
   "em": 1.9
  },
  "연쇄": {
   "where": [
-   "screens.gd:3673"
+   "screens.gd:3679"
   ],
   "note": "",
   "em": 1.9
  },
  "{0}마다": {
   "where": [
-   "screens.gd:3674"
+   "screens.gd:3680"
   ],
   "note": "",
   "em": 3.5
  },
  "출발 전 하나 고르기": {
   "where": [
-   "screens.gd:3706"
+   "screens.gd:3712"
   ],
   "note": "",
   "em": 8.4
  },
  "이번 판 보너스": {
   "where": [
-   "screens.gd:3707"
+   "screens.gd:3713"
   ],
   "note": "",
   "em": 6.2
  },
  "이번 판에만 힘이 돼요. 하나 골라요": {
   "where": [
-   "screens.gd:3736"
+   "screens.gd:3742"
   ],
   "note": "",
   "em": 15.0
  },
  "궁합": {
   "where": [
-   "screens.gd:3874"
+   "screens.gd:3880"
   ],
   "note": "",
   "em": 1.9
  },
  "신규 Lv.2": {
   "where": [
-   "screens.gd:3874"
+   "screens.gd:3880"
   ],
   "note": "",
   "em": 4.6
  },
  "신규": {
   "where": [
-   "screens.gd:3874"
+   "screens.gd:3880"
   ],
   "note": "",
   "em": 1.9
  },
  "희귀": {
   "where": [
-   "screens.gd:3883"
+   "screens.gd:3889"
   ],
   "note": "",
   "em": 1.9
  },
  "레벨 {0}": {
   "where": [
-   "screens.gd:3905"
+   "screens.gd:3911"
   ],
   "note": "",
   "em": 3.7
  },
  "강화 선택": {
   "where": [
-   "screens.gd:3906"
+   "screens.gd:3912"
   ],
   "note": "",
   "em": 4.1
  },
  "선택 후 {0}번 더 강화해요": {
   "where": [
-   "screens.gd:3968"
+   "screens.gd:3974"
   ],
   "note": "",
   "em": 11.2
  },
  "다시 뽑기  {0}번": {
   "where": [
-   "screens.gd:3970"
+   "screens.gd:3976"
   ],
   "note": "",
   "em": 7.1
  },
  "최대 강화와 짝이 만나면 진화해요": {
   "where": [
-   "screens.gd:3972"
+   "screens.gd:3978"
   ],
   "note": "",
   "em": 14.4
  },
  "희귀 카드는 한 번에 2단계 올라요": {
   "where": [
-   "screens.gd:3974"
+   "screens.gd:3980"
   ],
   "note": "",
   "em": 14.5
  },
  "챕터 {0} 돌파": {
   "where": [
-   "screens.gd:4023"
+   "screens.gd:4029"
   ],
   "note": "",
   "em": 5.9
  },
  "유물 하나 고르기": {
   "where": [
-   "screens.gd:4024"
+   "screens.gd:4030"
   ],
   "note": "",
   "em": 7.2
  },
  "이번 판 끝까지 남아요": {
   "where": [
-   "screens.gd:4037"
+   "screens.gd:4043"
   ],
   "note": "",
   "em": 9.4
  },
  "빨간 줄은 대가예요. 보고 골라요": {
   "where": [
-   "screens.gd:4039"
+   "screens.gd:4045"
   ],
   "note": "",
   "em": 13.8
  },
  "보스 처치  {0}초": {
   "where": [
-   "screens.gd:4045"
+   "screens.gd:4051"
   ],
   "note": "",
   "em": 7.1
  },
  "보스 처치": {
   "where": [
-   "screens.gd:4045"
+   "screens.gd:4051"
   ],
   "note": "",
   "em": 4.1
  },
  "떠돌이 상인": {
   "where": [
-   "screens.gd:4046"
+   "screens.gd:4052"
   ],
   "note": "",
   "em": 5.0
  },
  "보물 상자 하나 열기": {
   "where": [
-   "screens.gd:4046"
+   "screens.gd:4052"
   ],
   "note": "",
   "em": 8.4
  },
  "코인 주머니": {
   "where": [
-   "screens.gd:4048"
+   "screens.gd:4054"
   ],
   "note": "",
   "em": 5.0
  },
  "+{0} 코인을 바로 받아요": {
   "where": [
-   "screens.gd:4048",
-   "screens.gd:4050"
+   "screens.gd:4054",
+   "screens.gd:4056"
   ],
   "note": "",
   "em": 10.7
  },
  "하트 상자": {
   "where": [
-   "screens.gd:4049"
+   "screens.gd:4055"
   ],
   "note": "",
   "em": 4.1
  },
  "하트 2칸 회복": {
   "where": [
-   "screens.gd:4049"
+   "screens.gd:4055"
   ],
   "note": "",
   "em": 6.1
  },
  "강화를 하나 더 골라요": {
   "where": [
-   "screens.gd:4050"
+   "screens.gd:4056"
   ],
   "note": "",
   "em": 9.4
  },
  "진화 카드를 골라요": {
   "where": [
-   "screens.gd:4050"
+   "screens.gd:4056"
   ],
   "note": "",
   "em": 8.2
  },
  "큰 하트": {
   "where": [
-   "screens.gd:4052"
+   "screens.gd:4058"
   ],
   "note": "",
   "em": 3.1
  },
  "최대 하트 +1칸, 모두 회복": {
   "where": [
-   "screens.gd:4052"
+   "screens.gd:4058"
   ],
   "note": "",
   "em": 11.0
  },
  "강화를 두 번 골라요": {
   "where": [
-   "screens.gd:4053"
+   "screens.gd:4059"
   ],
   "note": "",
   "em": 8.4
  },
  "더 배울 강화가 없어요": {
   "where": [
-   "screens.gd:4053"
+   "screens.gd:4059"
   ],
   "note": "",
   "em": 9.4
  },
  "가진 코인 {0}": {
   "where": [
-   "screens.gd:4054"
+   "screens.gd:4060"
   ],
   "note": "",
   "em": 5.9
  },
  "다시 일어날까요?": {
   "where": [
-   "screens.gd:4097"
+   "screens.gd:4103"
   ],
   "note": "",
   "em": 7.7
  },
  "보유 {0} 코인": {
   "where": [
-   "screens.gd:4100"
+   "screens.gd:4106"
   ],
   "note": "",
   "em": 5.9
  },
  "부활  {0} 코인": {
   "where": [
-   "screens.gd:4103"
+   "screens.gd:4109"
   ],
   "note": "",
   "em": 6.2
  },
  "무료로 부활": {
   "where": [
-   "screens.gd:4106"
+   "screens.gd:4112"
   ],
   "note": "",
   "em": 5.0
  },
  "광고 보고 부활": {
   "where": [
-   "screens.gd:4106"
+   "screens.gd:4112"
   ],
   "note": "",
   "em": 6.2
  },
  "중간 보스": {
   "where": [
-   "screens.gd:4137"
+   "screens.gd:4143"
   ],
   "note": "",
   "em": 4.1
  },
  "최고 웨이브!": {
   "where": [
-   "screens.gd:4161"
+   "screens.gd:4167"
   ],
   "note": "",
   "em": 5.3
  },
  "벽에 튕겨 달려요. 멈추면 빈틈": {
   "where": [
-   "screens.gd:4178"
+   "screens.gd:4184"
   ],
   "note": "",
   "em": 12.8
  },
  "북소리가 난 자리를 피해요": {
   "where": [
-   "screens.gd:4178"
+   "screens.gd:4184"
   ],
   "note": "",
   "em": 11.3
  },
  "곁의 적을 지켜요. 음표가 돌아요": {
   "where": [
-   "screens.gd:4178"
+   "screens.gd:4184"
   ],
   "note": "",
   "em": 13.8
  },
  "물웅덩이를 뱉고 두 번 물어요": {
   "where": [
-   "screens.gd:4179"
+   "screens.gd:4185"
   ],
   "note": "",
   "em": 12.5
  },
  "앞은 막혀요. 옆걸음 뒤 등을 노려요": {
   "where": [
-   "screens.gd:4179"
+   "screens.gd:4185"
   ],
   "note": "",
   "em": 15.0
  },
  "커지면 피해요. 가시가 날아요": {
   "where": [
-   "screens.gd:4180"
+   "screens.gd:4186"
   ],
   "note": "",
   "em": 12.5
  },
  "호위와 함께 와요.": {
   "where": [
-   "screens.gd:4187"
+   "screens.gd:4193"
   ],
   "note": "",
   "em": 7.5
  },
  "호위와 함께 와요. 화나면 병정을 불러요": {
   "where": [
-   "screens.gd:4189"
+   "screens.gd:4195"
   ],
   "note": "",
   "em": 16.9
  },
  "카드 부채를 피해요. 화나면 병정을 불러요": {
   "where": [
-   "screens.gd:4189"
+   "screens.gd:4195"
   ],
   "note": "",
   "em": 17.8
  },
  "호위와 함께 와요. 선로를 깔아요": {
   "where": [
-   "screens.gd:4191"
+   "screens.gd:4197"
   ],
   "note": "",
   "em": 13.8
  },
  "줄을 긋고 달려와요. 벽에 박으면 빈틈": {
   "where": [
-   "screens.gd:4191"
+   "screens.gd:4197"
   ],
   "note": "",
   "em": 15.9
  },
  "큰 기차와 함께 와요. 돌진이 땅을 울려요": {
   "where": [
-   "screens.gd:4193"
+   "screens.gd:4199"
   ],
   "note": "",
   "em": 17.2
  },
  "호위와 함께 와요. 방패째 돌진해요": {
   "where": [
-   "screens.gd:4193"
+   "screens.gd:4199"
   ],
   "note": "",
   "em": 14.7
  },
  "방패 뒤를 노려요. 내려찍은 뒤가 빈틈": {
   "where": [
-   "screens.gd:4193"
+   "screens.gd:4199"
   ],
   "note": "",
   "em": 15.9
  },
  "카드 킹과 함께 와요": {
   "where": [
-   "screens.gd:4195"
+   "screens.gd:4201"
   ],
   "note": "",
   "em": 8.4
  },
  "폭탄을 던지고 딱딱이를 뱉어요": {
   "where": [
-   "screens.gd:4195"
+   "screens.gd:4201"
   ],
   "note": "",
   "em": 13.2
  },
  "큰 개구리": {
   "where": [
-   "screens.gd:4200",
-   "screens.gd:4203"
+   "screens.gd:4206",
+   "screens.gd:4209"
   ],
   "note": "",
   "em": 4.1
  },
  "카드 부채와 카드 줄을 써요": {
   "where": [
-   "screens.gd:4201",
-   "screens.gd:4207"
+   "screens.gd:4207",
+   "screens.gd:4213"
   ],
   "note": "",
   "em": 11.6
  },
  "큰 기차": {
   "where": [
-   "screens.gd:4203"
+   "screens.gd:4209"
   ],
   "note": "",
   "em": 3.1
  },
  "도 와요": {
   "where": [
-   "screens.gd:4203"
+   "screens.gd:4209"
   ],
   "note": "",
   "em": 3.1
  },
  "선로를 깔아요.": {
   "where": [
-   "screens.gd:4206"
+   "screens.gd:4212"
   ],
   "note": "",
   "em": 6.3
  },
  "카드 킹도 와요": {
   "where": [
-   "screens.gd:4206"
+   "screens.gd:4212"
   ],
   "note": "",
   "em": 6.2
  },
  "큰 개구리도 와요": {
   "where": [
-   "screens.gd:4206"
+   "screens.gd:4212"
   ],
   "note": "",
   "em": 7.2
  },
  "큰 기차와 함께 와요": {
   "where": [
-   "screens.gd:4207"
+   "screens.gd:4213"
   ],
   "note": "",
   "em": 8.4
  },
  "큰 개구리와 함께 와요": {
   "where": [
-   "screens.gd:4207"
+   "screens.gd:4213"
   ],
   "note": "",
   "em": 9.4
  },
  "아무 곳이나 꾹 누르면 시간이 멈춰요": {
   "where": [
-   "screens.gd:4218"
+   "screens.gd:4224"
   ],
   "note": "",
   "em": 15.6
  },
  "아래로 당겼다 놓아 두 적을 맞혀요": {
   "where": [
-   "screens.gd:4221"
+   "screens.gd:4227"
   ],
   "note": "",
   "em": 14.7
  },
  "화면 어디를 눌러도 돼요": {
   "where": [
-   "screens.gd:4222"
+   "screens.gd:4228"
   ],
   "note": "",
   "em": 10.3
  },
  "챕터 {0}  {1}": {
   "where": [
-   "screens.gd:4280"
+   "screens.gd:4286"
   ],
   "note": "",
   "em": 5.8
  },
  "모든 별을 모았어요": {
   "where": [
-   "screens.gd:4280",
-   "screens.gd:4293"
+   "screens.gd:4286",
+   "screens.gd:4299"
   ],
   "note": "",
   "em": 8.2
  },
  "챕터 {0}": {
   "where": [
-   "screens.gd:4288",
-   "screens.gd:4313"
+   "screens.gd:4294",
+   "screens.gd:4319"
   ],
   "note": "",
   "em": 3.7
  },
  "이번 판 별": {
   "where": [
-   "screens.gd:4301"
+   "screens.gd:4307"
   ],
   "note": "",
   "em": 4.3
  },
  "새 별 +{0} 코인": {
   "where": [
-   "screens.gd:4309"
+   "screens.gd:4315"
   ],
   "note": "",
   "em": 6.9
  },
  "이번 판 별 없음": {
   "where": [
-   "screens.gd:4316"
+   "screens.gd:4322"
   ],
   "note": "",
   "em": 6.5
  },
  "다음 목표:": {
   "where": [
-   "screens.gd:4317"
+   "screens.gd:4323"
   ],
   "note": "",
   "em": 4.4
  },
  "별 획득  챕터 {0}": {
   "where": [
-   "screens.gd:4338"
+   "screens.gd:4344"
   ],
   "note": "",
   "em": 7.4
  },
  "챕터마다 바뀌어요. 멈춤 화면에 다시 보여요": {
   "where": [
-   "screens.gd:4499"
+   "screens.gd:4505"
   ],
   "note": "",
   "em": 18.8
  },
  "챕터마다 별 3개! 별마다 +{0} 코인": {
   "where": [
-   "screens.gd:4501"
+   "screens.gd:4507"
   ],
   "note": "",
   "em": 15.2
  },
  "출석": {
   "where": [
-   "screens.gd:4607",
-   "screens.gd:4770"
+   "screens.gd:4613",
+   "screens.gd:4821"
   ],
   "note": "",
   "em": 1.9
  },
+ "광고 {0}/{1}": {
+  "where": [
+   "screens.gd:4627"
+  ],
+  "note": "",
+  "em": 5.9
+ },
+ "내일 다시 받을 수 있어요": {
+  "where": [
+   "screens.gd:4644"
+  ],
+  "note": "",
+  "em": 10.6
+ },
+ "광고 준비 중": {
+  "where": [
+   "screens.gd:4647"
+  ],
+  "note": "",
+  "em": 5.3
+ },
  "출석 도장": {
   "where": [
-   "screens.gd:4651"
+   "screens.gd:4702"
   ],
   "note": "",
   "em": 4.1
  },
  "도장 찍기": {
   "where": [
-   "screens.gd:4675"
+   "screens.gd:4726"
   ],
   "note": "",
   "em": 4.1
  },
  "오늘 도장 완료": {
   "where": [
-   "screens.gd:4678"
+   "screens.gd:4729"
   ],
   "note": "",
   "em": 6.2
  },
  "다음 도장까지": {
   "where": [
-   "screens.gd:4679"
+   "screens.gd:4730"
   ],
   "note": "",
   "em": 6.0
  },
  "7일": {
   "where": [
-   "screens.gd:4716"
+   "screens.gd:4767"
   ],
   "note": "",
   "em": 1.6
  },
  "다이아 {0}개": {
   "where": [
-   "screens.gd:4717"
+   "screens.gd:4768"
   ],
   "note": "",
   "em": 5.6
  },
  "코인 {0}": {
   "where": [
-   "screens.gd:4719"
+   "screens.gd:4770"
   ],
   "note": "",
   "em": 3.7
  },
  "{0}일": {
   "where": [
-   "screens.gd:4722"
+   "screens.gd:4773"
   ],
   "note": "",
   "em": 2.5
  },
  "오늘": {
   "where": [
-   "screens.gd:4735"
+   "screens.gd:4786"
   ],
   "note": "",
   "em": 1.9
  },
  "모두 받기": {
   "where": [
-   "screens.gd:4805"
+   "screens.gd:4856"
   ],
   "note": "",
   "em": 4.1
  },
  "한 번 더 누르면 나가요": {
   "where": [
-   "screens.gd:4913"
+   "screens.gd:4964"
   ],
   "note": "",
   "em": 9.7
  },
  "설정에서 다시 볼 수 있어요": {
   "where": [
-   "screens.gd:4969"
+   "screens.gd:5020"
   ],
   "note": "",
   "em": 11.6
  },
  "다 배웠어요! 이제 마음껏 탐험해요": {
   "where": [
-   "screens.gd:5030"
+   "screens.gd:5081"
   ],
   "note": "",
   "em": 14.7
  },
  "카드 하나를 골라요": {
   "where": [
-   "screens.gd:5062"
+   "screens.gd:5113"
   ],
   "note": "",
   "em": 8.2
  },
  "놓으면 반대쪽으로 날아가요!": {
   "where": [
-   "screens.gd:5080"
+   "screens.gd:5131"
   ],
   "note": "",
   "em": 12.3
  },
  "한 번에 두 적을 맞혀요": {
   "where": [
-   "screens.gd:5083"
+   "screens.gd:5134"
   ],
   "note": "",
   "em": 9.7
  },
  "벽에 튕겨서 맞혀요": {
   "where": [
-   "screens.gd:5088"
+   "screens.gd:5139"
   ],
   "note": "",
   "em": 8.2
  },
  "가득 찼어요! 눌러서 스킬": {
   "where": [
-   "screens.gd:5092"
+   "screens.gd:5143"
   ],
   "note": "",
   "em": 10.6
  },
  "첫 탐험을 마치면 열려요": {
   "where": [
-   "screens.gd:5171"
+   "screens.gd:5222"
   ],
   "note": "",
   "em": 10.3
  },
  "로그인 선물 다이아 {0}개!": {
   "where": [
-   "screens.gd:5202"
+   "screens.gd:5257"
   ],
   "note": "",
   "em": 11.3
  },
  "로그인하고 지켜요": {
   "where": [
-   "screens.gd:5256"
+   "screens.gd:5311"
   ],
   "note": "",
   "em": 7.9
  },
  "저장이 안전해요": {
   "where": [
-   "screens.gd:5257"
+   "screens.gd:5312"
   ],
   "note": "",
   "em": 6.9
  },
  "폰을 바꿔도 이어서 해요": {
   "where": [
-   "screens.gd:5257"
+   "screens.gd:5312"
   ],
   "note": "",
   "em": 10.3
  },
  "기록이 랭킹에 올라가요": {
   "where": [
-   "screens.gd:5257"
+   "screens.gd:5312"
   ],
   "note": "",
   "em": 10.1
  },
  "이름으로 순위에 남아요": {
   "where": [
-   "screens.gd:5257"
+   "screens.gd:5312"
   ],
   "note": "",
   "em": 10.1
  },
  "첫 로그인 선물 다이아 {0}개": {
   "where": [
-   "screens.gd:5271"
+   "screens.gd:5326"
   ],
   "note": "",
   "em": 12.2
  },
  "로그인": {
   "where": [
-   "screens.gd:5274"
+   "screens.gd:5329"
   ],
   "note": "",
   "em": 2.9
  },
+ "남은 날 {0}일": {
+  "where": [
+   "screens.gd:5373"
+  ],
+  "note": "",
+  "em": 5.9
+ },
  "결제를 열지 못했어요": {
   "where": [
-   "store.gd:126"
+   "store.gd:128"
   ],
   "note": "",
   "em": 9.1
  },
  "결제를 취소했어요": {
   "where": [
-   "store.gd:179"
+   "store.gd:181"
   ],
   "note": "",
   "em": 7.9
  },
  "결제하지 못했어요": {
   "where": [
-   "store.gd:184"
+   "store.gd:186"
   ],
   "note": "",
   "em": 7.9
  },
  "결제 확인을 기다리고 있어요": {
   "where": [
-   "store.gd:196"
+   "store.gd:198"
   ],
   "note": "",
   "em": 12.2
  },
  "결제를 확인하지 못했어요": {
   "where": [
-   "store.gd:203"
+   "store.gd:205"
   ],
   "note": "",
   "em": 11.0
  },
  "고마워요! 다이아 +{0}": {
   "where": [
-   "store.gd:223"
+   "store.gd:225"
   ],
   "note": "",
   "em": 9.8
  },
  "고마워요!": {
   "where": [
-   "store.gd:223"
+   "store.gd:225"
   ],
   "note": "",
   "em": 4.1

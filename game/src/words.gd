@@ -309,6 +309,24 @@ static func face(base: FontFile, code := "") -> FontFile:
 	return out
 
 
+## What the fight draws big, as whole lines (main.gd BIG_GLYPHS has the Korean letters): their letters in the language
+## on screen are warmed the same way, so the first hit word or banner does not wait on a new glyph.
+const BIG_KEYS := ["콤보", "웨이브", "보스", "중간 보스", "연타", "강화 선택", "유물 하나 고르기", "보물 상자 하나 열기", "떠돌이 상인",
+	"다시 일어날까요?", "잠시 멈춤", "탐험 종료", "이번 판 보너스", "좋아!", "멋져!", "최고!", "싹쓸이!", "원 쿠션!", "투 쿠션!"]
+
+
+## The letters of BIG_KEYS in the language on screen, or "" for Korean.
+static func big_glyphs() -> String:
+	if lang == "ko":
+		return ""
+	var out := ""
+	for k: String in BIG_KEYS:
+		for c in say(k):
+			if c != " " and not out.contains(c):
+				out += c
+	return out
+
+
 ## Whether the language's own face is here. On the web the CJK faces come in a pack of their own.
 static func has_face(code: String) -> bool:
 	return not FACES.has(code) or ResourceLoader.exists(FACES[code])
