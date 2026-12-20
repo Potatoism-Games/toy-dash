@@ -2,20 +2,25 @@ extends "res://src/combat.gd"
 ## Menus and the screens around a run. The fight itself is drawn in main.gd.
 
 const TITLE := ["튕겨라", "탐험대"]
-## The drawn game logo (art/ui/logo.webp). Without the file the title is plain text, as before.
-const LOGO := "res://art/ui/logo.webp"
+## The drawn game logo in the language on screen (Words.logo). Without the file the title is plain text, as before.
 var logo_art: Texture2D
-var logo_tried := false
+var logo_path := "-"
 
 
 ## Draws the logo centred on cx with its top at y and returns true, or returns false when there is no logo file.
-func title_logo(cx: float, y: float, w: float) -> bool:
-	if not logo_tried:
-		logo_tried = true
-		logo_art = load(LOGO) if ResourceLoader.exists(LOGO) else null
+## It is w wide, or narrower if that would make it taller than tall: the logos differ in shape from one language to another.
+## A language picked in the settings shows its own logo on the next frame.
+func title_logo(cx: float, y: float, w: float, tall := INF) -> bool:
+	var path := Words.logo()
+	if path != logo_path:
+		logo_path = path
+		logo_art = load(path) if path else null
 	if not logo_art:
 		return false
 	var h := w * logo_art.get_height() / logo_art.get_width()
+	if h > tall:
+		w *= tall / h
+		h = tall
 	pen.picture(logo_art, cx - w / 2, y, w, h)
 	return true
 const Intro := preload("res://src/intro.gd")
@@ -264,7 +269,8 @@ func home_ui() -> void:
 	_home_purse(74)
 	sound_switches()
 	online.draw_switch(244)
-	if not title_logo(210, 58 if best else 62, 196.0 if best else 230.0):
+	# Below the labels of the buttons at the top, and above the best line when there is one.
+	if not title_logo(210, 72, 230, 150.0 if best else 180.0):
 		for i in TITLE.size():
 			pen.text(TITLE[i], 210, 112 + 68 * i, 66, WHITE)
 	if best:

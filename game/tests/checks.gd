@@ -6868,6 +6868,14 @@ func _words() -> void:
 	Words.use("en")
 	var unwarmed: Array = Words.BIG_KEYS.filter(func(k: String) -> bool: return not keys.has(k))
 	expect("words: the big-text warm-up lines are all keys (%s)" % ", ".join(unwarmed), unwarmed.is_empty() and Words.big_glyphs().contains("!"))
+	var logos := {}
+	for code in Words.LANGS:
+		Words.use(code)
+		logos[code] = Words.logo().get_file()
+	Words.use("en")
+	expect("words: each language has its title logo (%s)" % str(logos), logos.ko == "logo.webp" and logos.ja == "logo_ja.webp"
+		and logos.zh_Hans == "logo_sc.webp" and logos.zh_Hant == "logo_tc.webp"
+		and ["en", "es", "pt_BR", "id"].all(func(c: String) -> bool: return logos[c] == "logo_en.webp"))
 	expect("words: a number line finds its shape", Words.say("웨이브 12").contains("12") and not hangul.search(Words.say("웨이브 12")))
 	expect("words: a foe's move finds both names", not hangul.search(Words.say("태엽 왕의 돌진")))
 	expect("words: parts between double spaces", not hangul.search(Words.say("오늘의 도전 성공  +30 코인")))

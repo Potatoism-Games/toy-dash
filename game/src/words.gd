@@ -18,6 +18,12 @@ const NAMES := {"ko": "한국어", "en": "English", "ja": "日本語", "zh_Hant"
 const FACES := {"ja": "res://fonts/lang_ja.woff2", "zh_Hant": "res://fonts/lang_zh_hant.woff2",
 	"zh_Hans": "res://fonts/lang_zh_hans.woff2", "es": "res://fonts/lang_latin.woff2", "pt_BR": "res://fonts/lang_latin.woff2"}
 const NAMES_FACE := "res://fonts/lang_names.woff2"
+## The title logo per language; the rest use the English one (Bouncy Squad). Japanese and Chinese come in the same web
+## pack as their face, so until it is here the English logo shows, as the English text does.
+const LOGOS := {"ko": "res://art/ui/logo.webp", "ja": "res://art/ui/logo_ja.webp", "zh_Hans": "res://art/ui/logo_sc.webp",
+	"zh_Hant": "res://art/ui/logo_tc.webp"}
+const LOGO_EN := "res://art/ui/logo_en.webp"
+static var _logos := {}
 ## Where the face leads: a CJK face draws every letter, so kana, kanji and digits match.
 const LEADS := ["ja", "zh_Hant", "zh_Hans"]
 ## Languages written without spaces: a long line may break between any two letters.
@@ -325,6 +331,18 @@ static func big_glyphs() -> String:
 			if c != " " and not out.contains(c):
 				out += c
 	return out
+
+
+## The title logo for the language on screen: its own, else the English one, else the Korean one, else "".
+## Kept per language: lang turns to Japanese or Chinese only once their pack (and so their logo) is here.
+static func logo() -> String:
+	if not _logos.has(lang):
+		_logos[lang] = ""
+		for path: String in [LOGOS.get(lang, LOGO_EN), LOGO_EN, LOGOS.ko]:
+			if ResourceLoader.exists(path):
+				_logos[lang] = path
+				break
+	return _logos[lang]
 
 
 ## Whether the language's own face is here. On the web the CJK faces come in a pack of their own.
